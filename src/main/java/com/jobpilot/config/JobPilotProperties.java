@@ -21,7 +21,8 @@ public record JobPilotProperties(String dataDir, Profile profile, Sources source
     public record Sources(
             List<String> greenhouseBoards,
             List<String> leverCompanies,
-            List<String> remotiveSearches) {
+            List<String> remotiveSearches,
+            List<String> ashbyBoards) {
     }
 
     public record Ollama(String url, String model) {

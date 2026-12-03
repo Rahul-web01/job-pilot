@@ -23,6 +23,7 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.options.AriaRole;
 
 import jakarta.annotation.PreDestroy;
 
@@ -64,6 +65,26 @@ public class ApplyService {
     }
 
     /** The page with the actual form for this job. */
+    /**
+     * Workable shows the job first; its form opens behind "Apply now". Optional cookies are declined
+     * on the way (only "Decline all" is ever clicked, never "Accept").
+     */
+    static void openWorkableForm(Page page) {
+        try {
+            var decline = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Decline all"));
+            if (decline.count() > 0) {
+                decline.first().click();
+            }
+            var apply = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Apply now"));
+            if (apply.count() > 0) {
+                apply.first().click();
+                page.waitForTimeout(2000);
+            }
+        } catch (RuntimeException e) {
+            log.debug("Workable form may already be open: {}", e.getMessage());
+        }
+    }
+
     public static String applyUrl(Job job) {
         String id = job.getExternalKey().substring(job.getExternalKey().indexOf(':') + 1);
         if ("greenhouse".equals(job.getSource()) && job.getBoard() != null) {
@@ -71,6 +92,9 @@ public class ApplyService {
         }
         if ("lever".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/apply")) {
             return job.getUrl() + "/apply";
+        }
+        if ("ashby".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/application")) {
+            return job.getUrl() + "/application";
         }
         return job.getUrl();
     }
@@ -108,6 +132,9 @@ public class ApplyService {
             page.navigate(applyUrl(job));
             page.waitForLoadState();
             page.waitForTimeout(2000); // let React-based forms render
+            if ("workable".equals(job.getSource())) {
+                openWorkableForm(page);
+            }
 
             Path resume = pdfs.file(job, PdfService.RESUME);
             if (resume == null) {

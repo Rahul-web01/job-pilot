@@ -98,6 +98,14 @@ jobpilot:
     remotive-searches:
       - java
       - backend
+    # Companies on Ashby: the name in jobs.ashbyhq.com/<name>
+    ashby-boards:
+      - sarvam
+      - notion
+      - atlan
+      - spotdraft
+      - composio
+      - elevenlabs
 
   # Run the search automatically every 6 hours while the app is running
   search-cron: "0 0 */6 * * *"

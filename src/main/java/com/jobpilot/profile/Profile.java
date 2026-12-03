@@ -86,6 +86,7 @@ public class Profile {
     @Column(length = 4000) private String greenhouseBoards;
     @Column(length = 4000) private String leverCompanies;
     @Column(length = 4000) private String remotiveSearches;
+    @Column(length = 4000) private String ashbyBoards;
 
     // ---- Resume ----
     private String resumeFileName;
@@ -245,6 +246,8 @@ public class Profile {
     public void setLeverCompanies(String v) { this.leverCompanies = v; }
     public String getRemotiveSearches() { return remotiveSearches; }
     public void setRemotiveSearches(String v) { this.remotiveSearches = v; }
+    public String getAshbyBoards() { return ashbyBoards; }
+    public void setAshbyBoards(String v) { this.ashbyBoards = v; }
     public String getResumeFileName() { return resumeFileName; }
     public void setResumeFileName(String v) { this.resumeFileName = v; }
     public Instant getResumeUploadedAt() { return resumeUploadedAt; }

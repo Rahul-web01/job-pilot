@@ -76,6 +76,7 @@ public class ProfileService {
         p.setGreenhouseBoards(normalizeSlugs(form.getGreenhouseBoards()));
         p.setLeverCompanies(normalizeSlugs(form.getLeverCompanies()));
         p.setRemotiveSearches(normalizeList(form.getRemotiveSearches()));
+        p.setAshbyBoards(normalizeSlugs(form.getAshbyBoards()));
         p.setSmtpEmail(clean(form.getSmtpEmail()));
         // The password box is always shown empty: keep the saved one unless a new one is typed
         if (form.getSmtpPassword() != null && !form.getSmtpPassword().isBlank()) {
@@ -165,6 +166,7 @@ public class ProfileService {
         p.setGreenhouseBoards(Profile.join(s.greenhouseBoards()));
         p.setLeverCompanies(Profile.join(s.leverCompanies()));
         p.setRemotiveSearches(Profile.join(s.remotiveSearches()));
+        p.setAshbyBoards(Profile.join(s.ashbyBoards()));
         p.setOllamaUrl(props.ollama().url());
         p.setOllamaModel(props.ollama().model());
         return p;

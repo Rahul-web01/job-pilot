@@ -29,7 +29,8 @@ Your resume and details stay on your machine except when you fill in an applicat
 
 ## Features
 
-- **Finds jobs** from company career boards (Greenhouse, Lever) and the Remotive remote-jobs feed, filtered to your niche.
+- **Finds jobs** from company career boards (Greenhouse, Lever, Ashby), Workable's job search, and the Remotive and
+  Himalayas remote-jobs feeds, filtered to your niche.
   Search on demand, or let it run automatically every 6 hours while the app is open.
 - **Scores** each job 0–100 against your target titles, skills and locations, adjusted for your experience level
   (a fresher gets internships and new-grad roles boosted and senior roles dropped).
