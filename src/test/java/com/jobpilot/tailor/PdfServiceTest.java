@@ -35,6 +35,16 @@ class PdfServiceTest {
     }
 
     @Test
+    void sendsYourUploadedPdfAsIs(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp) throws Exception {
+        var original = java.nio.file.Files.write(tmp.resolve("mine.pdf"), "%PDF-1.4 my own resume".getBytes());
+        var target = tmp.resolve("resume.pdf");
+
+        PdfService.writeResume("<html><body>generated</body></html>", original, target);
+
+        assertThat(target).hasSameBinaryContentAs(original);
+    }
+
+    @Test
     void writesSkillNamesProperly() {
         assertThat(PdfService.prettySkill("java")).isEqualTo("Java");
         assertThat(PdfService.prettySkill("spring boot")).isEqualTo("Spring Boot");

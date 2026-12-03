@@ -59,8 +59,20 @@ public class PdfService {
         ctx.setVariable("body", body(profile.getResumeText(), profile));
         ctx.setVariable("coverParagraphs", paragraphs(job.getCoverLetter()));
         ctx.setVariable("today", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)));
-        render(templates.process("pdf/resume", ctx), dir(job).resolve(RESUME));
+        writeResume(templates.process("pdf/resume", ctx), profiles.originalResumePdf(), dir(job).resolve(RESUME));
         render(templates.process("pdf/cover-letter", ctx), dir(job).resolve(COVER_LETTER));
+    }
+
+    /**
+     * Your own uploaded PDF goes out as-is: it keeps your layout and only says what you wrote.
+     * Without one, the resume is built from your pasted text.
+     */
+    static void writeResume(String html, Path originalPdf, Path target) throws IOException {
+        if (originalPdf != null) {
+            Files.copy(originalPdf, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } else {
+            render(html, target);
+        }
     }
 
     /** Skills this job asks for first, then the rest of your skills. */

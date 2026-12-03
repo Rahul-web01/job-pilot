@@ -36,6 +36,8 @@ Your resume and details stay on your machine except when you fill in an applicat
 - **Autopilot**: after every search it shortlists jobs scoring 70+ (your choice), tailors their resume and cover letter,
   and auto-fills their applications, one by one. It never presses Submit and pauses when too many filled forms are waiting.
 - **Tailors** a resume summary and cover letter per job with a local AI (Ollama), exported as PDFs.
+  If you uploaded your own resume PDF, that exact file is attached instead, so your layout stays intact;
+  the cover letter is still tailored. Your phone number goes into application forms, never onto the PDFs.
 - **Auto-fills** Greenhouse and Lever application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
 - **Emails HR**: finds published hiring emails for a job, drafts a short note with your resume attached,
   and sends it from your own Gmail when you press Send. Follow-up reminders after 6 days.

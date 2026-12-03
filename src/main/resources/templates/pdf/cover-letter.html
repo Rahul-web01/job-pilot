@@ -18,7 +18,7 @@
   <div class="head">
     <h1 th:text="${p.fullName}">Name</h1>
     <div class="contact">
-      <span th:if="${p.city}" th:text="${p.city}">City</span><span th:if="${p.phone}" th:text="'  ·  ' + ${p.phone}">phone</span><span th:if="${p.email}" th:text="'  ·  ' + ${p.email}">email</span>
+      <span th:if="${p.city}" th:text="${p.city}">City</span><span th:if="${p.email}" th:text="'  ·  ' + ${p.email}">email</span>
     </div>
     <div class="contact" th:if="${p.linkedinUrl != null or p.githubUrl != null or p.portfolioUrl != null}">
       <span th:if="${p.linkedinUrl}" th:text="${#strings.replace(#strings.replace(p.linkedinUrl,'https://',''),'www.','')}">linkedin</span><span th:if="${p.githubUrl}" th:text="'  ·  ' + ${#strings.replace(p.githubUrl,'https://','')}">github</span><span th:if="${p.portfolioUrl}" th:text="'  ·  ' + ${#strings.replace(p.portfolioUrl,'https://','')}">portfolio</span>

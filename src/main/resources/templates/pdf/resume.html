@@ -19,7 +19,6 @@
   <h1 th:text="${p.fullName}">Name</h1>
   <div class="contact">
     <span th:if="${p.email}" th:text="${p.email}">email</span>
-    <span th:if="${p.phone}" th:text="' · ' + ${p.phone}">phone</span>
     <span th:if="${p.city}" th:text="' · ' + ${p.city}">city</span>
     <span th:if="${p.linkedinUrl}" th:text="' · ' + ${p.linkedinUrl}">linkedin</span>
     <span th:if="${p.githubUrl}" th:text="' · ' + ${p.githubUrl}">github</span>
