@@ -102,9 +102,6 @@ public class FormFiller {
         }
 
         phoneCountryCode();
-        if ("smartrecruiters".equals(job.getSource())) {
-            smartRecruiters(resume, coverLetterText);
-        }
 
         // 3. Files
         if (!uploadFirst) {
@@ -120,11 +117,6 @@ public class FormFiller {
         answerQuestions();
 
         List<String> needsYou = new ArrayList<>();
-        if (smartRecruitersTodo) {
-            needsYou.add("Experience and Education (press Add on each)");
-            needsYou.add("the phone country code");
-            needsYou.add("the questions after Next");
-        }
         for (Field f : discover()) {
             if (f.key().toLowerCase(java.util.Locale.ROOT).contains("captcha")) {
                 if (!f.filled() && !needsYou.contains(CAPTCHA)) {
@@ -151,33 +143,6 @@ public class FormFiller {
             // not on this form
         }
     }
-
-    /** SmartRecruiters' form is built from web components; its boxes have fixed ids that Playwright can reach inside them. */
-    private void smartRecruiters(Upload resume, String coverLetterText) {
-        replace("#first-name-input", p.getFirstName(), "First name");
-        replace("#last-name-input", p.getLastName(), "Last name");
-        replace("#email-input", p.getEmail(), "Email");
-        replace("#confirm-email-input", p.getEmail(), "Confirm email");
-        replace("spl-phone-field input[type=tel]", p.getPhone(), "Phone");
-        replace("#linkedin-input", p.getLinkedinUrl(), "LinkedIn");
-        replace("#website-input", blank(p.getPortfolioUrl()) ? p.getGithubUrl() : p.getPortfolioUrl(), "Website");
-        if (coverLetterText != null && !coverLetterText.isBlank()) {
-            replace("#hiring-manager-message-input", coverLetterText, "Message to the hiring team (cover letter)");
-        }
-        if (resume != null && Files.exists(resume.path())) {
-            try {
-                page.locator("[data-test='resume-upload'] input[type=file]").first()
-                        .setInputFiles(new FilePayload(resume.fileName(), "application/pdf", Files.readAllBytes(resume.path())));
-                note("Resume PDF");
-            } catch (Exception ignored) {
-                // the resume box wasn't found
-            }
-        }
-        smartRecruitersTodo = true;
-    }
-
-    /** Parts of a SmartRecruiters application that are always left for you. */
-    private boolean smartRecruitersTodo;
 
     static final String CAPTCHA = "the captcha (type the characters shown)";
 

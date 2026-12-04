@@ -85,29 +85,15 @@ public class ApplyService {
         }
     }
 
-    /** Sites whose application forms Auto-fill knows how to open and fill. */
+    /**
+     * Sites whose application forms Auto-fill knows how to open and fill. SmartRecruiters is searched but not filled:
+     * its bot protection blocks automated Chrome, so you open those forms in your own browser.
+     */
     public static final java.util.Set<String> AUTO_FILL_SOURCES =
-            java.util.Set.of("greenhouse", "lever", "ashby", "workable", "keka", "smartrecruiters");
+            java.util.Set.of("greenhouse", "lever", "ashby", "workable", "keka");
 
     public static boolean canAutoFill(Job job) {
         return job != null && AUTO_FILL_SOURCES.contains(job.getSource());
-    }
-
-    /**
-     * True while the page shows a bot check (SmartRecruiters uses one). JobPilot never solves these:
-     * you complete it in the Chrome window and Auto-fill carries on.
-     */
-    static boolean humanCheckShown(Page page) {
-        try {
-            return page.frames().stream().anyMatch(f -> f.url().contains("captcha-delivery.com"));
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
-    /** Sites Autopilot fills by itself. SmartRecruiters asks for a human check first, so you start those yourself. */
-    public static boolean autopilotCanFill(Job job) {
-        return canAutoFill(job) && !"smartrecruiters".equals(job.getSource());
     }
 
     public static String applyUrl(Job job) {
@@ -167,20 +153,7 @@ public class ApplyService {
             if ("workable".equals(job.getSource())) {
                 openWorkableForm(page);
             }
-            if (humanCheckShown(page)) {
-                job.setApplyMessage("The site wants a quick human check first. Complete it in the Chrome window and the form "
-                        + "fills itself (waiting up to 5 minutes).");
-                jobs.save(job);
-                page.bringToFront();
-                for (int i = 0; i < 100 && humanCheckShown(page); i++) {
-                    page.waitForTimeout(3000);
-                }
-                if (humanCheckShown(page)) {
-                    throw new IllegalStateException("The human check in the Chrome window wasn't completed. Press Auto-fill again "
-                            + "and complete it there.");
-                }
-                page.waitForTimeout(3000); // the form loads after the check
-            }
+
 
             Path resume = pdfs.file(job, PdfService.RESUME);
             if (resume == null) {

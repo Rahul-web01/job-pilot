@@ -40,7 +40,7 @@ Your resume and details stay on your machine except when you fill in an applicat
 - **Tailors** a resume summary and cover letter per job with a local AI (Ollama), exported as PDFs.
   If you uploaded your own resume PDF, that exact file is attached instead, so your layout stays intact;
   the cover letter is still tailored. Your phone number goes into application forms, never onto the PDFs.
-- **Auto-fills** Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
+- **Auto-fills** Greenhouse, Lever, Ashby, Workable and Keka application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
 - **Emails HR**: finds published hiring emails for a job, drafts a short note with your resume attached,
   and sends it from your own Gmail when you press Send. Follow-up reminders after 6 days.
 - **Tracks** every job on a board: Found → Shortlisted → Resume tailored → Applied → HR emailed → Interview → Offer (or Rejected / Skipped).
@@ -183,7 +183,7 @@ job-pilot/
 │   ├── search/     # Runs all sources, scores, de-duplicates, saves
 │   ├── profile/    # Profile and resume upload (PDF text extraction)
 │   ├── tailor/     # Ollama client, prompts, PDF generation
-│   ├── apply/      # Playwright form filling (Greenhouse, Lever, Ashby, Workable, Keka, SmartRecruiters)
+│   ├── apply/      # Playwright form filling (Greenhouse, Lever, Ashby, Workable, Keka)
 │   ├── autopilot/  # Shortlist → tailor → auto-fill after each search
 │   ├── outreach/   # Email finder, drafting, Gmail sending, follow-ups
 │   ├── job/        # Job entity and pipeline statuses
@@ -206,9 +206,10 @@ job-pilot/
 
 ## Limits
 
-- Auto-fill covers Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters forms. For other sites, open the posting and use the PDFs.
-- Keka forms end with a small captcha and SmartRecruiters asks for a human check before its form opens. JobPilot never
-  solves these: you do them in the Chrome window (Autopilot leaves SmartRecruiters jobs for you to start).
+- Auto-fill covers Greenhouse, Lever, Ashby, Workable and Keka forms. For other sites, open the posting and use the PDFs.
+- Keka forms end with a small captcha; JobPilot never solves it, you type it before Submit.
+- SmartRecruiters and Himalayas are searched, but their bot protection blocks automated browsers, so you open those
+  forms in your own browser ("Open form myself").
 - Naukri, LinkedIn, Internshala, Wellfound, Instahyre and similar job sites need an account (and usually an OTP) to apply,
   so they aren't searched.
 - LinkedIn, Naukri and Indeed are not scraped: their terms forbid it and accounts get banned.
@@ -231,7 +232,7 @@ job-pilot/
 - [x] Job search, filters, scoring, status board
 - [x] Profile tab with resume upload and niche settings
 - [x] Tailored resume and cover letter with local AI
-- [x] Auto-fill Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters applications
+- [x] Auto-fill Greenhouse, Lever, Ashby, Workable and Keka applications
 - [x] Answer screening questions from your Profile
 - [x] Find HR emails, draft and send outreach, follow-up reminders
 - [ ] Read Gmail replies and move jobs to Interview / Rejected automatically

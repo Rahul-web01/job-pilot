@@ -83,6 +83,7 @@ class KekaAndSmartRecruitersSourceTest {
         assertThat(ApplyService.applyUrl(smart)).isEqualTo(
                 "https://jobs.smartrecruiters.com/oneclick-ui/company/Freshworks/publication/8ec29936-9768-44ed-bfc7-888f5ab06038"
                         + "?dcr_ci=Freshworks");
+        assertThat(ApplyService.canAutoFill(smart)).isFalse(); // its bot protection blocks automated Chrome
 
         Job remotive = new Job();
         remotive.setSource("remotive");
