@@ -73,6 +73,7 @@ public class ProfileService {
         p.setSkills(normalizeList(form.getSkills()));
         p.setExcludeTitleWords(normalizeList(form.getExcludeTitleWords()));
         p.setLocations(normalizeList(form.getLocations()));
+        p.setSkipLocations(normalizeList(form.getSkipLocations()));
         p.setGreenhouseBoards(normalizeSlugs(form.getGreenhouseBoards()));
         p.setLeverCompanies(normalizeSlugs(form.getLeverCompanies()));
         p.setRemotiveSearches(normalizeList(form.getRemotiveSearches()));

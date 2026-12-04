@@ -80,6 +80,8 @@ public class Profile {
     @Column(length = 4000) private String targetTitles;
     @Column(length = 4000) private String skills;
     @Column(length = 4000) private String excludeTitleWords;
+    /** Places you don't want to work: jobs only there are skipped. */
+    @Column(length = 2000) private String skipLocations;
     @Column(length = 4000) private String locations;
 
     // ---- Where to search ----
@@ -240,6 +242,8 @@ public class Profile {
     public void setSkills(String v) { this.skills = v; }
     public String getExcludeTitleWords() { return excludeTitleWords; }
     public void setExcludeTitleWords(String v) { this.excludeTitleWords = v; }
+    public String getSkipLocations() { return skipLocations; }
+    public void setSkipLocations(String v) { this.skipLocations = v; }
     public String getLocations() { return locations; }
     public void setLocations(String v) { this.locations = v; }
     public String getGreenhouseBoards() { return greenhouseBoards; }

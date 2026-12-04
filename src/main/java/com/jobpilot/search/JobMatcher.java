@@ -43,9 +43,11 @@ public class JobMatcher {
         List<String> skills = Profile.lines(profile.getSkills());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
         List<String> locations = Profile.lines(profile.getLocations());
+        List<String> skipPlaces = Profile.lines(profile.getSkipLocations());
 
         String title = lower(p.title());
-        if (title.isEmpty() || !titleMatches(title, titles) || containsAny(title, exclude)) {
+        if (title.isEmpty() || !titleMatches(title, titles) || containsAny(title, exclude)
+                || onlyInSkippedPlaces(p.location(), skipPlaces, locations)) {
             return new Match(false, 0, List.of());
         }
 
@@ -182,6 +184,22 @@ public class JobMatcher {
     public static boolean titleWanted(String title, List<String> targets, List<String> exclude) {
         String t = lower(title);
         return !t.isEmpty() && titleMatches(t, targets) && !containsAny(t, exclude);
+    }
+
+    /**
+     * True if the job is only in places you said to skip, e.g. "Bengaluru, India" when you skip Bangalore.
+     * A job that also lists a place you want ("Bengaluru, India; Pune, India") is kept.
+     */
+    public static boolean onlyInSkippedPlaces(String location, List<String> skip, List<String> preferred) {
+        if (location == null || location.isBlank() || skip.isEmpty()) {
+            return false;
+        }
+        List<String> parts = java.util.Arrays.stream(location.split(";")).map(String::strip).filter(s -> !s.isEmpty()).toList();
+        List<String> kept = parts.stream().filter(part -> !containsAny(lower(part), skip)).toList();
+        if (kept.size() == parts.size()) {
+            return false;
+        }
+        return kept.isEmpty() || !locationMatches(String.join("; ", kept), preferred);
     }
 
     /** Words that say the level, not the job: "intern" alone would also match "Product Management Intern". */

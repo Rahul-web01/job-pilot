@@ -33,7 +33,7 @@ Your resume and details stay on your machine except when you fill in an applicat
   the Remotive and Himalayas remote-jobs feeds, filtered to your niche. Every source is a free public feed: no login, no API key.
   Keka is used by many Indian startups; SmartRecruiters by large employers in India (only their India jobs are fetched).
   Search on demand, or let it run automatically every 6 hours while the app is open.
-- **Scores** each job 0–100 against your target titles, skills and locations, adjusted for your experience level
+- **Scores** each job 0–100 against your target titles, skills and locations (with a list of places to skip, e.g. cities you don't want to move to), adjusted for your experience level
   (a fresher gets internships and new-grad roles boosted and senior roles dropped).
 - **Autopilot**: after every search it shortlists jobs scoring 70+ (your choice), tailors their resume and cover letter,
   and auto-fills their applications, one by one. It never presses Submit and pauses when too many filled forms are waiting.

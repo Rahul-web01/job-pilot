@@ -134,6 +134,11 @@
           <textarea name="locations" rows="7" th:text="${p.locations}"></textarea>
           <small class="muted">Jobs in these places get +20.</small>
         </label>
+        <label>Places to skip
+          <textarea name="skipLocations" rows="4" th:text="${p.skipLocations}"></textarea>
+          <small class="muted">Jobs only in these places are skipped, even when "india" or "remote" would match
+            (e.g. bangalore, bengaluru, mumbai). Jobs that also list a place you want are kept.</small>
+        </label>
       </div>
     </section>
 
