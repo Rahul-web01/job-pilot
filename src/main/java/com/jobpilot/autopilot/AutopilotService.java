@@ -161,8 +161,10 @@ public class AutopilotService {
 
     /** Auto-fills one job unless too many filled forms are already waiting. Returns false when it's full. */
     private boolean fillIfRoom(Job j, Profile p) {
-        if (!"greenhouse".equals(j.getSource()) && !"lever".equals(j.getSource())) {
-            note(label(j) + " is on a site Auto-fill doesn't support; apply from the job page.");
+        if (!ApplyService.autopilotCanFill(j)) {
+            note(label(j) + (ApplyService.canAutoFill(j)
+                    ? " needs a quick human check before its form opens: press Auto-fill on its job page when you're at the computer."
+                    : " is on a site Auto-fill doesn't support; apply from the job page."));
             return true;
         }
         if (waitingForYou().size() >= p.getAutoMaxWaiting()) {

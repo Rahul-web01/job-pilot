@@ -156,6 +156,14 @@
           <small class="muted">The name in jobs.ashbyhq.com/<b>name</b> (or paste the whole link).
             Workable and Himalayas are searched by your target titles automatically.</small>
         </label>
+        <label>Keka companies
+          <textarea name="kekaCompanies" rows="6" th:text="${p.kekaCompanies}"></textarea>
+          <small class="muted">The name in <b>name</b>.keka.com/careers (or paste the whole link). Many Indian startups use Keka.</small>
+        </label>
+        <label>SmartRecruiters companies
+          <textarea name="smartRecruitersCompanies" rows="6" th:text="${p.smartRecruitersCompanies}"></textarea>
+          <small class="muted">The name in jobs.smartrecruiters.com/<b>Name</b>. Only their jobs in India are searched. New SmartRecruiters jobs in your preferred locations are also found automatically, from any company.</small>
+        </label>
       </div>
     </section>
 

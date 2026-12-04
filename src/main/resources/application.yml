@@ -106,6 +106,22 @@ jobpilot:
       - spotdraft
       - composio
       - elevenlabs
+    # Companies on Keka (popular with Indian startups): the name in <name>.keka.com/careers
+    keka-companies:
+      - cloudthat
+      - eloelo
+      - gokwik
+      - teachmint
+      - jupiter
+      - niyo
+      - signzy
+      - toddle
+      - kukufm
+      - workindia
+    # Companies on SmartRecruiters: the name in jobs.smartrecruiters.com/<Name> (only jobs in India are fetched)
+    smart-recruiters-companies:
+      - freshworks
+      - boschgroup
 
   # Run the search automatically every 6 hours while the app is running
   search-cron: "0 0 */6 * * *"

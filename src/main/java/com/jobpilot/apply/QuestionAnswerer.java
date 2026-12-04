@@ -155,6 +155,10 @@ public class QuestionAnswerer {
         if (has(l, "onsite|on-site|in-office|in office|work from (our|the) .*office|relocat|commute|hybrid")) {
             return set(p.getOnsiteOk()) ? yesNoAnswer(yes(p.getOnsiteOk()), Source.PROFILE) : EMPTY;
         }
+        if (has(l, "(available|availability) to join|join(ing)? (in|within)|how soon can you join|days to join")) {
+            return set(p.getNoticePeriod()) ? Answer.of(has(l, "in days|days") ? numeric(p.getNoticePeriod()) : p.getNoticePeriod(),
+                    Source.PROFILE) : EMPTY;
+        }
         if (has(l, "notice period")) {
             return set(p.getNoticePeriod()) ? Answer.of(p.getNoticePeriod(), Source.PROFILE) : EMPTY;
         }
@@ -194,10 +198,17 @@ public class QuestionAnswerer {
         if (has(l, "job title|current (role|title|position)|previous (role|title)")) {
             return set(p.getCurrentTitle()) ? Answer.of(p.getCurrentTitle(), Source.PROFILE) : EMPTY;
         }
-        if (has(l, "years of (relevant |professional |total )?experience|how many years|total experience")) {
+        if (has(l, "years of (relevant |professional |total )?experience|how many years|total experience|"
+                + "^(work |relevant )?experience \\(?in years|^experience$")) {
             return set(p.getYearsExperience()) ? Answer.choose(p.getYearsExperience(), Source.PROFILE, yearsPattern(p.getYearsExperience())) : EMPTY;
         }
-        if (has(l, "(expected|desired|current) .*(salary|ctc|compensation|pay)|salary expectation")) {
+        if (has(l, "current .*(salary|ctc|compensation)") && "FRESHER".equals(p.getExperienceLevel())) {
+            return Answer.of("0", Source.PROFILE); // a fresher has no current salary
+        }
+        if (has(l, "current .*(salary|ctc|compensation)")) {
+            return EMPTY; // your expected salary is not your current one
+        }
+        if (has(l, "(expected|desired) .*(salary|ctc|compensation|pay)|salary expectation")) {
             return set(p.getExpectedSalary()) ? Answer.of(p.getExpectedSalary(), Source.PROFILE) : EMPTY;
         }
         // ---- Skills and links ----
@@ -324,6 +335,31 @@ public class QuestionAnswerer {
 
     private static Pattern rx(String s) {
         return Pattern.compile(s, Pattern.CASE_INSENSITIVE);
+    }
+
+    /**
+     * The number in an answer, for boxes that only take numbers: "Immediate" → 0, "30 days" → 30,
+     * "8LPA" / "8 lakh" → 800000. Text without a number is returned unchanged.
+     */
+    static String numeric(String v) {
+        if (v == null) {
+            return null;
+        }
+        String s = v.toLowerCase(java.util.Locale.ROOT).replace(",", "").strip();
+        if (s.matches("immediate(ly)?|now|asap|0|none|nil|na|n/a")) {
+            return "0";
+        }
+        var m = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)").matcher(s);
+        if (!m.find()) {
+            return v;
+        }
+        double n = Double.parseDouble(m.group(1));
+        if (s.matches(".*\\d\\s*(lpa|l\\b|lakh|lakhs|lac|lacs).*")) {
+            n *= 100_000;
+        } else if (s.matches(".*\\d\\s*(k)\\b.*")) {
+            n *= 1000;
+        }
+        return n == Math.rint(n) ? String.valueOf((long) n) : String.valueOf(n);
     }
 
     private static boolean has(String l, String regex) {

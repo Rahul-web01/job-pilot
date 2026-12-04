@@ -29,8 +29,9 @@ Your resume and details stay on your machine except when you fill in an applicat
 
 ## Features
 
-- **Finds jobs** from company career boards (Greenhouse, Lever, Ashby), Workable's job search, and the Remotive and
-  Himalayas remote-jobs feeds, filtered to your niche.
+- **Finds jobs** from company career boards (Greenhouse, Lever, Ashby, Keka, SmartRecruiters), Workable's job search, and
+  the Remotive and Himalayas remote-jobs feeds, filtered to your niche. Every source is a free public feed: no login, no API key.
+  Keka is used by many Indian startups; SmartRecruiters by large employers in India (only their India jobs are fetched).
   Search on demand, or let it run automatically every 6 hours while the app is open.
 - **Scores** each job 0–100 against your target titles, skills and locations, adjusted for your experience level
   (a fresher gets internships and new-grad roles boosted and senior roles dropped).
@@ -39,7 +40,7 @@ Your resume and details stay on your machine except when you fill in an applicat
 - **Tailors** a resume summary and cover letter per job with a local AI (Ollama), exported as PDFs.
   If you uploaded your own resume PDF, that exact file is attached instead, so your layout stays intact;
   the cover letter is still tailored. Your phone number goes into application forms, never onto the PDFs.
-- **Auto-fills** Greenhouse and Lever application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
+- **Auto-fills** Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
 - **Emails HR**: finds published hiring emails for a job, drafts a short note with your resume attached,
   and sends it from your own Gmail when you press Send. Follow-up reminders after 6 days.
 - **Tracks** every job on a board: Found → Shortlisted → Resume tailored → Applied → HR emailed → Interview → Offer (or Rejected / Skipped).
@@ -66,7 +67,7 @@ so there is no public site to try.
 ```mermaid
 flowchart LR
     P[Profile<br/>niche + resume] --> S
-    A[Greenhouse / Lever /<br/>Remotive APIs] --> S[JobSearchService]
+    A[Greenhouse / Lever / Ashby / Keka /<br/>SmartRecruiters / Workable /<br/>Remotive / Himalayas] --> S[JobSearchService]
     S --> M[JobMatcher<br/>score 0-100] --> DB[(H2 database)] --> B[Board]
     B -->|shortlisted| T[TailorService] --> O[Ollama] --> PDF[PdfService<br/>resume + cover letter]
     PDF --> AP[ApplyService<br/>Playwright + FormFiller] --> U1([you press Submit])
@@ -151,7 +152,8 @@ Re-run it after pulling new code. Check it with `systemctl --user status jobpilo
 
 1. **Profile**: upload your resume (PDF) and check the extracted text; fill in your details (name, email, phone, LinkedIn…);
    set your niche (job titles, skills, words to skip such as `senior`, preferred locations); add companies by their
-   board name from `boards.greenhouse.io/<name>` or `jobs.lever.co/<name>`. The setup checklist turns green when everything is ready.
+   board name from `boards.greenhouse.io/<name>`, `jobs.lever.co/<name>`, `jobs.ashbyhq.com/<name>`, `<name>.keka.com/careers`
+   or `jobs.smartrecruiters.com/<Name>`. The setup checklist turns green when everything is ready.
 2. **Board**: press **Search jobs now**, filter by title, company, location, source and minimum score, and move jobs you like to **Shortlisted**.
 3. **Apply**
    - **Tailor**: the AI writes a resume summary and cover letter for the job (30 seconds to a few minutes). Edit them on the job page; the PDFs rebuild when you save.
@@ -181,7 +183,7 @@ job-pilot/
 │   ├── search/     # Runs all sources, scores, de-duplicates, saves
 │   ├── profile/    # Profile and resume upload (PDF text extraction)
 │   ├── tailor/     # Ollama client, prompts, PDF generation
-│   ├── apply/      # Playwright form filling for Greenhouse and Lever
+│   ├── apply/      # Playwright form filling (Greenhouse, Lever, Ashby, Workable, Keka, SmartRecruiters)
 │   ├── autopilot/  # Shortlist → tailor → auto-fill after each search
 │   ├── outreach/   # Email finder, drafting, Gmail sending, follow-ups
 │   ├── job/        # Job entity and pipeline statuses
@@ -204,7 +206,11 @@ job-pilot/
 
 ## Limits
 
-- Auto-fill covers Greenhouse and Lever forms. For other sites, open the posting and use the PDFs.
+- Auto-fill covers Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters forms. For other sites, open the posting and use the PDFs.
+- Keka forms end with a small captcha and SmartRecruiters asks for a human check before its form opens. JobPilot never
+  solves these: you do them in the Chrome window (Autopilot leaves SmartRecruiters jobs for you to start).
+- Naukri, LinkedIn, Internshala, Wellfound, Instahyre and similar job sites need an account (and usually an OTP) to apply,
+  so they aren't searched.
 - LinkedIn, Naukri and Indeed are not scraped: their terms forbid it and accounts get banned.
 - Many companies don't publish a hiring email, so you may only get guesses, which can bounce. A recruiter's name
   (looked up by you) plus **Add someone yourself** works better.
@@ -225,7 +231,7 @@ job-pilot/
 - [x] Job search, filters, scoring, status board
 - [x] Profile tab with resume upload and niche settings
 - [x] Tailored resume and cover letter with local AI
-- [x] Auto-fill Greenhouse and Lever applications
+- [x] Auto-fill Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters applications
 - [x] Answer screening questions from your Profile
 - [x] Find HR emails, draft and send outreach, follow-up reminders
 - [ ] Read Gmail replies and move jobs to Interview / Rejected automatically

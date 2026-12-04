@@ -33,8 +33,9 @@ public class JobMatcher {
     /** Other entry-level titles. */
     static final Pattern JUNIOR = Pattern.compile("\\b(junior|jr\\.?|entry[- ]level|associate)\\b|\\b(engineer|developer|sde|swe)"
             + "\\s*-?\\s*(i|1)\\b", Pattern.CASE_INSENSITIVE);
-    /** "3+ years of experience", "2-4 yrs experience", "minimum 5 years in backend…". */
-    private static final Pattern YEARS = Pattern.compile("(\\d{1,2})\\s*\\+?\\s*(?:(?:-|–|to)\\s*\\d{1,2}\\s*)?\\+?\\s*(?:years?|yrs?)"
+    /** "3+ years of experience", "2-4 yrs experience", "1.5 Years – 3 Years in Java", "minimum 5 years in backend…". */
+    private static final Pattern YEARS = Pattern.compile("(?<![\\d.])(\\d{1,2})(?:\\.\\d+)?\\s*\\+?\\s*"
+            + "(?:(?:years?|yrs?)?\\s*(?:-|–|to)\\s*\\d{1,2}(?:\\.\\d+)?\\s*)?\\+?\\s*(?:years?|yrs?)"
             + "\\b([^.\\n]{0,60})", Pattern.CASE_INSENSITIVE);
 
     public Match evaluate(JobPosting p, Profile profile) {
@@ -175,6 +176,12 @@ public class JobMatcher {
             other = true;
         }
         return other && !FOREIGN.matcher(loc).find();
+    }
+
+    /** True if the title is one you're looking for and has none of your words to skip (used to fetch fewer details). */
+    public static boolean titleWanted(String title, List<String> targets, List<String> exclude) {
+        String t = lower(title);
+        return !t.isEmpty() && titleMatches(t, targets) && !containsAny(t, exclude);
     }
 
     /** Words that say the level, not the job: "intern" alone would also match "Product Management Intern". */

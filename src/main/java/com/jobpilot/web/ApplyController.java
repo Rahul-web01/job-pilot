@@ -67,6 +67,7 @@ public class ApplyController {
         model.addAttribute("done", done.size() > 30 ? done.subList(0, 30) : done);
         model.addAttribute("problem", tailor.problem(p));
         model.addAttribute("chrome", ApplyService.chromeInstalled());
+        model.addAttribute("autoFillSources", ApplyService.AUTO_FILL_SOURCES);
         model.addAttribute("busy", queue.stream().anyMatch(j -> j.getTailorState() == TaskState.RUNNING
                 || j.getApplyState() == TaskState.RUNNING));
         return "apply";
@@ -83,7 +84,7 @@ public class ApplyController {
         model.addAttribute("hasResumePdf", pdfs.file(job, PdfService.RESUME) != null);
         model.addAttribute("hasCoverPdf", pdfs.file(job, PdfService.COVER_LETTER) != null);
         model.addAttribute("applyUrl", ApplyService.applyUrl(job));
-        model.addAttribute("autoFillSupported", "greenhouse".equals(job.getSource()) || "lever".equals(job.getSource()));
+        model.addAttribute("autoFillSupported", ApplyService.canAutoFill(job));
         var mails = outreach.forJob(id);
         model.addAttribute("contacts", contacts.findByJobIdOrderByConfidenceDescIdAsc(id));
         model.addAttribute("mails", mails);

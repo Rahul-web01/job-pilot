@@ -85,6 +85,31 @@ public class ApplyService {
         }
     }
 
+    /** Sites whose application forms Auto-fill knows how to open and fill. */
+    public static final java.util.Set<String> AUTO_FILL_SOURCES =
+            java.util.Set.of("greenhouse", "lever", "ashby", "workable", "keka", "smartrecruiters");
+
+    public static boolean canAutoFill(Job job) {
+        return job != null && AUTO_FILL_SOURCES.contains(job.getSource());
+    }
+
+    /**
+     * True while the page shows a bot check (SmartRecruiters uses one). JobPilot never solves these:
+     * you complete it in the Chrome window and Auto-fill carries on.
+     */
+    static boolean humanCheckShown(Page page) {
+        try {
+            return page.frames().stream().anyMatch(f -> f.url().contains("captcha-delivery.com"));
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Sites Autopilot fills by itself. SmartRecruiters asks for a human check first, so you start those yourself. */
+    public static boolean autopilotCanFill(Job job) {
+        return canAutoFill(job) && !"smartrecruiters".equals(job.getSource());
+    }
+
     public static String applyUrl(Job job) {
         String id = job.getExternalKey().substring(job.getExternalKey().indexOf(':') + 1);
         if ("greenhouse".equals(job.getSource()) && job.getBoard() != null) {
@@ -95,6 +120,13 @@ public class ApplyService {
         }
         if ("ashby".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/application")) {
             return job.getUrl() + "/application";
+        }
+        if ("keka".equals(job.getSource()) && job.getUrl() != null) {
+            return job.getUrl().replace("/careers/jobdetails/", "/careers/applyjob/");
+        }
+        if ("smartrecruiters".equals(job.getSource()) && job.getBoard() != null) {
+            return "https://jobs.smartrecruiters.com/oneclick-ui/company/" + job.getBoard() + "/publication/" + id
+                    + "?dcr_ci=" + job.getBoard();
         }
         return job.getUrl();
     }
@@ -135,6 +167,20 @@ public class ApplyService {
             if ("workable".equals(job.getSource())) {
                 openWorkableForm(page);
             }
+            if (humanCheckShown(page)) {
+                job.setApplyMessage("The site wants a quick human check first. Complete it in the Chrome window and the form "
+                        + "fills itself (waiting up to 5 minutes).");
+                jobs.save(job);
+                page.bringToFront();
+                for (int i = 0; i < 100 && humanCheckShown(page); i++) {
+                    page.waitForTimeout(3000);
+                }
+                if (humanCheckShown(page)) {
+                    throw new IllegalStateException("The human check in the Chrome window wasn't completed. Press Auto-fill again "
+                            + "and complete it there.");
+                }
+                page.waitForTimeout(3000); // the form loads after the check
+            }
 
             Path resume = pdfs.file(job, PdfService.RESUME);
             if (resume == null) {
@@ -159,8 +205,13 @@ public class ApplyService {
                 msg.append(" Agreements for you to read and accept yourself: ").append(String.join(" · ", result.legal())).append(".");
             }
             if (!result.needsYou().isEmpty()) {
-                msg.append(" Still needs you: ").append(String.join(" · ", result.needsYou()))
-                        .append(". Add the answers on the Profile tab (Application answers) and Auto-fill can do them next time.");
+                msg.append(" Still needs you: ").append(String.join(" · ", result.needsYou())).append(".");
+                boolean onlyForYou = result.needsYou().stream().allMatch(n -> n.equals(FormFiller.CAPTCHA)
+                        || n.startsWith("Experience and Education") || n.startsWith("the phone country code")
+                        || n.startsWith("the questions after Next"));
+                if (!onlyForYou) {
+                    msg.append(" Add the answers on the Profile tab (Application answers) and Auto-fill can do them next time.");
+                }
             }
             msg.append(" Check everything in the Chrome window, press Submit there, then click \"I submitted it\".");
             job.setApplyState(TaskState.DONE);

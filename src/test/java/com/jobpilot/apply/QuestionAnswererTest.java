@@ -130,4 +130,32 @@ class QuestionAnswererTest {
         assertThat(FormFiller.openQuestion("Are you willing to relocate?")).isFalse();
         assertThat(FormFiller.openQuestion("Codeforces Rating")).isFalse();
     }
+
+    @Test
+    void kekaQuestions() {
+        Profile p = profile();
+        p.setExperienceLevel("FRESHER");
+        p.setYearsExperience("0");
+        p.setNoticePeriod("Immediate");
+        p.setExpectedSalary("8LPA");
+        var a = new QuestionAnswerer(p, job("CloudThat", "Hyderabad, India"));
+        assertThat(a.answer("Current Salary").text()).isEqualTo("0");
+        assertThat(a.answer("Expected Salary").text()).isEqualTo("8LPA");
+        assertThat(a.answer("Available To Join (in days)").text()).isEqualTo("0");
+        assertThat(pick(a, "Experience (in years)", "0", "1", "2", "3")).isEqualTo("0");
+
+        p.setExperienceLevel("EXPERIENCED");
+        // your expected salary is never given as your current one
+        assertThat(new QuestionAnswerer(p, job("CloudThat", "Pune")).answer("Current Salary").answered()).isFalse();
+    }
+
+    @Test
+    void numbersForNumberOnlyBoxes() {
+        assertThat(QuestionAnswerer.numeric("8LPA")).isEqualTo("800000");
+        assertThat(QuestionAnswerer.numeric("6.5 lakh")).isEqualTo("650000");
+        assertThat(QuestionAnswerer.numeric("Immediate")).isEqualTo("0");
+        assertThat(QuestionAnswerer.numeric("30 days")).isEqualTo("30");
+        assertThat(QuestionAnswerer.numeric("50k")).isEqualTo("50000");
+        assertThat(QuestionAnswerer.numeric("Negotiable")).isEqualTo("Negotiable");
+    }
 }

@@ -68,7 +68,7 @@
     <h2>2 · Apply</h2>
     <p class="muted" th:if="${autoFillSupported}">Opens the application form in Chrome and fills in your details, resume and cover letter.
       It does <strong>not</strong> press Submit: you check the form, answer any custom questions and submit it yourself.</p>
-    <p class="muted" th:unless="${autoFillSupported}">Auto-fill works for Greenhouse and Lever jobs. For this one, open the posting and apply by hand,
+    <p class="muted" th:unless="${autoFillSupported}">Auto-fill works for Greenhouse, Lever, Ashby, Workable, Keka and SmartRecruiters jobs. For this one, open the posting and apply by hand,
       using the PDFs above.</p>
     <div class="status-line" th:if="${job.applyMessage}" th:classappend="${job.applyState?.name() == 'ERROR'} ? 'error'">
       <span class="spinner" th:if="${job.applyState?.name() == 'RUNNING'}"></span>

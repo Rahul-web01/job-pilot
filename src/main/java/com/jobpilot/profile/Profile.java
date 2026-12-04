@@ -87,6 +87,8 @@ public class Profile {
     @Column(length = 4000) private String leverCompanies;
     @Column(length = 4000) private String remotiveSearches;
     @Column(length = 4000) private String ashbyBoards;
+    @Column(length = 4000) private String kekaCompanies;
+    @Column(length = 4000) private String smartRecruitersCompanies;
 
     // ---- Resume ----
     private String resumeFileName;
@@ -248,6 +250,10 @@ public class Profile {
     public void setRemotiveSearches(String v) { this.remotiveSearches = v; }
     public String getAshbyBoards() { return ashbyBoards; }
     public void setAshbyBoards(String v) { this.ashbyBoards = v; }
+    public String getKekaCompanies() { return kekaCompanies; }
+    public void setKekaCompanies(String v) { this.kekaCompanies = v; }
+    public String getSmartRecruitersCompanies() { return smartRecruitersCompanies; }
+    public void setSmartRecruitersCompanies(String v) { this.smartRecruitersCompanies = v; }
     public String getResumeFileName() { return resumeFileName; }
     public void setResumeFileName(String v) { this.resumeFileName = v; }
     public Instant getResumeUploadedAt() { return resumeUploadedAt; }

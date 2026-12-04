@@ -67,6 +67,17 @@ public class FormFiller {
 
     public Result fill(Upload resume, Upload coverLetter, String coverLetterText) {
         page.setDefaultTimeout(8000); // one stuck field must not stall the whole form
+        // Keka reads the uploaded resume and fills its boxes from it: upload first, then fill over the top
+        boolean uploadFirst = "keka".equals(job.getSource());
+        if (uploadFirst) {
+            upload(resume, coverLetter);
+            page.waitForTimeout(4000);
+            // what Keka read from the resume can be wrong: your Profile wins
+            replace("#firstName", p.getFirstName(), "First name");
+            replace("#lastName", p.getLastName(), "Last name");
+            replace("#email", p.getEmail(), "Email");
+            replace("[name='mobilePhone.number']", p.getPhone() == null ? null : p.getPhone().replaceAll("^\\+91[\\s-]*", ""), "Phone");
+        }
         // 1. Known field names on Greenhouse and Lever forms
         byCss("#first_name, input[name='job_application[first_name]']", p.getFirstName(), "First name");
         byCss("#last_name, input[name='job_application[last_name]']", p.getLastName(), "Last name");
@@ -90,8 +101,15 @@ public class FormFiller {
             byLabel(e.getKey(), e.getValue()[0], e.getValue()[1]);
         }
 
+        phoneCountryCode();
+        if ("smartrecruiters".equals(job.getSource())) {
+            smartRecruiters(resume, coverLetterText);
+        }
+
         // 3. Files
-        upload(resume, coverLetter);
+        if (!uploadFirst) {
+            upload(resume, coverLetter);
+        }
 
         // 4. Cover letter as text (Lever "Additional information")
         if (coverLetterText != null && !coverLetterText.isBlank()) {
@@ -102,12 +120,95 @@ public class FormFiller {
         answerQuestions();
 
         List<String> needsYou = new ArrayList<>();
+        if (smartRecruitersTodo) {
+            needsYou.add("Experience and Education (press Add on each)");
+            needsYou.add("the phone country code");
+            needsYou.add("the questions after Next");
+        }
         for (Field f : discover()) {
-            if (f.required() && !f.filled() && !legal.contains(f.label())) {
+            if (f.key().toLowerCase(java.util.Locale.ROOT).contains("captcha")) {
+                if (!f.filled() && !needsYou.contains(CAPTCHA)) {
+                    needsYou.add(CAPTCHA); // never solved for you
+                }
+            } else if (f.required() && !f.filled() && !f.label().isBlank() && !legal.contains(f.label())) {
                 needsYou.add(f.label());
             }
         }
         return new Result(List.copyOf(filled), needsYou, List.copyOf(aiWritten), List.copyOf(legal));
+    }
+
+    private void replace(String css, String value, String what) {
+        if (blank(value)) {
+            return;
+        }
+        try {
+            Locator el = page.locator(css).first();
+            if (el.count() > 0 && el.isVisible() && el.isEditable()) {
+                el.fill(value);
+                note(what);
+            }
+        } catch (RuntimeException ignored) {
+            // not on this form
+        }
+    }
+
+    /** SmartRecruiters' form is built from web components; its boxes have fixed ids that Playwright can reach inside them. */
+    private void smartRecruiters(Upload resume, String coverLetterText) {
+        replace("#first-name-input", p.getFirstName(), "First name");
+        replace("#last-name-input", p.getLastName(), "Last name");
+        replace("#email-input", p.getEmail(), "Email");
+        replace("#confirm-email-input", p.getEmail(), "Confirm email");
+        replace("spl-phone-field input[type=tel]", p.getPhone(), "Phone");
+        replace("#linkedin-input", p.getLinkedinUrl(), "LinkedIn");
+        replace("#website-input", blank(p.getPortfolioUrl()) ? p.getGithubUrl() : p.getPortfolioUrl(), "Website");
+        if (coverLetterText != null && !coverLetterText.isBlank()) {
+            replace("#hiring-manager-message-input", coverLetterText, "Message to the hiring team (cover letter)");
+        }
+        if (resume != null && Files.exists(resume.path())) {
+            try {
+                page.locator("[data-test='resume-upload'] input[type=file]").first()
+                        .setInputFiles(new FilePayload(resume.fileName(), "application/pdf", Files.readAllBytes(resume.path())));
+                note("Resume PDF");
+            } catch (Exception ignored) {
+                // the resume box wasn't found
+            }
+        }
+        smartRecruitersTodo = true;
+    }
+
+    /** Parts of a SmartRecruiters application that are always left for you. */
+    private boolean smartRecruitersTodo;
+
+    static final String CAPTCHA = "the captcha (type the characters shown)";
+
+    /**
+     * Phone country-code dropdowns next to the number (Keka): picks your Profile country's code.
+     * They are often hidden behind a styled box, so the value is set directly and the page told it changed.
+     */
+    private void phoneCountryCode() {
+        String country = blank(p.getCountry()) ? "India" : p.getCountry().strip();
+        try {
+            Object done = page.evaluate("""
+                    country => {
+                      let set = false;
+                      for (const s of document.querySelectorAll('select')) {
+                        const hint = ((s.name || '') + ' ' + (s.id || '') + ' ' + s.className).toLowerCase();
+                        if (!/country ?code|countrycode|dial|phone/.test(hint) || s.value) continue;
+                        const o = [...s.options].find(o => (o.title || '').toLowerCase() === country.toLowerCase()
+                            || (country.toLowerCase() === 'india' && o.value === '+91'));
+                        if (!o) continue;
+                        s.value = o.value;
+                        if (window.jQuery) window.jQuery(s).trigger('change'); else s.dispatchEvent(new Event('change', { bubbles: true }));
+                        set = true;
+                      }
+                      return set;
+                    }""", country);
+            if (Boolean.TRUE.equals(done)) {
+                note("Phone country code");
+            }
+        } catch (RuntimeException ignored) {
+            // no such dropdown
+        }
     }
 
     private void answerQuestions() {
@@ -162,7 +263,15 @@ public class FormFiller {
             if (!el.isVisible() || !el.isEditable()) {
                 return false;
             }
+            if ("number".equals(el.evaluate("e => (e.type || '').toLowerCase()"))) {
+                text = QuestionAnswerer.numeric(text); // "8LPA" → 800000, "Immediate" → 0
+            }
             el.fill(text);
+            // boxes that silently keep only digits ("8LPA" became "8"): give them the full number instead
+            String number = QuestionAnswerer.numeric(text);
+            if (!number.equals(text) && !el.inputValue().equals(text)) {
+                el.fill(number);
+            }
             return true;
         } catch (RuntimeException e) {
             return false;

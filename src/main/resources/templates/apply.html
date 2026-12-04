@@ -46,11 +46,11 @@
             <span class="spinner" th:if="${job.applyState?.name() == 'RUNNING'}"></span>
             <span th:text="${job.applyState?.name() == 'RUNNING' ? 'Filling…' : (job.applyState?.name() == 'DONE' ? 'Filled, check Chrome' : 'Failed')}">st</span>
           </div>
-          <form method="post" th:action="@{/jobs/{id}/autofill(id=${job.id})}" th:if="${job.source == 'greenhouse' or job.source == 'lever'}">
+          <form method="post" th:action="@{/jobs/{id}/autofill(id=${job.id})}" th:if="${autoFillSources.contains(job.source)}">
             <input type="hidden" name="back" value="/apply">
             <button type="submit" class="small" th:disabled="${job.applyState?.name() == 'RUNNING'}">Auto-fill</button>
           </form>
-          <a th:unless="${job.source == 'greenhouse' or job.source == 'lever'}" th:href="${job.url}" target="_blank" rel="noopener" class="small-link">Apply on site ↗</a>
+          <a th:unless="${autoFillSources.contains(job.source)}" th:href="${job.url}" target="_blank" rel="noopener" class="small-link">Apply on site ↗</a>
         </td>
         <td>
           <form method="post" th:action="@{/jobs/{id}/submitted(id=${job.id})}">

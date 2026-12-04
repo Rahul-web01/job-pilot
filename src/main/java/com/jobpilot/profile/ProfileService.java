@@ -77,6 +77,8 @@ public class ProfileService {
         p.setLeverCompanies(normalizeSlugs(form.getLeverCompanies()));
         p.setRemotiveSearches(normalizeList(form.getRemotiveSearches()));
         p.setAshbyBoards(normalizeSlugs(form.getAshbyBoards()));
+        p.setKekaCompanies(normalizeKeka(form.getKekaCompanies()));
+        p.setSmartRecruitersCompanies(normalizeSlugs(form.getSmartRecruitersCompanies()));
         p.setSmtpEmail(clean(form.getSmtpEmail()));
         // The password box is always shown empty: keep the saved one unless a new one is typed
         if (form.getSmtpPassword() != null && !form.getSmtpPassword().isBlank()) {
@@ -167,6 +169,8 @@ public class ProfileService {
         p.setLeverCompanies(Profile.join(s.leverCompanies()));
         p.setRemotiveSearches(Profile.join(s.remotiveSearches()));
         p.setAshbyBoards(Profile.join(s.ashbyBoards()));
+        p.setKekaCompanies(Profile.join(s.kekaCompanies()));
+        p.setSmartRecruitersCompanies(Profile.join(s.smartRecruitersCompanies()));
         p.setOllamaUrl(props.ollama().url());
         p.setOllamaModel(props.ollama().model());
         return p;
@@ -183,6 +187,15 @@ public class ProfileService {
                 .map(x -> x.contains("/") ? x.substring(x.lastIndexOf('/') + 1) : x)
                 .map(x -> x.toLowerCase(Locale.ROOT))
                 .filter(x -> x.matches("[a-z0-9_.-]+"))
+                .distinct().toList());
+    }
+
+    /** Accepts "loop" or a link like https://loop.keka.com/careers/ and keeps "loop". */
+    static String normalizeKeka(String v) {
+        return Profile.join(Profile.lines(v).stream()
+                .map(x -> x.toLowerCase(Locale.ROOT).replaceAll("^https?://", ""))
+                .map(x -> x.contains(".keka.com") ? x.substring(0, x.indexOf(".keka.com")) : x.replaceAll("/.*$", ""))
+                .filter(x -> x.matches("[a-z0-9_-]+"))
                 .distinct().toList());
     }
 

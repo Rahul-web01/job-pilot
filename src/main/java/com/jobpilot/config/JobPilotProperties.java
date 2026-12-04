@@ -22,7 +22,9 @@ public record JobPilotProperties(String dataDir, Profile profile, Sources source
             List<String> greenhouseBoards,
             List<String> leverCompanies,
             List<String> remotiveSearches,
-            List<String> ashbyBoards) {
+            List<String> ashbyBoards,
+            List<String> kekaCompanies,
+            List<String> smartRecruitersCompanies) {
     }
 
     public record Ollama(String url, String model) {
