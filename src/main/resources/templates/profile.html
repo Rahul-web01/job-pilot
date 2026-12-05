@@ -41,6 +41,19 @@
       that came out jumbled. Leave a blank line between sections.</p>
   </section>
 
+  <!-- Photo -->
+  <section class="panel" id="photo">
+    <h2>Photo</h2>
+    <div class="photo-row">
+      <img th:if="${hasPhoto}" src="/profile/photo" alt="Your photo" class="profile-photo">
+      <form method="post" action="/profile/photo" enctype="multipart/form-data" class="actions">
+        <input type="file" name="file" accept=".jpg,.jpeg,.png" required aria-label="Photo file">
+        <button type="submit" th:text="${hasPhoto} ? 'Replace photo' : 'Upload photo'">Upload photo</button>
+      </form>
+    </div>
+    <p class="muted">A formal headshot, JPG or PNG under 2 MB. The JobPilot Chrome extension attaches it when a form asks for a photo.</p>
+  </section>
+
   <form method="post" action="/profile" class="profile-form">
     <section class="panel">
       <textarea name="resumeText" rows="16" aria-label="Resume text" th:text="${p.resumeText}"

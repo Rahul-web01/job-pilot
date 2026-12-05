@@ -193,4 +193,14 @@ class QuestionAnswererTest {
         assertThat(a.answer(q).text()).isEqualTo("No, I don't have a passport yet. I have no criminal record.");
         assertThat(pick(a, q, "Yes", "No")).isEqualTo("No");
     }
+
+    @Test
+    void addressIsYourCityAndCountry() {
+        Profile p = profile();
+        p.setCity("Lucknow");
+        p.setCountry("India");
+        var a = new QuestionAnswerer(p, job("Navaratan", "Hyderabad"));
+        assertThat(a.answer("Address").text()).isEqualTo("Lucknow, India");
+        assertThat(a.answer("Current address").text()).isEqualTo("Lucknow, India");
+    }
 }

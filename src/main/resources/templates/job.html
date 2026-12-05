@@ -68,6 +68,8 @@
     <h2>2 · Apply in your own browser</h2>
     <p class="muted">Sites check that a real person submits, so apply in your normal browser. JobPilot reads the form and
       prepares every answer: open the form, then copy each answer into it. Nothing is ever submitted for you.</p>
+    <p class="muted"><strong>Faster:</strong> with the <strong>JobPilot Autofill</strong> Chrome extension (see the README), open the
+      form, click the extension and press <em>Fill this form</em>: it types every answer and attaches your resume and photo.</p>
     <div class="status-line" th:if="${job.answersMessage}" th:classappend="${job.answersState?.name() == 'ERROR'} ? 'error'">
       <span class="spinner" th:if="${job.answersState?.name() == 'RUNNING'}"></span>
       <span th:text="${job.answersMessage}">msg</span>
@@ -77,7 +79,7 @@
         <button type="submit" th:disabled="${job.answersState?.name() == 'RUNNING'}"
                 th:text="${sheet == null} ? 'Prepare answers' : 'Prepare again'">Prepare answers</button>
       </form>
-      <a class="button" th:href="${applyUrl}" target="_blank" rel="noopener">Open the form ↗</a>
+      <a class="button" th:href="@{/jobs/{id}/open(id=${job.id})}" target="_blank" rel="noopener">Open the form ↗</a>
       <a class="button ghost" th:if="${hasResumePdf}" th:href="@{/jobs/{id}/files/resume(id=${job.id},download=true)}">Download resume PDF</a>
       <a class="button ghost" th:if="${hasCoverPdf}" th:href="@{/jobs/{id}/files/cover-letter(id=${job.id},download=true)}">Download cover letter PDF</a>
       <form method="post" th:action="@{/jobs/{id}/submitted(id=${job.id})}" th:if="${job.status.name() != 'APPLIED'}">

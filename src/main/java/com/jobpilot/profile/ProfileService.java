@@ -152,6 +152,32 @@ public class ProfileService {
         return Files.exists(pdf) ? pdf : null;
     }
 
+    /** Your photo for forms that ask for one (uploads/photo.jpg or .png), if you added one. */
+    public Path photo() {
+        for (String name : new String[] { "photo.jpg", "photo.png" }) {
+            Path f = uploadsDir().resolve(name);
+            if (Files.exists(f)) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    public void savePhoto(MultipartFile file) throws IOException {
+        String name = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase(Locale.ROOT);
+        String ext = name.endsWith(".png") ? "png" : name.endsWith(".jpg") || name.endsWith(".jpeg") ? "jpg" : null;
+        if (ext == null) {
+            throw new IllegalArgumentException("Please choose a JPG or PNG photo.");
+        }
+        if (file.getSize() > 2_000_000) {
+            throw new IllegalArgumentException("Please use a photo under 2 MB.");
+        }
+        Files.createDirectories(uploadsDir());
+        Files.deleteIfExists(uploadsDir().resolve("photo.jpg"));
+        Files.deleteIfExists(uploadsDir().resolve("photo.png"));
+        file.transferTo(uploadsDir().resolve("photo." + ext));
+    }
+
     public Path dataDir() {
         return Path.of(props.dataDir()).toAbsolutePath().normalize();
     }

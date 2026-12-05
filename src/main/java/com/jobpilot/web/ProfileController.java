@@ -34,6 +34,7 @@ public class ProfileController {
         model.addAttribute("tab", "profile");
         model.addAttribute("p", p);
         model.addAttribute("hasOriginalPdf", profiles.originalResumePdf() != null);
+        model.addAttribute("hasPhoto", profiles.photo() != null);
         model.addAttribute("chrome", ApplyService.chromeInstalled());
         try {
             var models = ollama.models(p);
@@ -73,5 +74,32 @@ public class ProfileController {
             flash.addFlashAttribute("error", "Could not read that resume: " + e.getMessage());
         }
         return "redirect:/profile#resume";
+    }
+
+    @PostMapping("/profile/photo")
+    public String photo(@RequestParam("file") MultipartFile file, RedirectAttributes flash) {
+        try {
+            if (file.isEmpty()) {
+                throw new IllegalArgumentException("Choose a photo first.");
+            }
+            profiles.savePhoto(file);
+            flash.addFlashAttribute("message", "Photo saved. The JobPilot extension attaches it when a form asks for a photo.");
+        } catch (Exception e) {
+            flash.addFlashAttribute("error", "Could not save that photo: " + e.getMessage());
+        }
+        return "redirect:/profile#photo";
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/profile/photo")
+    public org.springframework.http.ResponseEntity<byte[]> showPhoto() throws java.io.IOException {
+        var f = profiles.photo();
+        if (f == null) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(f.toString().endsWith(".png") ? org.springframework.http.MediaType.IMAGE_PNG
+                        : org.springframework.http.MediaType.IMAGE_JPEG)
+                .header("Cache-Control", "no-store")
+                .body(java.nio.file.Files.readAllBytes(f));
     }
 }

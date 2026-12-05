@@ -204,3 +204,6 @@ table.answers tr.kind-ai td.a { border-left: 3px solid var(--accent); padding-le
 table.answers tr.kind-you td.a, table.answers tr.kind-legal td.a, table.answers tr.kind-optional td.a { color: var(--muted); font-style: italic; }
 details.old-fill { margin-top: 14px; }
 details.old-fill summary { cursor: pointer; font-size: 13px; }
+
+.photo-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.profile-photo { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #ddd); }

@@ -35,6 +35,8 @@ Your resume and details stay on your machine except when you fill in an applicat
   Search on demand, or let it run automatically every 6 hours while the app is open.
 - **Scores** each job 0–100 against your target titles, skills and locations (with a list of places to skip, e.g. cities you don't want to move to), adjusted for your experience level
   (a fresher gets internships and new-grad roles boosted and senior roles dropped).
+- **Autofill extension**: a small Chrome extension fills the application open in your own browser with your prepared
+  answers, tailored resume and photo, so human checks pass. You press Submit.
 - **Autopilot**: after every search it shortlists jobs scoring 70+ (your choice), tailors their resume and cover letter,
   and auto-fills their applications, one by one. It never presses Submit and pauses when too many filled forms are waiting.
 - **Tailors** a resume summary and cover letter per job with a local AI (Ollama), exported as PDFs.
@@ -146,6 +148,33 @@ Keep the black window open while you use JobPilot; closing it stops JobPilot. Ne
 
 The first start takes a few minutes while dependencies download. When you see `Started JobPilotApplication`,
 open **http://localhost:8080**. Stop it with **Ctrl+C**.
+
+### Fill applications in your own Chrome (JobPilot Autofill extension)
+
+Application sites check that a real person submits, so automated browsers get stuck on "verify you are human".
+The **JobPilot Autofill** extension works inside *your* normal Chrome instead: it reads the form open in the tab,
+asks your local JobPilot for the answers, types them in and attaches your tailored resume and your photo.
+You check the form and press Submit yourself. No account or sign-in is needed, and nothing leaves your computer
+except the application you send.
+
+**Install it once:**
+1. Open `chrome://extensions` in Chrome.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `browser-extension` folder of this project.
+4. Pin it: click the puzzle-piece icon, then the pin next to **JobPilot Autofill**.
+5. Optional: add a photo on the Profile tab, for forms that ask for one.
+
+**For each job:**
+1. In JobPilot, open the job and click **Open the form ↗**. The extension then knows which job the page is for.
+2. On the job site, press **Apply** so the form is showing.
+3. Click the JobPilot icon, then **Fill this form**. Keep the popup open until it reports back.
+4. Fix anything outlined in orange (questions only you can answer), read anything outlined in blue (written by the AI),
+   tick agreements yourself, and press **Submit**.
+5. Click **I submitted it** in the popup to mark the job Applied.
+
+The extension only talks to JobPilot on `localhost:8080`, and JobPilot only answers requests that carry the
+extension's header, so other websites can't read your details. It never presses Submit and never ticks agreements.
+Forms with several pages: click **Fill this form** again on each page.
 
 ### Start automatically on login (Linux with systemd)
 

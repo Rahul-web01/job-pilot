@@ -125,6 +125,50 @@ public class ApplyService {
 
     // ---- Answers to copy ----
 
+    /** One question as the JobPilot browser extension read it from a form open in your own browser. */
+    public record FormField(String label, String kind, boolean required, List<String> options) {
+    }
+
+    /**
+     * Answers for the questions on a form you have open in your own browser. Answers the AI already wrote while
+     * preparing this job are reused; new required open questions are written by the AI only when {@code useAi}.
+     */
+    public List<AnswerSheet.Item> answerFields(Job job, List<FormField> fields, boolean useAi) {
+        Profile profile = profiles.get();
+        QuestionAnswerer answerer = new QuestionAnswerer(profile, job);
+        Map<String, AnswerSheet.Item> written = new java.util.HashMap<>();
+        AnswerSheet prepared = sheet(job);
+        if (prepared != null) {
+            for (AnswerSheet.Item i : prepared.form()) {
+                if (i.kind() == AnswerSheet.Kind.AI && i.answer() != null) {
+                    written.put(QuestionAnswerer.norm(i.question()), i);
+                }
+            }
+        }
+        List<AnswerSheet.Item> out = new java.util.ArrayList<>();
+        int aiBudget = 4; // each AI answer takes a while: enough for one form
+        for (FormField f : fields) {
+            if (f.label() == null || f.label().isBlank()) {
+                out.add(AnswerSheet.Item.of("", null, AnswerSheet.Kind.YOU, f.required()));
+                continue;
+            }
+            AnswerSheet.Item earlier = written.get(QuestionAnswerer.norm(f.label()));
+            if (earlier != null) {
+                out.add(new AnswerSheet.Item(f.label(), earlier.answer(), AnswerSheet.Kind.AI, f.required(), List.of()));
+                continue;
+            }
+            boolean ai = useAi && aiBudget > 0;
+            AnswerSheet.Item item = FormFiller.answerOne(profile, job, answerer,
+                    ai ? (question, kind) -> aiAnswer(question, kind, job, profile) : null,
+                    f.label(), f.kind() == null ? "text" : f.kind(), f.required(), f.options());
+            if (item.kind() == AnswerSheet.Kind.AI) {
+                aiBudget--;
+            }
+            out.add(item);
+        }
+        return out;
+    }
+
     /** The prepared answers for this job, or null if there are none yet. */
     public AnswerSheet sheet(Job job) {
         if (job.getAnswerSheet() == null || job.getAnswerSheet().isBlank()) {

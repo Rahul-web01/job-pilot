@@ -146,6 +146,10 @@ public class QuestionAnswerer {
                     || (set(p.getCity()) && l.contains(norm(p.getCity())));
             return yesNoAnswer(inPlace, Source.PROFILE);
         }
+        if (has(l, "^(current |home |residential |permanent |postal |mailing )?address( line 1)?$|^your address$")) {
+            String where = String.join(", ", java.util.stream.Stream.of(p.getCity(), p.getCountry()).filter(QuestionAnswerer::set).toList());
+            return where.isEmpty() ? EMPTY : Answer.of(where, Source.PROFILE);
+        }
         if (has(l, "country")) {
             return set(p.getCountry()) ? Answer.of(p.getCountry(), Source.PROFILE) : EMPTY;
         }

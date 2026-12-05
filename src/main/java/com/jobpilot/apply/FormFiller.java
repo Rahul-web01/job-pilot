@@ -159,55 +159,65 @@ public class FormFiller {
             if (f.label().isBlank() || !seen.add(QuestionAnswerer.norm(f.label()))) {
                 continue;
             }
-            String basic = basic(f.label());
-            if (basic == null && rx("^cover letter").matcher(f.label().strip()).find() && f.kind().equals("textarea")) {
-                basic = job.getCoverLetter(); // this job's tailored cover letter
-            }
-            if (basic == null && rx("^(professional )?summary$|^about (you|yourself)$").matcher(f.label().strip()).find()) {
-                basic = job.getTailoredSummary(); // the summary at the top of your tailored resume
-            }
-            if (basic != null) {
-                out.add(new AnswerSheet.Item(f.label(), basic, AnswerSheet.Kind.PROFILE, f.required(), f.options()));
-                continue;
-            }
-            var a = answerer.answer(f.label());
-            if (a.answered()) {
-                String text = a.text();
-                if (!f.options().isEmpty()) {
-                    List<String> picks = a.many() ? all(f.options(), a) : listOf(best(f.options(), a));
-                    if (!picks.isEmpty()) {
-                        text = String.join(", ", picks);
-                    }
-                }
-                out.add(new AnswerSheet.Item(f.label(), text, AnswerSheet.Kind.PROFILE, f.required(), f.options()));
-                continue;
-            }
-            AnswerSheet.Kind kind = switch (a.skip()) {
-                case LEGAL -> AnswerSheet.Kind.LEGAL;
-                case DEMOGRAPHIC -> AnswerSheet.Kind.OPTIONAL;
-                default -> AnswerSheet.Kind.YOU;
-            };
-            String text = switch (a.skip()) {
-                case LEGAL -> "Read it and decide yourself";
-                case DEMOGRAPHIC -> "Optional: your choice";
-                case NO_ANSWER -> "Not in your Profile yet: add it under Application answers";
-                default -> null;
-            };
-            if (a.skip() == QuestionAnswerer.Skip.UNKNOWN && ai != null && f.required()
-                    && (f.kind().equals("text") || f.kind().equals("textarea")) && openQuestion(f.label())) {
-                String written = ai.apply(f.label(), f.kind());
-                if (written != null && !written.isBlank()) {
-                    kind = AnswerSheet.Kind.AI;
-                    text = written.strip();
-                }
-            }
-            out.add(new AnswerSheet.Item(f.label(), text, kind, f.required(), f.options()));
+            out.add(answerOne(p, job, answerer, ai, f.label(), f.kind(), f.required(), f.options()));
         }
         return out;
     }
 
+    /**
+     * The answer for one question on a form, worked out from your Profile, this job's tailored documents,
+     * your own answers and (for required open questions only) the local AI. Nothing is filled in.
+     *
+     * @param kind "text", "textarea", "select", "radio", "checkbox"…
+     */
+    static AnswerSheet.Item answerOne(Profile p, Job job, QuestionAnswerer answerer, BiFunction<String, String, String> ai,
+            String label, String kind, boolean required, List<String> options) {
+        options = options == null ? List.of() : options;
+        String basic = basic(p, label);
+        if (basic == null && rx("^cover letter").matcher(label.strip()).find() && kind.equals("textarea")) {
+            basic = job.getCoverLetter(); // this job's tailored cover letter
+        }
+        if (basic == null && rx("^(professional )?summary$|^about (you|yourself)$").matcher(label.strip()).find()) {
+            basic = job.getTailoredSummary(); // the summary at the top of your tailored resume
+        }
+        if (basic != null) {
+            return new AnswerSheet.Item(label, basic, AnswerSheet.Kind.PROFILE, required, options);
+        }
+        var a = answerer.answer(label);
+        if (a.answered()) {
+            String text = a.text();
+            if (!options.isEmpty()) {
+                List<String> picks = a.many() ? all(options, a) : listOf(best(options, a));
+                if (!picks.isEmpty()) {
+                    text = String.join(", ", picks);
+                }
+            }
+            return new AnswerSheet.Item(label, text, AnswerSheet.Kind.PROFILE, required, options);
+        }
+        AnswerSheet.Kind k = switch (a.skip()) {
+            case LEGAL -> AnswerSheet.Kind.LEGAL;
+            case DEMOGRAPHIC -> AnswerSheet.Kind.OPTIONAL;
+            default -> AnswerSheet.Kind.YOU;
+        };
+        String text = switch (a.skip()) {
+            case LEGAL -> "Read it and decide yourself";
+            case DEMOGRAPHIC -> "Optional: your choice";
+            case NO_ANSWER -> "Not in your Profile yet: add it under Application answers";
+            default -> null;
+        };
+        if (a.skip() == QuestionAnswerer.Skip.UNKNOWN && ai != null && required
+                && (kind.equals("text") || kind.equals("textarea")) && openQuestion(label)) {
+            String written = ai.apply(label, kind);
+            if (written != null && !written.isBlank()) {
+                k = AnswerSheet.Kind.AI;
+                text = written.strip();
+            }
+        }
+        return new AnswerSheet.Item(label, text, k, required, options);
+    }
+
     /** Name, email and phone boxes, matched by label the same way filling does. */
-    private String basic(String label) {
+    private static String basic(Profile p, String label) {
         String l = label.strip();
         if (rx("^first name|given name").matcher(l).find()) {
             return p.getFirstName();
