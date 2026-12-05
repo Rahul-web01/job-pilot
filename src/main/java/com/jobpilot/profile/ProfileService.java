@@ -66,6 +66,8 @@ public class ProfileService {
         p.setCodechefRating(clean(form.getCodechefRating()));
         p.setPreferredName(clean(form.getPreferredName()));
         p.setPronouns(clean(form.getPronouns()));
+        p.setDateOfBirth(clean(form.getDateOfBirth()));
+        p.setNationality(clean(form.getNationality()));
         p.setOpenSourceLinks(form.getOpenSourceLinks() == null ? null : form.getOpenSourceLinks().replace("\r", "").strip());
         p.setCustomAnswers(form.getCustomAnswers() == null ? null : form.getCustomAnswers().replace("\r", "").strip());
         p.setOfferDeadlines(clean(form.getOfferDeadlines()));

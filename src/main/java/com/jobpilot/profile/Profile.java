@@ -63,6 +63,9 @@ public class Profile {
     private String codechefRating;
     private String preferredName;
     private String pronouns;
+    /** Optional; only used when a form requires it. Kept as YYYY-MM-DD. */
+    private String dateOfBirth;
+    private String nationality;
     @Column(length = 4000)
     private String customAnswers;
 
@@ -218,6 +221,10 @@ public class Profile {
     public void setPreferredName(String v) { this.preferredName = v; }
     public String getPronouns() { return pronouns; }
     public void setPronouns(String v) { this.pronouns = v; }
+    public String getDateOfBirth() { return dateOfBirth; }
+    public void setDateOfBirth(String v) { this.dateOfBirth = v; }
+    public String getNationality() { return nationality; }
+    public void setNationality(String v) { this.nationality = v; }
     public String getCustomAnswers() { return customAnswers; }
     public void setCustomAnswers(String v) { this.customAnswers = v; }
     public String getExperienceLevel() { return experienceLevel; }

@@ -158,4 +158,29 @@ class QuestionAnswererTest {
         assertThat(QuestionAnswerer.numeric("50k")).isEqualTo("50000");
         assertThat(QuestionAnswerer.numeric("Negotiable")).isEqualTo("Negotiable");
     }
+
+    @Test
+    void incomeNationalityAndBirthDate() {
+        Profile p = profile();
+        p.setExpectedSalary("8LPA");
+        var a = new QuestionAnswerer(p, job("Keywords Studios", "Pune"));
+        assertThat(a.answer("Income Expectations").text()).isEqualTo("8LPA");
+        // left for you until you fill them in on your Profile
+        assertThat(a.answer("What is your Nationality?").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
+        assertThat(a.answer("What is your date of birth?").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
+
+        p.setNationality("Indian");
+        p.setDateOfBirth("2004-03-15");
+        a = new QuestionAnswerer(p, job("SIHAMCO", "Pune"));
+        assertThat(pick(a, "What is your Nationality?", "Saudi", "Indian", "Other")).isEqualTo("Indian");
+        assertThat(a.answer("What is your date of birth?").text()).isEqualTo("15/03/2004");
+        assertThat(a.answer("Gender").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
+    }
+
+    @Test
+    void projectLinksAreLinksNotEssays() {
+        var a = new QuestionAnswerer(profile(), job("Docyt", "Noida"));
+        assertThat(a.answer("Link to a project you shipped").text()).isEqualTo("https://github.com/asha/ledger");
+        assertThat(FormFiller.openQuestion("Link to a project you shipped")).isFalse();
+    }
 }

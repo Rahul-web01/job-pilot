@@ -27,8 +27,8 @@ import com.jobpilot.tailor.TailorService;
 
 /**
  * After every job search: shortlists jobs scoring at least your minimum, tailors their resume and cover letter,
- * and auto-fills their application forms in Chrome, one job at a time. Each switch is on the Autopilot tab.
- * It never presses Submit: filled forms wait for you, and it stops filling when too many are waiting.
+ * and prepares the answers to their application forms, one job at a time. Each switch is on the Autopilot tab.
+ * You apply in your own browser with the prepared answers; nothing is ever submitted for you.
  */
 @Service
 public class AutopilotService {
@@ -131,7 +131,7 @@ public class AutopilotService {
                         note(ok ? "Tailored " + label(j) + "." : "Tailoring failed for " + label(j) + ": "
                                 + jobs.findById(j.getId()).map(Job::getTailorMessage).orElse("unknown error"));
                         if (ok && p.isAutoFill()) {
-                            fillIfRoom(jobs.findById(j.getId()).orElseThrow(), p);
+                            prepareAnswers(jobs.findById(j.getId()).orElseThrow());
                         }
                     }
                 }
@@ -139,17 +139,15 @@ public class AutopilotService {
             // forms not filled yet (e.g. tailored earlier, or auto-fill was switched on later)
             if (p.isAutoFill()) {
                 List<Job> ready = jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.TAILORED).stream()
-                        .filter(j -> j.getApplyState() == null && fits(j, p))
+                        .filter(j -> j.getAnswersState() == null && fits(j, p))
                         .limit(budget)
                         .toList();
                 for (Job j : ready) {
-                    if (!fillIfRoom(j, p)) {
-                        break;
-                    }
+                    prepareAnswers(j);
                 }
             }
-            note("Done. " + waitingForYou().size() + " filled form" + (waitingForYou().size() == 1 ? "" : "s")
-                    + " waiting for your Submit.");
+            note("Done. " + waitingForYou().size() + " job" + (waitingForYou().size() == 1 ? "" : "s")
+                    + " ready to apply with prepared answers.");
         } catch (Exception e) {
             log.warn("Autopilot run failed", e);
             note("Autopilot stopped with an error: " + e.getMessage());
@@ -159,22 +157,11 @@ public class AutopilotService {
         }
     }
 
-    /** Auto-fills one job unless too many filled forms are already waiting. Returns false when it's full. */
-    private boolean fillIfRoom(Job j, Profile p) {
-        if (!ApplyService.canAutoFill(j)) {
-            note(label(j) + " is on a site Auto-fill doesn't support: open its form from the job page (resume and cover letter are ready).");
-            return true;
-        }
-        if (waitingForYou().size() >= p.getAutoMaxWaiting()) {
-            note("Paused filling: " + p.getAutoMaxWaiting() + " filled forms are already waiting for you. Submit them"
-                    + " (and click Submitted) and Autopilot continues on the next run.");
-            return false;
-        }
-        step = "Filling the application in Chrome: " + label(j) + "…";
-        boolean ok = apply.fillNow(j.getId());
-        note(ok ? "Filled the form for " + label(j) + ". Check it in Chrome and press Submit."
-                : "Couldn't fill the form for " + label(j) + ".");
-        return true;
+    /** Prepares the answers to one job's application form (any site: unreadable forms still get your details). */
+    private void prepareAnswers(Job j) {
+        step = "Preparing the answers for " + label(j) + "…";
+        boolean ok = apply.prepareNow(j.getId());
+        note(ok ? "Answers ready for " + label(j) + ": open its job page to apply." : "Couldn't prepare answers for " + label(j) + ".");
     }
 
     /**
@@ -187,10 +174,10 @@ public class AutopilotService {
                 && !JobMatcher.onlyInSkippedPlaces(j.getLocation(), Profile.lines(p.getSkipLocations()), places);
     }
 
-    /** Filled forms you haven't submitted yet. */
+    /** Jobs with answers prepared that you haven't applied to yet. */
     public List<Job> waitingForYou() {
         return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED)).stream()
-                .filter(j -> j.getApplyState() == TaskState.DONE)
+                .filter(j -> j.getAnswersState() == TaskState.DONE)
                 .sorted(Comparator.comparing(Job::getId))
                 .toList();
     }

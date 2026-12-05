@@ -69,7 +69,7 @@ public class ApplyController {
         model.addAttribute("chrome", ApplyService.chromeInstalled());
         model.addAttribute("autoFillSources", ApplyService.AUTO_FILL_SOURCES);
         model.addAttribute("busy", queue.stream().anyMatch(j -> j.getTailorState() == TaskState.RUNNING
-                || j.getApplyState() == TaskState.RUNNING));
+                || j.getApplyState() == TaskState.RUNNING || j.getAnswersState() == TaskState.RUNNING));
         return "apply";
     }
 
@@ -85,6 +85,7 @@ public class ApplyController {
         model.addAttribute("hasCoverPdf", pdfs.file(job, PdfService.COVER_LETTER) != null);
         model.addAttribute("applyUrl", ApplyService.applyUrl(job));
         model.addAttribute("autoFillSupported", ApplyService.canAutoFill(job));
+        model.addAttribute("sheet", apply.sheet(job));
         var mails = outreach.forJob(id);
         model.addAttribute("contacts", contacts.findByJobIdOrderByConfidenceDescIdAsc(id));
         model.addAttribute("mails", mails);
@@ -94,6 +95,7 @@ public class ApplyController {
         model.addAttribute("limit", p.getDailySendLimitOrDefault());
         model.addAttribute("hasAnyResume", pdfs.file(job, PdfService.RESUME) != null || profiles.originalResumePdf() != null);
         model.addAttribute("busy", job.getTailorState() == TaskState.RUNNING || job.getApplyState() == TaskState.RUNNING
+                || job.getAnswersState() == TaskState.RUNNING
                 || mails.stream().anyMatch(m -> m.getStatus() == OutreachStatus.DRAFTING));
         return "job";
     }
@@ -123,6 +125,14 @@ public class ApplyController {
         return "redirect:/jobs/" + id + "#documents";
     }
 
+    /** Reads the job's form in a hidden browser and prepares every answer to copy. */
+    @PostMapping("/jobs/{id}/answers")
+    public String prepareAnswers(@PathVariable Long id, @RequestParam(defaultValue = "") String back) {
+        find(id);
+        apply.prepareInBackground(id);
+        return "redirect:" + (back.isEmpty() ? "/jobs/" + id + "#answers" : Web.safeBack(back));
+    }
+
     @PostMapping("/jobs/{id}/autofill")
     public String autofill(@PathVariable Long id, @RequestParam(defaultValue = "") String back,
             RedirectAttributes flash) {
@@ -148,7 +158,8 @@ public class ApplyController {
 
     /** Shows a generated PDF in the browser. */
     @GetMapping("/jobs/{id}/files/{kind}")
-    public ResponseEntity<byte[]> file(@PathVariable Long id, @PathVariable String kind) throws IOException {
+    public ResponseEntity<byte[]> file(@PathVariable Long id, @PathVariable String kind,
+            @RequestParam(defaultValue = "false") boolean download) throws IOException {
         Job job = find(id);
         String name = switch (kind) {
             case "resume" -> PdfService.RESUME;
@@ -162,7 +173,8 @@ public class ApplyController {
         String nice = PdfService.niceName(profiles.get(), job, kind.equals("resume") ? "Resume" : "Cover Letter");
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(nice).build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, (download ? ContentDisposition.attachment() : ContentDisposition.inline())
+                        .filename(nice).build().toString())
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(Files.readAllBytes(path));
     }

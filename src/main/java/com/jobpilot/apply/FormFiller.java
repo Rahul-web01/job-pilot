@@ -22,6 +22,9 @@ import com.microsoft.playwright.options.SelectOption;
  * your details, resume, cover letter, and then every question it can answer from your Profile
  * (text boxes, dropdowns, multi-choice, radio buttons). Open questions it doesn't recognise can be
  * drafted by the local AI from your resume. It never clicks Submit and never answers legal agreements.
+ * <p>
+ * {@link #prepare()} only reads the form: it works out every answer without typing anything, for the
+ * "Answers to copy" panel you use while applying in your own browser.
  */
 public class FormFiller {
 
@@ -129,6 +132,109 @@ public class FormFiller {
         return new Result(List.copyOf(filled), needsYou, List.copyOf(aiWritten), List.copyOf(legal));
     }
 
+    /**
+     * Reads the form and works out an answer for each question, without filling anything in.
+     * Files are listed as uploads; agreements, optional personal questions and unknown facts are marked for you.
+     */
+    public List<AnswerSheet.Item> prepare() {
+        page.setDefaultTimeout(8000);
+        QuestionAnswerer answerer = new QuestionAnswerer(p, job);
+        List<AnswerSheet.Item> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (ElementHandle input : page.querySelectorAll("input[type=file]")) {
+            String hint = fileHint(input);
+            String what = hint.contains("cover") ? "Cover letter" : hint.contains("resume") || hint.contains("cv") ? "Resume / CV" : null;
+            if (what != null && seen.add(what)) {
+                out.add(AnswerSheet.Item.of(what, "Upload your tailored " + what.toLowerCase(java.util.Locale.ROOT).replace(" / cv", "")
+                        + " PDF (download it above)", AnswerSheet.Kind.FILE, hint.contains("*") || what.startsWith("Resume")));
+            }
+        }
+        for (Field f : discover()) {
+            if (f.key().toLowerCase(java.util.Locale.ROOT).contains("captcha")) {
+                if (seen.add("captcha")) {
+                    out.add(AnswerSheet.Item.of("Captcha", "Type the characters shown on the form", AnswerSheet.Kind.YOU, true));
+                }
+                continue;
+            }
+            if (f.label().isBlank() || !seen.add(QuestionAnswerer.norm(f.label()))) {
+                continue;
+            }
+            String basic = basic(f.label());
+            if (basic == null && rx("^cover letter").matcher(f.label().strip()).find() && f.kind().equals("textarea")) {
+                basic = job.getCoverLetter(); // this job's tailored cover letter
+            }
+            if (basic == null && rx("^(professional )?summary$|^about (you|yourself)$").matcher(f.label().strip()).find()) {
+                basic = job.getTailoredSummary(); // the summary at the top of your tailored resume
+            }
+            if (basic != null) {
+                out.add(new AnswerSheet.Item(f.label(), basic, AnswerSheet.Kind.PROFILE, f.required(), f.options()));
+                continue;
+            }
+            var a = answerer.answer(f.label());
+            if (a.answered()) {
+                String text = a.text();
+                if (!f.options().isEmpty()) {
+                    List<String> picks = a.many() ? all(f.options(), a) : listOf(best(f.options(), a));
+                    if (!picks.isEmpty()) {
+                        text = String.join(", ", picks);
+                    }
+                }
+                out.add(new AnswerSheet.Item(f.label(), text, AnswerSheet.Kind.PROFILE, f.required(), f.options()));
+                continue;
+            }
+            AnswerSheet.Kind kind = switch (a.skip()) {
+                case LEGAL -> AnswerSheet.Kind.LEGAL;
+                case DEMOGRAPHIC -> AnswerSheet.Kind.OPTIONAL;
+                default -> AnswerSheet.Kind.YOU;
+            };
+            String text = switch (a.skip()) {
+                case LEGAL -> "Read it and decide yourself";
+                case DEMOGRAPHIC -> "Optional: your choice";
+                case NO_ANSWER -> "Not in your Profile yet: add it under Application answers";
+                default -> null;
+            };
+            if (a.skip() == QuestionAnswerer.Skip.UNKNOWN && ai != null && f.required()
+                    && (f.kind().equals("text") || f.kind().equals("textarea")) && openQuestion(f.label())) {
+                String written = ai.apply(f.label(), f.kind());
+                if (written != null && !written.isBlank()) {
+                    kind = AnswerSheet.Kind.AI;
+                    text = written.strip();
+                }
+            }
+            out.add(new AnswerSheet.Item(f.label(), text, kind, f.required(), f.options()));
+        }
+        return out;
+    }
+
+    /** Name, email and phone boxes, matched by label the same way filling does. */
+    private String basic(String label) {
+        String l = label.strip();
+        if (rx("^first name|given name").matcher(l).find()) {
+            return p.getFirstName();
+        }
+        if (rx("^last name|surname|family name").matcher(l).find()) {
+            return p.getLastName();
+        }
+        if (rx("^(full )?name$").matcher(l).find()) {
+            return p.getFullName();
+        }
+        if (rx("e-?mail").matcher(l).find() && !rx("\\?").matcher(l).find()) {
+            return p.getEmail();
+        }
+        if (rx("^(phone|mobile)( number)?|^(mobile|phone) (phone|no)").matcher(l).find()) {
+            return p.getPhone();
+        }
+        return null;
+    }
+
+    private static String fileHint(ElementHandle input) {
+        return String.valueOf(input.evaluate(
+                "e => [e.id, e.name, e.getAttribute('aria-label'), e.getAttribute('aria-labelledby') && "
+                        + "document.getElementById(e.getAttribute('aria-labelledby'))?.innerText, "
+                        + "e.closest('fieldset,div[class*=field],div[class*=upload],label')?.innerText]"
+                        + ".filter(Boolean).join(' ').toLowerCase()"));
+    }
+
     private void replace(String css, String value, String what) {
         if (blank(value)) {
             return;
@@ -212,7 +318,7 @@ public class FormFiller {
     /** Questions that ask for a written answer ("Why…", "Describe…"), not a fact like a rating or a yes/no. */
     static boolean openQuestion(String label) {
         String l = QuestionAnswerer.norm(label);
-        if (l.matches("^(are|do|does|did|will|would|can|could|have|has|is) you\\b.*")) {
+        if (l.matches("^(are|do|does|did|will|would|can|could|have|has|is) you\\b.*") || l.matches(".*\\b(link|url)\\b.*")) {
             return false;
         }
         return l.matches(".*\\b(why|describe|tell us|explain|share|what (excites|interests|motivates|attracts|makes)|"
@@ -227,6 +333,9 @@ public class FormFiller {
             Locator el = page.locator(f.key()).first();
             if (!el.isVisible() || !el.isEditable()) {
                 return false;
+            }
+            if ("date".equals(el.evaluate("e => (e.type || '').toLowerCase()")) && text.matches("\\d{2}/\\d{2}/\\d{4}")) {
+                text = text.substring(6) + "-" + text.substring(3, 5) + "-" + text.substring(0, 2); // date boxes take YYYY-MM-DD
             }
             if ("number".equals(el.evaluate("e => (e.type || '').toLowerCase()"))) {
                 text = QuestionAnswerer.numeric(text); // "8LPA" → 800000, "Immediate" → 0
@@ -536,11 +645,7 @@ public class FormFiller {
     private void upload(Upload resume, Upload coverLetter) {
         List<ElementHandle> inputs = page.querySelectorAll("input[type=file]");
         for (ElementHandle input : inputs) {
-            String hint = String.valueOf(input.evaluate(
-                    "e => [e.id, e.name, e.getAttribute('aria-label'), e.getAttribute('aria-labelledby') && "
-                            + "document.getElementById(e.getAttribute('aria-labelledby'))?.innerText, "
-                            + "e.closest('fieldset,div[class*=field],div[class*=upload],label')?.innerText]"
-                            + ".filter(Boolean).join(' ').toLowerCase()"));
+            String hint = fileHint(input);
             boolean isCover = hint.contains("cover");
             boolean isResume = hint.contains("resume") || hint.contains("cv");
             if (!isCover && !isResume) {

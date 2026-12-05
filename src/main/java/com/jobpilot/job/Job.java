@@ -92,6 +92,18 @@ public class Job {
     @Column(length = 4000)
     private String applyMessage;
 
+    // ---- Answers to copy (for applying in your own browser) ----
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private TaskState answersState;
+
+    @Column(length = 1000)
+    private String answersMessage;
+
+    @Lob
+    @Column(columnDefinition = "CLOB")
+    private String answerSheet;
+
     public Long getId() { return id; }
     public String getExternalKey() { return externalKey; }
     public void setExternalKey(String externalKey) { this.externalKey = externalKey; }
@@ -111,6 +123,12 @@ public class Job {
     public void setCoverLetter(String v) { this.coverLetter = v; }
     public Instant getTailoredAt() { return tailoredAt; }
     public void setTailoredAt(Instant v) { this.tailoredAt = v; }
+    public TaskState getAnswersState() { return answersState; }
+    public void setAnswersState(TaskState v) { this.answersState = v; }
+    public String getAnswersMessage() { return answersMessage; }
+    public void setAnswersMessage(String v) { this.answersMessage = v; }
+    public String getAnswerSheet() { return answerSheet; }
+    public void setAnswerSheet(String v) { this.answerSheet = v; }
     public TaskState getApplyState() { return applyState; }
     public void setApplyState(TaskState v) { this.applyState = v; }
     public String getApplyMessage() { return applyMessage; }

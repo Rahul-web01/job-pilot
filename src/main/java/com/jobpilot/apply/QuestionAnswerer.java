@@ -77,6 +77,13 @@ public class QuestionAnswerer {
         if (LEGAL.matcher(l).find()) {
             return Answer.skip(Skip.LEGAL);
         }
+        // Personal facts some Indian employers require: answered only when you filled them in on your Profile
+        if (has(l, "date of birth|\\bdob\\b|birth ?date") && set(p.getDateOfBirth())) {
+            return Answer.of(dateForForms(p.getDateOfBirth()), Source.PROFILE);
+        }
+        if (has(l, "nationality|citizenship") && set(p.getNationality())) {
+            return Answer.choose(p.getNationality(), Source.PROFILE, "^" + java.util.regex.Pattern.quote(norm(p.getNationality())));
+        }
         if (DEMOGRAPHIC.matcher(l).find()) {
             return Answer.skip(Skip.DEMOGRAPHIC);
         }
@@ -208,14 +215,14 @@ public class QuestionAnswerer {
         if (has(l, "current .*(salary|ctc|compensation)")) {
             return EMPTY; // your expected salary is not your current one
         }
-        if (has(l, "(expected|desired) .*(salary|ctc|compensation|pay)|salary expectation")) {
+        if (has(l, "(expected|desired) .*(salary|ctc|compensation|pay|income)|(salary|income|ctc|pay) expectation")) {
             return set(p.getExpectedSalary()) ? Answer.of(p.getExpectedSalary(), Source.PROFILE) : EMPTY;
         }
         // ---- Skills and links ----
         if (has(l, "primary (programming )?language|programming language|tech(nology)? stack|framework")) {
             return set(p.getPrimaryLanguage()) ? Answer.of(p.getPrimaryLanguage(), Source.PROFILE) : EMPTY;
         }
-        if (has(l, "open source|open-source")) {
+        if (has(l, "open source|open-source|(link|url) (to|of|for) (a |your )?(project|work)|project (link|url)")) {
             return set(p.getOpenSourceLinks()) ? Answer.of(p.getOpenSourceLinks(), Source.PROFILE)
                     : set(p.getGithubUrl()) ? Answer.of(p.getGithubUrl(), Source.PROFILE) : EMPTY;
         }
@@ -360,6 +367,12 @@ public class QuestionAnswerer {
             n *= 1000;
         }
         return n == Math.rint(n) ? String.valueOf((long) n) : String.valueOf(n);
+    }
+
+    /** "2004-03-15" (the Profile's date box) → "15/03/2004", the way Indian forms usually ask; other text unchanged. */
+    static String dateForForms(String v) {
+        var m = java.util.regex.Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2})$").matcher(v.strip());
+        return m.matches() ? m.group(3) + "/" + m.group(2) + "/" + m.group(1) : v.strip();
     }
 
     private static boolean has(String l, String regex) {

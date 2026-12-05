@@ -191,3 +191,16 @@ input.tiny { width: 64px; }
 .log { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .log li { display: flex; gap: 10px; font-size: 13px; }
 .log li .muted { flex: none; width: 92px; }
+
+/* Answers to copy */
+table.answers { width: 100%; border-collapse: collapse; margin: 6px 0 14px; }
+table.answers td { border-top: 1px solid var(--border); padding: 7px 6px; vertical-align: top; }
+table.answers td.q { width: 38%; font-weight: 500; }
+table.answers td.a { white-space: pre-wrap; word-break: break-word; }
+table.answers td.c { width: 64px; text-align: right; }
+table.answers .tag { font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+table.answers .req { color: var(--danger); }
+table.answers tr.kind-ai td.a { border-left: 3px solid var(--accent); padding-left: 8px; }
+table.answers tr.kind-you td.a, table.answers tr.kind-legal td.a, table.answers tr.kind-optional td.a { color: var(--muted); font-style: italic; }
+details.old-fill { margin-top: 14px; }
+details.old-fill summary { cursor: pointer; font-size: 13px; }

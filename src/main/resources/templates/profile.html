@@ -107,6 +107,9 @@
         <label>CodeChef rating <input name="codechefRating" th:value="${p.codechefRating}" placeholder="e.g. 3★ / N/A"></label>
         <label>Preferred name <input name="preferredName" th:value="${p.preferredName}" placeholder="optional"></label>
         <label>Pronouns <input name="pronouns" th:value="${p.pronouns}" placeholder="optional"></label>
+        <label>Nationality <input name="nationality" th:value="${p.nationality}" placeholder="optional, e.g. Indian"></label>
+        <label>Date of birth <input type="date" name="dateOfBirth" th:value="${p.dateOfBirth}">
+          <small class="muted">Optional. Leave nationality and date of birth empty and Auto-fill leaves those questions for you.</small></label>
         <label class="wide">Open-source projects / portfolio links
           <textarea name="openSourceLinks" rows="5" th:text="${p.openSourceLinks}"></textarea></label>
         <label class="wide">Your own answers <span class="muted">(one per line: words from the question = your answer)</span>

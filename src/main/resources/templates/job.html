@@ -64,25 +64,75 @@
   </section>
 
   <!-- ===== Step 2: apply ===== -->
-  <section class="panel">
-    <h2>2 · Apply</h2>
-    <p class="muted" th:if="${autoFillSupported}">Opens the application form in Chrome and fills in your details, resume and cover letter.
-      It does <strong>not</strong> press Submit: you check the form, answer any custom questions and submit it yourself.</p>
-    <p class="muted" th:unless="${autoFillSupported}">Auto-fill works for Greenhouse, Lever, Ashby, Workable and Keka jobs. For this one, open the posting and apply by hand,
-      using the PDFs above.</p>
-    <div class="status-line" th:if="${job.applyMessage}" th:classappend="${job.applyState?.name() == 'ERROR'} ? 'error'">
-      <span class="spinner" th:if="${job.applyState?.name() == 'RUNNING'}"></span>
-      <span th:text="${job.applyMessage}">msg</span>
+  <section class="panel" id="answers">
+    <h2>2 · Apply in your own browser</h2>
+    <p class="muted">Sites check that a real person submits, so apply in your normal browser. JobPilot reads the form and
+      prepares every answer: open the form, then copy each answer into it. Nothing is ever submitted for you.</p>
+    <div class="status-line" th:if="${job.answersMessage}" th:classappend="${job.answersState?.name() == 'ERROR'} ? 'error'">
+      <span class="spinner" th:if="${job.answersState?.name() == 'RUNNING'}"></span>
+      <span th:text="${job.answersMessage}">msg</span>
     </div>
     <div class="actions">
-      <form method="post" th:action="@{/jobs/{id}/autofill(id=${job.id})}" th:if="${autoFillSupported}">
-        <button type="submit" th:disabled="${job.applyState?.name() == 'RUNNING'}">Auto-fill application</button>
+      <form method="post" th:action="@{/jobs/{id}/answers(id=${job.id})}">
+        <button type="submit" th:disabled="${job.answersState?.name() == 'RUNNING'}"
+                th:text="${sheet == null} ? 'Prepare answers' : 'Prepare again'">Prepare answers</button>
       </form>
-      <a class="button ghost" th:href="${applyUrl}" target="_blank" rel="noopener">Open form myself ↗</a>
+      <a class="button" th:href="${applyUrl}" target="_blank" rel="noopener">Open the form ↗</a>
+      <a class="button ghost" th:if="${hasResumePdf}" th:href="@{/jobs/{id}/files/resume(id=${job.id},download=true)}">Download resume PDF</a>
+      <a class="button ghost" th:if="${hasCoverPdf}" th:href="@{/jobs/{id}/files/cover-letter(id=${job.id},download=true)}">Download cover letter PDF</a>
       <form method="post" th:action="@{/jobs/{id}/submitted(id=${job.id})}" th:if="${job.status.name() != 'APPLIED'}">
         <button type="submit" class="ghost">I submitted it → mark Applied</button>
       </form>
     </div>
+
+    <th:block th:if="${sheet != null}">
+      <h3 th:if="${!sheet.form().isEmpty()}">Questions on this form</h3>
+      <table class="answers" th:if="${!sheet.form().isEmpty()}">
+        <tr th:each="i : ${sheet.form()}" th:class="${'kind-' + i.kind().name().toLowerCase()}">
+          <td class="q"><span th:text="${i.question()}">Question</span><span class="req" th:if="${i.required()}"> *</span>
+            <div class="tag" th:switch="${i.kind().name()}">
+              <span th:case="'AI'">Written by the AI from your resume: read and edit before pasting</span>
+              <span th:case="'LEGAL'">Agreement: read it and decide yourself</span>
+              <span th:case="'OPTIONAL'">Optional personal question</span>
+              <span th:case="'YOU'">Yours to answer</span>
+              <span th:case="'FILE'">Upload</span>
+            </div>
+            <div class="tag" th:if="${!i.options().isEmpty() and i.kind().name() == 'PROFILE'}">Pick this option from the list</div>
+          </td>
+          <td class="a"><span th:text="${i.answer()}">Answer</span></td>
+          <td class="c"><button type="button" class="small ghost copy" th:if="${i.copyable()}" th:attr="data-copy=${i.answer()}">Copy</button></td>
+        </tr>
+      </table>
+      <h3>Your details</h3>
+      <table class="answers">
+        <tr th:each="i : ${sheet.details()}">
+          <td class="q" th:text="${i.question()}">Question</td>
+          <td class="a"><span th:text="${i.answer()}">Answer</span></td>
+          <td class="c"><button type="button" class="small ghost copy" th:attr="data-copy=${i.answer()}">Copy</button></td>
+        </tr>
+      </table>
+      <p class="muted small">Missing something? Add it on the <a href="/profile#answers">Profile tab</a> (Application answers), then press Prepare again.</p>
+    </th:block>
+
+    <details class="old-fill" th:if="${autoFillSupported}">
+      <summary class="muted">Or let JobPilot fill the form in its own Chrome window</summary>
+      <p class="muted small">Many sites refuse the Submit from a browser JobPilot controls ("can't verify you're human").
+        If that happens, close that window and use the answers above in your normal browser.</p>
+      <div class="status-line" th:if="${job.applyMessage}" th:classappend="${job.applyState?.name() == 'ERROR'} ? 'error'">
+        <span class="spinner" th:if="${job.applyState?.name() == 'RUNNING'}"></span>
+        <span th:text="${job.applyMessage}">msg</span>
+      </div>
+      <form method="post" th:action="@{/jobs/{id}/autofill(id=${job.id})}">
+        <button type="submit" class="ghost" th:disabled="${job.applyState?.name() == 'RUNNING'}">Fill in a Chrome window</button>
+      </form>
+    </details>
+    <script>
+      document.querySelectorAll('button.copy').forEach(b => b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.dataset.copy); }
+        catch (e) { const t = document.createElement('textarea'); t.value = b.dataset.copy; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+        const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => b.textContent = was, 1200);
+      }));
+    </script>
   </section>
 
   <!-- ===== Step 3: reach out ===== -->

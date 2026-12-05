@@ -28,8 +28,11 @@ import com.microsoft.playwright.options.AriaRole;
 import jakarta.annotation.PreDestroy;
 
 /**
- * Opens a job's application form in a real Chrome window and fills it in.
- * The window stays open so you can check everything, answer custom questions and press Submit yourself.
+ * Prepares the answers for a job's application, to copy into the form in your own browser: your details,
+ * and each question read from the real form (in a hidden browser) with its answer. Sites check that a real
+ * person submits, so applying happens in your normal browser, never in one JobPilot controls.
+ * <p>
+ * It can still fill a form in a Chrome window it opens, but many sites then refuse the Submit.
  */
 @Service
 public class ApplyService {
@@ -50,6 +53,9 @@ public class ApplyService {
     private final boolean headless;
     private Playwright playwright;
     private Browser browser;
+    /** Hidden browser that only reads forms. */
+    private Browser reader;
+    private final tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder().build();
 
     public ApplyService(JobRepository jobs, ProfileService profiles, PdfService pdfs, OllamaClient ollama,
             @Value("${jobpilot.browser-headless:false}") boolean headless) {
@@ -115,6 +121,128 @@ public class ApplyService {
                     + "?dcr_ci=" + job.getBoard();
         }
         return job.getUrl();
+    }
+
+    // ---- Answers to copy ----
+
+    /** The prepared answers for this job, or null if there are none yet. */
+    public AnswerSheet sheet(Job job) {
+        if (job.getAnswerSheet() == null || job.getAnswerSheet().isBlank()) {
+            return null;
+        }
+        try {
+            return json.readValue(job.getAnswerSheet(), AnswerSheet.class);
+        } catch (RuntimeException e) {
+            log.warn("Could not read the answers of job {}", job.getId(), e);
+            return null;
+        }
+    }
+
+    public void prepareInBackground(long jobId) {
+        Job job = jobs.findById(jobId).orElseThrow();
+        if (job.getAnswersState() == TaskState.RUNNING) {
+            return;
+        }
+        job.setAnswersState(TaskState.RUNNING);
+        job.setAnswersMessage("Reading the application form and preparing your answers…");
+        jobs.save(job);
+        browserThread.submit(() -> prepare(jobId));
+    }
+
+    /** Prepares the answers now and waits (used by Autopilot). Returns true if it worked. */
+    public boolean prepareNow(long jobId) {
+        Job job = jobs.findById(jobId).orElseThrow();
+        job.setAnswersState(TaskState.RUNNING);
+        job.setAnswersMessage("Autopilot is preparing your answers…");
+        jobs.save(job);
+        try {
+            browserThread.submit(() -> prepare(jobId)).get(6, java.util.concurrent.TimeUnit.MINUTES);
+        } catch (Exception e) {
+            log.warn("Preparing answers for job {} failed", jobId, e);
+        }
+        return jobs.findById(jobId).map(j -> j.getAnswersState() == TaskState.DONE).orElse(false);
+    }
+
+    private void prepare(long jobId) {
+        Job job = jobs.findById(jobId).orElseThrow();
+        Profile profile = profiles.get();
+        List<AnswerSheet.Item> form = List.of();
+        boolean read = false;
+        String problem = null;
+        if (canAutoFill(job)) {
+            Page page = null;
+            try {
+                page = reader().newPage();
+                page.navigate(applyUrl(job));
+                page.waitForLoadState();
+                page.waitForTimeout(2500); // let React-based forms render
+                if ("workable".equals(job.getSource())) {
+                    openWorkableForm(page);
+                }
+                form = new FormFiller(page, profile, job, (question, kind) -> aiAnswer(question, kind, job, profile)).prepare();
+                read = !form.isEmpty();
+                if (!read) {
+                    problem = "the form's questions couldn't be read";
+                }
+            } catch (Exception e) {
+                log.warn("Reading the form of job {} failed", jobId, e);
+                problem = "the form couldn't be opened (" + firstLine(e.getMessage()) + ")";
+            } finally {
+                if (page != null) {
+                    try {
+                        page.context().close();
+                    } catch (RuntimeException ignored) {
+                        // already closed
+                    }
+                }
+            }
+        } else {
+            problem = "this site's form can't be read automatically";
+        }
+        AnswerSheet sheet = new AnswerSheet(details(profile, job), form, read);
+        job.setAnswerSheet(json.writeValueAsString(sheet));
+        job.setAnswersState(TaskState.DONE);
+        long ai = form.stream().filter(i -> i.kind() == AnswerSheet.Kind.AI).count();
+        job.setAnswersMessage(read
+                ? "Answers ready for " + form.size() + " questions on the form" + (ai > 0 ? " (" + ai + " written by the AI: read them first)" : "")
+                        + (sheet.forYou() > 0 ? "; " + sheet.forYou() + " left for you" : "") + "."
+                : "Your details are ready to copy; " + problem + ", so check its questions yourself.");
+        jobs.save(job);
+    }
+
+    /** Your details most forms ask for, from your Profile (only the ones you filled in). */
+    static List<AnswerSheet.Item> details(Profile p, Job job) {
+        List<AnswerSheet.Item> out = new java.util.ArrayList<>();
+        add(out, "Full name", p.getFullName());
+        add(out, "First name", p.getFirstName());
+        add(out, "Last name", p.getLastName());
+        add(out, "Email", p.getEmail());
+        add(out, "Phone", p.getPhone());
+        add(out, "City", p.getCity());
+        add(out, "Country", p.getCountry());
+        add(out, "LinkedIn", p.getLinkedinUrl());
+        add(out, "GitHub", p.getGithubUrl());
+        add(out, "Portfolio / website", p.getPortfolioUrl());
+        add(out, "College / university", p.getSchool());
+        add(out, "Degree", p.getDegree());
+        add(out, "Branch / discipline", p.getDiscipline());
+        add(out, "Graduation year", p.getGradYear());
+        add(out, "CGPA", p.getCgpa());
+        add(out, "Years of experience", p.getYearsExperience());
+        add(out, "Expected salary", p.getExpectedSalary());
+        add(out, "Notice period / joining", p.getNoticePeriod());
+        add(out, "Cover letter (text)", job.getCoverLetter());
+        return out;
+    }
+
+    private static void add(List<AnswerSheet.Item> out, String question, String value) {
+        if (value != null && !value.isBlank()) {
+            out.add(AnswerSheet.Item.of(question, value.strip(), AnswerSheet.Kind.PROFILE, false));
+        }
+    }
+
+    private static String firstLine(String s) {
+        return s == null ? "unknown error" : s.lines().findFirst().orElse("").strip();
     }
 
     /** Fills the form now and waits until it's done (used by Autopilot). Returns true if it worked. */
@@ -233,12 +361,6 @@ public class ApplyService {
         if (browser != null && browser.isConnected()) {
             return browser;
         }
-        if (playwright == null) {
-            // With Chrome installed, use it and skip Playwright's own browser download (~150 MB)
-            playwright = chromeInstalled()
-                    ? Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")))
-                    : Playwright.create();
-        }
         var options = new BrowserType.LaunchOptions().setHeadless(headless);
         if (chromeInstalled()) {
             options.setChannel("chrome");
@@ -246,8 +368,30 @@ public class ApplyService {
         if (!headless) {
             options.setArgs(List.of("--start-maximized"));
         }
-        browser = playwright.chromium().launch(options);
+        browser = playwright().chromium().launch(options);
         return browser;
+    }
+
+    private Browser reader() {
+        if (reader != null && reader.isConnected()) {
+            return reader;
+        }
+        var options = new BrowserType.LaunchOptions().setHeadless(true);
+        if (chromeInstalled()) {
+            options.setChannel("chrome");
+        }
+        reader = playwright().chromium().launch(options);
+        return reader;
+    }
+
+    private Playwright playwright() {
+        if (playwright == null) {
+            // With Chrome installed, use it and skip Playwright's own browser download (~150 MB)
+            playwright = chromeInstalled()
+                    ? Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")))
+                    : Playwright.create();
+        }
+        return playwright;
     }
 
     private static String cut(String s, int max) {

@@ -42,15 +42,15 @@
           <a th:if="${job.tailored}" th:href="@{/jobs/{id}(id=${job.id})} + '#documents'" class="small-link">Review / edit</a>
         </td>
         <td>
-          <div class="status-line small" th:if="${job.applyState != null}" th:classappend="${job.applyState?.name() == 'ERROR'} ? 'error'">
-            <span class="spinner" th:if="${job.applyState?.name() == 'RUNNING'}"></span>
-            <span th:text="${job.applyState?.name() == 'RUNNING' ? 'Filling…' : (job.applyState?.name() == 'DONE' ? 'Filled, check Chrome' : 'Failed')}">st</span>
+          <div class="status-line small" th:if="${job.answersState != null}" th:classappend="${job.answersState?.name() == 'ERROR'} ? 'error'">
+            <span class="spinner" th:if="${job.answersState?.name() == 'RUNNING'}"></span>
+            <span th:text="${job.answersState?.name() == 'RUNNING' ? 'Preparing…' : (job.answersState?.name() == 'DONE' ? 'Answers ready' : 'Failed')}">st</span>
           </div>
-          <form method="post" th:action="@{/jobs/{id}/autofill(id=${job.id})}" th:if="${autoFillSources.contains(job.source)}">
+          <a th:if="${job.answersState?.name() == 'DONE'}" class="button small" th:href="@{/jobs/{id}(id=${job.id})} + '#answers'">Apply with answers</a>
+          <form method="post" th:action="@{/jobs/{id}/answers(id=${job.id})}" th:unless="${job.answersState?.name() == 'DONE'}">
             <input type="hidden" name="back" value="/apply">
-            <button type="submit" class="small" th:disabled="${job.applyState?.name() == 'RUNNING'}">Auto-fill</button>
+            <button type="submit" class="small" th:disabled="${job.answersState?.name() == 'RUNNING'}">Prepare answers</button>
           </form>
-          <a th:unless="${autoFillSources.contains(job.source)}" th:href="${job.url}" target="_blank" rel="noopener" class="small-link">Apply on site ↗</a>
         </td>
         <td>
           <form method="post" th:action="@{/jobs/{id}/submitted(id=${job.id})}">

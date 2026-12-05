@@ -9,8 +9,8 @@
 <main class="detail wide">
   <h1>Autopilot</h1>
   <p class="muted">After every job search (yours, or the automatic one every 6 hours) Autopilot can shortlist the best
-    matches, tailor your resume and cover letter for each, and fill in their application forms in Chrome. It never
-    presses Submit: each filled form waits for you to check it, answer anything left, and submit.</p>
+    matches, tailor your resume and cover letter for each, and prepare the answers to every question on their application
+    forms. You apply in your own browser, copying the prepared answers: sites check that a real person submits.</p>
 
   <div class="status-line" th:if="${running}"><span class="spinner"></span><span th:text="${step != '' ? step : 'Working…'}">step</span></div>
 
@@ -18,7 +18,7 @@
     <div class="stat"><span class="num" th:text="${aboveMin}">0</span><span th:text="'Found, scoring ' + ${p.autoMinScore} + '+'">Found</span></div>
     <div class="stat"><span class="num" th:text="${shortlisted}">0</span><span>Shortlisted</span></div>
     <div class="stat"><span class="num" th:text="${tailored}">0</span><span>Tailored</span></div>
-    <div class="stat"><span class="num" th:text="${waiting.size()}">0</span><span>Filled, waiting for you</span></div>
+    <div class="stat"><span class="num" th:text="${waiting.size()}">0</span><span>Ready to apply</span></div>
     <div class="stat"><span class="num" th:text="${applied}">0</span><span>Applied</span></div>
   </section>
 
@@ -50,13 +50,12 @@
         <label class="step-row"><input type="checkbox" name="autoTailor" value="true" th:checked="${p.autoTailor}">
           <span><strong>2 · Tailor</strong> a resume and cover letter for each shortlisted job <small class="muted">(local AI, about 2–3 minutes each)</small></span></label>
         <label class="step-row"><input type="checkbox" name="autoFill" value="true" th:checked="${p.autoFill}">
-          <span><strong>3 · Auto-fill</strong> each tailored job's application in Chrome <small class="muted">(Greenhouse, Lever, Ashby, Workable, Keka; you press Submit)</small></span></label>
+          <span><strong>3 · Prepare answers</strong> for each tailored job's application form <small class="muted">(read in a hidden browser; nothing is filled or sent)</small></span></label>
       </div>
       <div class="grid">
         <label>Most jobs per run <input type="number" name="autoMaxPerRun" min="1" max="30" th:value="${p.autoMaxPerRun}">
           <small class="muted">Keeps each run short.</small></label>
-        <label>Pause filling when this many forms are waiting <input type="number" name="autoMaxWaiting" min="1" max="20" th:value="${p.autoMaxWaiting}">
-          <small class="muted">So Chrome windows don't pile up. Submit them and it carries on.</small></label>
+        <input type="hidden" name="autoMaxWaiting" th:value="${p.autoMaxWaiting}">
       </div>
       <div class="actions"><button type="submit">Save</button></div>
     </section>
@@ -73,14 +72,15 @@
   </section>
 
   <section class="panel" th:unless="${waiting.isEmpty()}">
-    <h2>Filled forms waiting for you <span class="count" th:text="${waiting.size()}">0</span></h2>
-    <p class="muted">Each is open in a Chrome window. Check it, answer anything left, press Submit there, then click Submitted here.</p>
+    <h2>Ready to apply <span class="count" th:text="${waiting.size()}">0</span></h2>
+    <p class="muted">Open each job, press <strong>Open the form</strong>, copy the prepared answers into it in your own browser
+      and submit. Then click Submitted here.</p>
     <table class="queue">
       <tbody>
       <tr th:each="j : ${waiting}">
         <td><a class="title" th:href="@{/jobs/{id}(id=${j.id})}" th:text="${j.title}">T</a>
           <div class="meta" th:text="${j.company} + ' · ' + ${j.location}">co</div>
-          <div class="meta muted" th:text="${j.applyMessage}">msg</div></td>
+          <div class="meta muted" th:text="${j.answersMessage}">msg</div></td>
         <td><form method="post" th:action="@{/jobs/{id}/submitted(id=${j.id})}"><input type="hidden" name="back" value="/autopilot">
           <button type="submit" class="small">Submitted</button></form></td>
       </tr>
