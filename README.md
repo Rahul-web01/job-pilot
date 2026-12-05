@@ -40,7 +40,7 @@ Your resume and details stay on your machine except when you fill in an applicat
 - **Tailors** a resume summary and cover letter per job with a local AI (Ollama), exported as PDFs.
   If you uploaded your own resume PDF, that exact file is attached instead, so your layout stays intact;
   the cover letter is still tailored. Your phone number goes into application forms, never onto the PDFs.
-- **Auto-fills** Greenhouse, Lever, Ashby, Workable and Keka application forms in Chrome with your details, resume and cover letter, and **answers the screening questions** (dropdowns, multi-choice, text) from your Profile. You review and press Submit.
+- **Prepares your answers** for each application: it reads the real form (Greenhouse, Lever, Ashby, Workable, Keka) in a hidden browser and lists every question with its answer from your Profile, resume or the local AI, with **Copy** buttons. You apply in your own browser, because sites check that a real person submits (a browser JobPilot controls fails their "verify you're human" step). It can still fill a form in its own Chrome window if a site allows it.
 - **Emails HR**: finds published hiring emails for a job, drafts a short note with your resume attached,
   and sends it from your own Gmail when you press Send. Follow-up reminders after 6 days.
 - **Tracks** every job on a board: Found → Shortlisted → Resume tailored → Applied → HR emailed → Interview → Offer (or Rejected / Skipped).
@@ -124,7 +124,25 @@ cd job-pilot
 ./mvnw spring-boot:run
 ```
 
-On Windows, use `mvnw.cmd spring-boot:run` instead of the last line.
+On Windows, use `mvnw.cmd spring-boot:run` instead of the last line, or see below.
+
+### Windows (easiest way, for friends)
+
+JobPilot runs on **your own** laptop with your own resume and Gmail: the `http://localhost:8080` link only works on the
+computer where JobPilot is running, so opening someone else's link shows nothing.
+
+1. Install **Java 21**: [adoptium.net](https://adoptium.net/temurin/releases/?version=21&os=windows), choose the
+   *JDK .msi* and tick **"Set JAVA_HOME"** during setup.
+2. Install **Ollama** from [ollama.com/download](https://ollama.com/download). Then open *Command Prompt* and run
+   `ollama pull llama3.2` once (about 2 GB).
+3. On the [JobPilot GitHub page](https://github.com/Rahul-web01/job-pilot) click **Code → Download ZIP**, then
+   right-click the ZIP → **Extract All**, for example into `Documents\job-pilot`.
+4. Open that folder and double-click **`start-jobpilot.bat`**. If Windows shows "Windows protected your PC", click
+   **More info → Run anyway**. The first start takes a few minutes; your browser then opens JobPilot by itself.
+5. Go to the **Profile** tab: upload your resume, fill in your details and job niche, and press Save.
+
+Keep the black window open while you use JobPilot; closing it stops JobPilot. Next time, just double-click
+`start-jobpilot.bat` again. Your data stays in the `data` folder inside the JobPilot folder.
 
 The first start takes a few minutes while dependencies download. When you see `Started JobPilotApplication`,
 open **http://localhost:8080**. Stop it with **Ctrl+C**.
