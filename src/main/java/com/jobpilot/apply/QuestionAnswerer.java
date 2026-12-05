@@ -72,6 +72,8 @@ public class QuestionAnswerer {
         return LEGAL.matcher(l).find() || DEMOGRAPHIC.matcher(l).find();
     }
 
+    private static final Pattern LEADING_YES_NO = Pattern.compile("^(yes|no)\\b");
+
     public Answer answer(String label) {
         String l = norm(label);
         if (LEGAL.matcher(l).find()) {
@@ -110,7 +112,13 @@ public class QuestionAnswerer {
                 all &= l.contains(w);
             }
             if (all) {
-                return yesNo(value) != null ? yesNoAnswer(yesNo(value), Source.YOUR_ANSWERS) : Answer.of(value, Source.YOUR_ANSWERS);
+                if (yesNo(value) != null) {
+                    return yesNoAnswer(yesNo(value), Source.YOUR_ANSWERS);
+                }
+                // "No, I don't have a passport yet." types the sentence, but picks "No" in a Yes/No dropdown
+                java.util.regex.Matcher lead = LEADING_YES_NO.matcher(norm(value));
+                return lead.find() ? Answer.choose(value, Source.YOUR_ANSWERS, "^" + lead.group(1) + "\\b")
+                        : Answer.of(value, Source.YOUR_ANSWERS);
             }
         }
         return null;

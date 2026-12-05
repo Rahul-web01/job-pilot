@@ -183,4 +183,14 @@ class QuestionAnswererTest {
         assertThat(a.answer("Link to a project you shipped").text()).isEqualTo("https://github.com/asha/ledger");
         assertThat(FormFiller.openQuestion("Link to a project you shipped")).isFalse();
     }
+
+    @Test
+    void yourOwnAnswerWithReasonStillPicksYesOrNo() {
+        Profile p = profile();
+        p.setCustomAnswers("passport = No, I don't have a passport yet. I have no criminal record.");
+        var a = new QuestionAnswerer(p, job("SIHAMCO", "Riyadh"));
+        String q = "Do you have a valid passport (More than 1 year validity), clear criminal record and clear health record?";
+        assertThat(a.answer(q).text()).isEqualTo("No, I don't have a passport yet. I have no criminal record.");
+        assertThat(pick(a, q, "Yes", "No")).isEqualTo("No");
+    }
 }
