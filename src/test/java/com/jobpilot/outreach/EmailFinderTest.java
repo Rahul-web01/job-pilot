@@ -42,6 +42,8 @@ class EmailFinderTest {
         assertThat(Domains.normalize("https://www.stripe.com/jobs/123")).isEqualTo("stripe.com");
         assertThat(Domains.normalize("careers.tata.co.in")).isEqualTo("tata.co.in");
         assertThat(Domains.isJobBoard(Domains.normalize("https://job-boards.greenhouse.io/groww/jobs/1"))).isTrue();
+        assertThat(Domains.isJobBoard(Domains.normalize("https://himalayas.app/companies/hivex/jobs/software-developer"))).isTrue();
+        assertThat(Domains.isJobBoard(Domains.normalize("https://www.careers-page.com/supersourcing/job/QW86X5V6"))).isTrue();
     }
 
     private static String cloudflare(String email, int key) {

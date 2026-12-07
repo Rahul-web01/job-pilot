@@ -17,7 +17,10 @@ public final class Domains {
     /** Job-board hosts: these are never the company's own domain. */
     private static final Set<String> JOB_BOARDS = Set.of(
             "greenhouse.io", "lever.co", "remotive.com", "workable.com", "ashbyhq.com", "smartrecruiters.com",
-            "myworkdayjobs.com", "icims.com", "linkedin.com", "indeed.com", "naukri.com", "wellfound.com");
+            "myworkdayjobs.com", "icims.com", "linkedin.com", "indeed.com", "naukri.com", "wellfound.com",
+            // job boards and hiring tools JobPilot also uses: their own inboxes are not the company's
+            "himalayas.app", "careers-page.com", "manatal.com", "keka.com", "zohorecruit.com", "zohorecruit.in",
+            "breezy.hr", "recruitee.com", "pinpointhq.com", "dover.com", "jobicy.com", "remoteok.com");
 
     private static final Set<String> TWO_PART_SUFFIXES = Set.of("co.in", "co.uk", "com.au", "co.jp", "com.br", "com.sg");
 

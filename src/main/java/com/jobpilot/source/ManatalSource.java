@@ -78,7 +78,8 @@ public class ManatalSource implements JobSource {
         try {
             JsonNode c = http.get().uri(COMPANY, company).retrieve().body(JsonNode.class);
             String name = c == null ? null : Json.text(c, "name");
-            if (name != null && !name.isBlank()) {
+            // a page named just "Jobs" or "Careers" (Zyoin's is) says nothing: use its address instead
+            if (name != null && !name.isBlank() && !name.strip().matches("(?i)(jobs?|careers?|career page|hiring|openings)")) {
                 return name.strip();
             }
         } catch (Exception e) {
