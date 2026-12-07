@@ -113,6 +113,9 @@ public class ApplyService {
         if ("ashby".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/application")) {
             return job.getUrl() + "/application";
         }
+        if ("manatal".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/apply")) {
+            return job.getUrl() + "/apply";
+        }
         if ("keka".equals(job.getSource()) && job.getUrl() != null) {
             return job.getUrl().replace("/careers/jobdetails/", "/careers/applyjob/");
         }

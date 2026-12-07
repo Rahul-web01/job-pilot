@@ -22,4 +22,19 @@ class ExtensionControllerTest {
         org.assertj.core.api.Assertions.assertThat(m)
                 .isEqualTo("Submitted by the extension on 2026-12-07 at 01:30. The site said: \"Thank you for applying! We'll be in touch\" (https://x.test/thanks). A screenshot is in data/ext-shots.");
     }
+
+    @org.junit.jupiter.api.Test
+    void theSamePostingFromTwoSourcesIsOneJob() {
+        com.jobpilot.job.Job a = new com.jobpilot.job.Job();
+        a.setCompany("Internshiphub");
+        a.setTitle("Full Stack Web Developer Intern (Remote)");
+        com.jobpilot.job.Job b = new com.jobpilot.job.Job();
+        b.setCompany("Internshiphub");
+        b.setTitle("Full Stack Web Developer Intern");
+        com.jobpilot.job.Job c = new com.jobpilot.job.Job();
+        c.setCompany("Internshiphub");
+        c.setTitle("Web Developer Intern");
+        org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(a)).isEqualTo(ExtensionController.sameJobKey(b));
+        org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(a)).isNotEqualTo(ExtensionController.sameJobKey(c));
+    }
 }

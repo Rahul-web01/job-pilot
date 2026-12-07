@@ -122,6 +122,23 @@ jobpilot:
     smart-recruiters-companies:
       - freshworks
       - boschgroup
+    # Manatal career pages (www.careers-page.com/<name>): Indian startups and staffing firms
+    manatal-companies:
+      - internshiphub
+      - aida-projektai-mb
+      - pradeepit
+      - supersourcing
+      - gigafactor-solutions
+      - peoples-growth-hr-solutions
+      - zyoin-jobs
+      - abacus-consulting-3
+      - global-coordination-center
+      - vivantify-technology-solutions
+      - ctruh-technologies-pvt-ltd
+      - involve-learning-solutions-foundation
+      - abex-excellence-pvt-ltd
+      - corporate-web-solutions
+      - stalwartthemius
 
   # Run the search automatically every 6 hours while the app is running
   search-cron: "0 0 */6 * * *"

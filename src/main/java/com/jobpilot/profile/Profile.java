@@ -94,6 +94,7 @@ public class Profile {
     @Column(length = 4000) private String ashbyBoards;
     @Column(length = 4000) private String kekaCompanies;
     @Column(length = 4000) private String smartRecruitersCompanies;
+    @Column(length = 4000) private String manatalCompanies;
 
     // ---- Resume ----
     private String resumeFileName;
@@ -265,6 +266,8 @@ public class Profile {
     public void setKekaCompanies(String v) { this.kekaCompanies = v; }
     public String getSmartRecruitersCompanies() { return smartRecruitersCompanies; }
     public void setSmartRecruitersCompanies(String v) { this.smartRecruitersCompanies = v; }
+    public String getManatalCompanies() { return manatalCompanies; }
+    public void setManatalCompanies(String v) { this.manatalCompanies = v; }
     public String getResumeFileName() { return resumeFileName; }
     public void setResumeFileName(String v) { this.resumeFileName = v; }
     public Instant getResumeUploadedAt() { return resumeUploadedAt; }

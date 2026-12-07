@@ -83,6 +83,7 @@ public class ExtensionController {
         check(header);
         List<Job> ready = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
                 .stream().filter(j -> j.getTailorState() == TaskState.DONE)
+                .filter(j -> !alreadyApplied(j, applied()))
                 .sorted(java.util.Comparator.comparingInt(Job::getScore).reversed()).toList();
         Job match = ready.stream().filter(j -> samePage(url, ApplyService.applyUrl(j)) || samePage(url, j.getUrl()))
                 .findFirst().orElse(null);
@@ -266,6 +267,24 @@ public class ExtensionController {
                 : appliedMessage(java.time.LocalDateTime.now(), confirmation));
         jobs.save(job);
         return Map.of("status", "APPLIED");
+    }
+
+    /** "AIDA|full stack java engineer" for jobs you already applied to: the same posting can come from two sources. */
+    private java.util.Set<String> applied() {
+        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED)).stream()
+                .map(ExtensionController::sameJobKey).collect(java.util.stream.Collectors.toSet());
+    }
+
+    private static boolean alreadyApplied(Job j, java.util.Set<String> applied) {
+        return applied.contains(sameJobKey(j));
+    }
+
+    /** Company's first word and the title without "(Remote)"-style notes, so one posting seen twice matches. */
+    static String sameJobKey(Job j) {
+        String company = j.getCompany() == null ? "" : j.getCompany().strip().toLowerCase(java.util.Locale.ROOT).split("\\s+")[0];
+        String title = j.getTitle() == null ? "" : j.getTitle().toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("\\([^)]*\\)", " ").replaceAll("[^a-z0-9]+", " ").strip();
+        return company + "|" + title;
     }
 
     private JobInfo info(Job j) {

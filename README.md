@@ -35,6 +35,7 @@ Your resume and details stay on your machine except when you fill in an applicat
   Search on demand, or let it run automatically every 6 hours while the app is open.
 - **Scores** each job 0–100 against your target titles, skills and locations (with a list of places to skip, e.g. cities you don't want to move to), adjusted for your experience level
   (a fresher gets internships and new-grad roles boosted and senior roles dropped).
+- **Manatal career pages** (careers-page.com): Indian startups and staffing firms; their one-page forms are the ones the Autofill extension finishes on its own
 - **Autofill extension**: a small Chrome extension fills the application open in your own browser with your prepared
   answers, tailored resume and photo, so human checks pass. You press Submit.
 - **Autopilot**: after every search it shortlists jobs scoring 70+ (your choice), tailors their resume and cover letter,

@@ -82,6 +82,7 @@ public class ProfileService {
         p.setAshbyBoards(normalizeSlugs(form.getAshbyBoards()));
         p.setKekaCompanies(normalizeKeka(form.getKekaCompanies()));
         p.setSmartRecruitersCompanies(normalizeSlugs(form.getSmartRecruitersCompanies()));
+        p.setManatalCompanies(normalizeManatal(form.getManatalCompanies()));
         p.setSmtpEmail(clean(form.getSmtpEmail()));
         // The password box is always shown empty: keep the saved one unless a new one is typed
         if (form.getSmtpPassword() != null && !form.getSmtpPassword().isBlank()) {
@@ -200,6 +201,7 @@ public class ProfileService {
         p.setAshbyBoards(Profile.join(s.ashbyBoards()));
         p.setKekaCompanies(Profile.join(s.kekaCompanies()));
         p.setSmartRecruitersCompanies(Profile.join(s.smartRecruitersCompanies()));
+        p.setManatalCompanies(Profile.join(s.manatalCompanies()));
         p.setOllamaUrl(props.ollama().url());
         p.setOllamaModel(props.ollama().model());
         return p;
@@ -216,6 +218,15 @@ public class ProfileService {
                 .map(x -> x.contains("/") ? x.substring(x.lastIndexOf('/') + 1) : x)
                 .map(x -> x.toLowerCase(Locale.ROOT))
                 .filter(x -> x.matches("[a-z0-9_.-]+"))
+                .distinct().toList());
+    }
+
+    /** Accepts "supersourcing" or a link like https://www.careers-page.com/supersourcing/job/QW86X5V6 and keeps "supersourcing". */
+    static String normalizeManatal(String v) {
+        return Profile.join(Profile.lines(v).stream()
+                .map(x -> x.toLowerCase(Locale.ROOT).replaceAll("^https?://", "").replaceAll("^(www\\.)?careers-page\\.com/", ""))
+                .map(x -> x.replaceAll("/.*$", ""))
+                .filter(x -> x.matches("[a-z0-9_-]+"))
                 .distinct().toList());
     }
 
