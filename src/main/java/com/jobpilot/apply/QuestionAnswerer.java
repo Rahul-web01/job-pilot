@@ -227,7 +227,7 @@ public class QuestionAnswerer {
         if (has(l, "current .*(salary|ctc|compensation)")) {
             return EMPTY; // your expected salary is not your current one
         }
-        if (has(l, "(expected|desired) .*(salary|ctc|compensation|pay|income)|(salary|income|ctc|pay) expectation")) {
+        if (has(l, "(ex\\w{0,2}pected|desired) .*(salary|ctc|compensation|pay|income)|(salary|income|ctc|pay) expectation")) {
             return set(p.getExpectedSalary()) ? Answer.of(p.getExpectedSalary(), Source.PROFILE) : EMPTY;
         }
         // ---- Skills and links ----

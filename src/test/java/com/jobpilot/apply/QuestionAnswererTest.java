@@ -203,4 +203,12 @@ class QuestionAnswererTest {
         assertThat(a.answer("Address").text()).isEqualTo("Lucknow, India");
         assertThat(a.answer("Current address").text()).isEqualTo("Lucknow, India");
     }
+
+    @org.junit.jupiter.api.Test
+    void aMisspelledExpectedCtcIsStillYourExpectedSalary() {
+        var p = profile();
+        p.setExpectedSalary("8LPA");
+        var a = new QuestionAnswerer(p, job("ABEX", "Chennai, India")).answer("Exepected - CTC");
+        assertThat(a.text()).isEqualTo("8LPA");
+    }
 }
