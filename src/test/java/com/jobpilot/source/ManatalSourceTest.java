@@ -31,8 +31,8 @@ class ManatalSourceTest {
         assertThat(intern.company()).isEqualTo("InternshipHub");
         assertThat(intern.url()).isEqualTo("https://www.careers-page.com/internshiphub/job/5WVRX8VR");
         assertThat(intern.description()).contains("Build").contains("web apps");
-        // the address is the company's registered office abroad; the title says it's remote
-        assertThat(intern.location()).isEqualTo("Remote (India)");
+        // a remote job posted with a US address is remote in the US (US job boards also use Manatal)
+        assertThat(intern.location()).isEqualTo("Remote (United States)");
 
         var java = jobs.get(1);
         assertThat(java.title()).isEqualTo("Java Developer");

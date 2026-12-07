@@ -120,9 +120,8 @@ public class ManatalSource implements JobSource {
     }
 
     /**
-     * Where the job is. A title that says "Remote" wins and counts as remote in India (the companies you list here
-     * hire in India): Manatal often fills the address with a registered office abroad (an Indian intern job listed in
-     * "Morgantown, United States").
+     * Where the job is. A title that says "Remote" counts as remote in the country the posting gives, or in India
+     * when it gives none.
      */
     static String location(JsonNode j, String title) {
         String where = Json.text(j, "location_display");
@@ -131,8 +130,10 @@ public class ManatalSource implements JobSource {
                     .filter(x -> x != null && !x.isBlank()).toList());
         }
         boolean remote = title.toLowerCase(java.util.Locale.ROOT).contains("remote");
+        String country = Json.text(j, "country");
         if (remote) {
-            return "Remote (India)";
+            // a US job board on Manatal lists real US remote jobs: only an Indian or unstated country means India
+            return country == null || country.isBlank() || country.equalsIgnoreCase("India") ? "Remote (India)" : "Remote (" + country + ")";
         }
         return where.isBlank() ? "India" : where;
     }
