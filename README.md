@@ -154,7 +154,7 @@ open **http://localhost:8080**. Stop it with **Ctrl+C**.
 Application sites check that a real person submits, so automated browsers get stuck on "verify you are human".
 The **JobPilot Autofill** extension works inside *your* normal Chrome instead: it reads the form open in the tab,
 asks your local JobPilot for the answers, types them in and attaches your tailored resume and your photo.
-You check the form and press Submit yourself. No account or sign-in is needed, and nothing leaves your computer
+It can also press Submit for you, if you turn that on. No account or sign-in is needed, and nothing leaves your computer
 except the application you send.
 
 **Install it once:**
@@ -164,17 +164,36 @@ except the application you send.
 4. Pin it: click the puzzle-piece icon, then the pin next to **JobPilot Autofill**.
 5. Optional: add a photo on the Profile tab, for forms that ask for one.
 
-**For each job:**
-1. In JobPilot, open the job and click **Open the form ↗**. The extension then knows which job the page is for.
-2. On the job site, press **Apply** so the form is showing.
-3. Click the JobPilot icon, then **Fill this form**. Keep the popup open until it reports back.
-4. Fix anything outlined in orange (questions only you can answer), read anything outlined in blue (written by the AI),
-   tick agreements yourself, and press **Submit**.
-5. Click **I submitted it** in the popup to mark the job Applied.
+**Apply to many jobs in one go:**
+1. Click the JobPilot icon, tick **Submit for me** (and, if you accept them, the "I agree / privacy" boxes option),
+   then press **Apply to 25 jobs for me**.
+2. It opens your best-scoring tailored jobs one at a time (India or worldwide, never Bangalore/Mumbai, no senior
+   roles), follows the job board's buttons to the company's own form (Himalayas: *Apply now* → *I'm ready to apply*
+   → *Apply for Position*), fills it, attaches the tailored resume and your photo, and submits it.
+3. A job counts as **Applied** only when the site confirms it ("Thank you for applying", "Application received"…).
+   JobPilot keeps what the site said and the page address on the job, and a screenshot in `data/ext-shots/`.
+4. It stops and leaves the tab open for you when a site wants a human check, a login, a code sent to your email,
+   or an answer it doesn't know. If the company's own page says Bangalore or Mumbai, the job is marked Skipped.
+5. Salary boxes get Indian Rupee and per-year, and city boxes get the matching suggestion picked.
 
-The extension only talks to JobPilot on `localhost:8080`, and JobPilot only answers requests that carry the
-extension's header, so other websites can't read your details. It never presses Submit and never ticks agreements.
-Forms with several pages: click **Fill this form** again on each page.
+You can also start a run without opening Chrome's popup (Chrome must be open; the extension checks every 30 s):
+
+```bash
+curl -X POST -H "X-JobPilot: extension" -H "Content-Type: application/json" -d '{"count":25}' localhost:8080/api/ext/run-request
+```
+
+and follow it with:
+
+```bash
+curl -H "X-JobPilot: extension" localhost:8080/api/ext/log
+```
+
+**One job at a time:** open it from JobPilot with **Open the form ↗**, click the icon and press **Do this tab**.
+With **Submit for me** off it only fills; you check and press Submit, then **I submitted it myself**.
+
+The extension reloads itself when its files change, so after an update there's nothing to click.
+It only talks to JobPilot on `localhost:8080`, and JobPilot only answers requests that carry the extension's
+header, so other websites can't read your details. It never solves human checks.
 
 ### Start automatically on login (Linux with systemd)
 

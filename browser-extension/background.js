@@ -1,0 +1,460 @@
+// JobPilot Autofill, background part: remembers which job each tab is for, and fills (and, if you turned it on,
+// submits) applications, one tab at a time. Progress goes to chrome.storage so the popup can show it.
+importScripts('page-scripts.js');
+
+const API = 'http://localhost:8080';
+const HEADERS = { 'X-JobPilot': 'extension' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function api(path, options = {}) {
+  const r = await fetch(API + path, { ...options, headers: { ...HEADERS, ...(options.headers || {}) } });
+  if (!r.ok) throw new Error(`JobPilot answered ${r.status}`);
+  return r;
+}
+
+// ---- which job is each tab for --------------------------------------------------------------------------------
+
+async function tabJobs() {
+  return (await chrome.storage.session.get('tabJobs')).tabJobs || {};
+}
+
+async function setTabJob(tabId, jobId) {
+  const all = await tabJobs();
+  if (jobId == null) delete all[tabId]; else all[tabId] = jobId;
+  await chrome.storage.session.set({ tabJobs: all });
+}
+
+async function lookup(url) {
+  return (await api('/api/ext/jobs?url=' + encodeURIComponent(url || ''))).json();
+}
+
+/** A tab opened a job JobPilot knows: remember it, and keep it while the tab moves on to the company's form. */
+chrome.tabs.onUpdated.addListener(async (tabId, change) => {
+  if (!change.url || !/^https?:/.test(change.url)) return;
+  try {
+    const l = await lookup(change.url);
+    if (l.exact && l.match) await setTabJob(tabId, l.match.id);
+  } catch (e) { /* JobPilot not running */ }
+});
+
+/** "Apply" opened the form in a new tab: it belongs to the same job. */
+chrome.tabs.onCreated.addListener(async tab => {
+  if (tab.openerTabId == null) return;
+  const all = await tabJobs();
+  if (all[tab.openerTabId] != null) await setTabJob(tab.id, all[tab.openerTabId]);
+});
+
+chrome.tabs.onRemoved.addListener(tabId => setTabJob(tabId, null));
+
+// ---- progress log -------------------------------------------------------------------------------------------
+
+async function log(line, cls = '') {
+  try { await api('/api/ext/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ line }) }); } catch (e) { /* JobPilot not running */ }
+  const { runLog = [] } = await chrome.storage.local.get('runLog');
+  runLog.push({ line, cls, at: Date.now() });
+  await chrome.storage.local.set({ runLog: runLog.slice(-60) });
+}
+
+// ---- one tab ------------------------------------------------------------------------------------------------
+
+async function waitForLoad(tabId, timeout = 20000) {
+  const end = Date.now() + timeout;
+  await sleep(800);
+  while (Date.now() < end) {
+    const t = await chrome.tabs.get(tabId);
+    if (t.status === 'complete') { await sleep(1500); return; }
+    await sleep(500);
+  }
+}
+
+/**
+ * Runs func in the tab's frames one by one. (Asking for all frames at once fails for the whole page as soon as
+ * one frame is off limits, like a blank or a reCAPTCHA frame, and real forms nearly always have one.)
+ */
+async function inPage(tabId, func, args = [], allFrames = true) {
+  let frameIds = [0];
+  if (allFrames) {
+    try { frameIds = (await chrome.webNavigation.getAllFrames({ tabId }) || []).map(f => f.frameId); } catch (e) { /* main frame only */ }
+    if (!frameIds.length) frameIds = [0];
+  }
+  const out = [];
+  for (const frameId of frameIds) {
+    try {
+      const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func, args });
+      if (r) out.push(r);
+    } catch (e) { /* a frame we may not touch: skip it */ }
+  }
+  return out;
+}
+
+/** A bot check is showing: give it up to 30 s to pass by itself (it usually does in your own Chrome). */
+async function waitOutChallenge(tabId, s) {
+  for (let i = 0; i < 10 && s.challenge; i++) {
+    await sleep(3000);
+    await waitForLoad(tabId, 10000);
+    s = await state(tabId, false);
+  }
+  return s;
+}
+
+/** How many real, labelled questions the page shows (a site's search box doesn't count). */
+async function formSize(tabId) {
+  let n = 0;
+  for (const r of await inPage(tabId, readFields)) n += (r.result || []).filter(f => f.kind !== 'file').length;
+  return n;
+}
+
+async function state(tabId, successBefore) {
+  const res = await inPage(tabId, pageState, [successBefore]);
+  const s = { said: '', textLen: 0, success: false, successText: false, urlDone: false, errors: [], challenge: false, login: false, fields: 0, url: '' };
+  for (const r of res) {
+    const v = r.result;
+    if (!v) continue;
+    s.success ||= v.success; s.successText ||= v.successText; s.urlDone ||= v.urlDone; s.challenge ||= v.challenge; s.login ||= v.login; if (!s.said && v.said) s.said = v.said; s.textLen += v.textLen || 0; if (!s.url) s.url = v.url;
+    s.errors.push(...v.errors); s.fields += v.fields;
+  }
+  return s;
+}
+
+async function toBase64(response) {
+  const buf = new Uint8Array(await response.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function file(jobId, kind) {
+  try {
+    const r = await api(`/api/ext/jobs/${jobId}/files/${kind}`);
+    const cd = r.headers.get('Content-Disposition') || '';
+    const name = (cd.match(/filename="?([^";]+)"?/) || [])[1] || kind;
+    return { name, type: r.headers.get('Content-Type') || 'application/octet-stream', data: await toBase64(r) };
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Reads and fills the form in the tab once. */
+async function fillOnce(tabId, jobId, opts, files) {
+  const frames = await inPage(tabId, readFields);
+  const all = [];
+  for (const f of frames) for (const field of (f.result || [])) all.push({ frameId: f.frameId, ...field });
+  const questions = all.filter(f => f.kind !== 'file');
+  const report = { found: all.length, filled: 0, attached: [], ai: [], needs: [], blocking: 0, ticked: [] };
+  if (!all.length) return report;
+  const answers = questions.length ? await (await api(`/api/ext/jobs/${jobId}/answers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ useAi: opts.useAi, fields: questions.map(q => ({ label: q.label, kind: q.kind, required: q.required, options: q.options })) }),
+  })).json() : [];
+  const byKey = new Map();
+  questions.forEach((q, i) => byKey.set(q.frameId + ':' + q.key, answers[i]));
+  for (const frameId of new Set(all.map(f => f.frameId))) {
+    const plan = all.filter(f => f.frameId === frameId).map(f => ({ ...f, answer: byKey.get(frameId + ':' + f.key) || null }));
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [frameId] }, func: fillFields, args: [plan, files, opts] }).catch(() => [{}]);
+    const r = (res && res.result) || {};
+    report.filled += r.filled || 0;
+    report.blocking += r.blocking || 0;
+    for (const k of ['attached', 'ai', 'needs', 'ticked']) report[k].push(...(r[k] || []));
+  }
+  return report;
+}
+
+/**
+ * Fills the application in this tab; with opts.submit, also presses Submit when nothing required is left,
+ * and marks the job Applied once the site confirms it. Returns 'applied', 'filled' or 'needs-you'.
+ */
+let lastTab = null;
+
+async function runTab(tabId, jobId, opts, name) {
+  lastTab = tabId;
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+  try {
+    await chrome.tabs.update(tabId, { active: true });
+    await waitForLoad(tabId);
+    const files = {
+      resume: await file(jobId, 'resume'),
+      cover: await file(jobId, 'cover-letter'),
+      photo: opts.hasPhoto ? await file(jobId, 'photo') : null,
+    };
+    let s = await state(tabId, false);
+    // a page that is still building itself (or about to show a bot check): give it a few seconds
+    for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && s.textLen < 200; i++) { await sleep(2000); s = await state(tabId, false); }
+    s = await waitOutChallenge(tabId, s);
+    if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
+    if (s.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+    for (let tries = 0; (await formSize(tabId)) < 2 && tries < 4; tries++) {
+      const before = new Set((await chrome.tabs.query({})).map(t => t.id));
+      const pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      await log(`${name}: pressed "${pressed}".`);
+      await sleep(2500);
+      // "Apply" often opens the company's own form in a new tab: carry on there
+      const opened = (await chrome.tabs.query({})).filter(t => !before.has(t.id) && (t.openerTabId === tabId || t.windowId != null));
+      if (opened.length) {
+        const next = opened[opened.length - 1];
+        await setTabJob(next.id, jobId);
+        tabId = next.id;
+        lastTab = tabId;
+        await chrome.tabs.update(tabId, { active: true });
+        await log(`${name}: the form opened in a new tab, carrying on there.`);
+      }
+      await waitForLoad(tabId);
+      s = await waitOutChallenge(tabId, await state(tabId, false));
+      if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
+      if (s.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
+    }
+    const place = (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
+    if (place) {
+      try { await api(`/api/ext/jobs/${jobId}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: `The company's page says ${place}.` }) }); } catch (e) { /* ignore */ }
+      await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
+      return 'skipped';
+    }
+    for (let step = 1; step <= 5; step++) {
+      const r = await fillOnce(tabId, jobId, opts, files);
+      if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      const now = await state(tabId, false);
+      if (now.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (!r.filled && !r.attached.length) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
+      if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
+      await log(line + '.');
+      if (r.attached.includes('photo')) { await sleep(2000); await inPage(tabId, confirmDialogs); await sleep(1500); }
+      if (!opts.submit) {
+        if (r.needs.length) await log(`${name} still needs you: ${[...new Set(r.needs)].join('; ')}`, 'warn');
+        return 'filled';
+      }
+      if (r.blocking) {
+        await log(`${name}: not submitted. Needs you: ${[...new Set(r.needs)].join('; ')}`, 'warn');
+        return 'needs-you';
+      }
+      const before = await state(tabId, false);
+      const pressed = (await inPage(tabId, pressSubmit, [], false)).map(x => x.result).find(Boolean);
+      if (!pressed) { await log(`${name}: filled, but I couldn't find its Submit button. Press it yourself.`, 'warn'); return 'needs-you'; }
+      await log(`${name}: pressed "${pressed.pressed}".`);
+      await sleep(4000);
+      await waitForLoad(tabId, 15000);
+      let after = await state(tabId, before.successText);
+      for (let i = 0; i < 4 && !after.success && !after.urlDone && !after.challenge && !after.errors.length; i++) {
+        await sleep(2500);
+        after = await state(tabId, before.successText);
+      }
+      if (after.success || after.urlDone) {
+        const url = (await chrome.tabs.get(tabId)).url;
+        await snap(tabId, name + ' CONFIRMED');
+        await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ evidence: after.said || 'The page address shows the application was completed.', url }) });
+        await log(`${name}: the site said: "${(after.said || '').slice(0, 140)}"`, 'ok');
+        await log(`${name}: SUBMITTED. Marked Applied in JobPilot.`, 'ok');
+        return 'applied';
+      }
+      if (after.challenge) { await log(`${name}: the site wants a human check before it accepts. Do it and press Submit, then "I submitted it".`, 'warn'); return 'needs-you'; }
+      if (after.errors.length) { await log(`${name}: the site refused: ${after.errors.join(' | ')}`, 'bad'); return 'needs-you'; }
+      if (pressed.final && /submit|send|apply|finish|complete/i.test(pressed.pressed) && after.fields === 0 && !/verify|code|otp|email/i.test(after.url || '')) {
+        await snap(tabId, name + ' CONFIRMED');
+        await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ evidence: 'The form went away after Submit and the site showed no error (no thank-you message).', url: (await chrome.tabs.get(tabId)).url }) });
+        await log(`${name}: the form went away after Submit, so it looks sent. Marked Applied (check your email to be sure).`, 'ok');
+        return 'applied';
+      }
+      // a multi-step form moved to its next page: fill that one too
+    }
+    await log(`${name}: too many steps; finish it yourself.`, 'warn');
+    return 'needs-you';
+  } catch (e) {
+    await log(`${name}: stopped: ${e.message}`, 'bad');
+    return 'needs-you';
+  } finally {
+    clearInterval(keepAlive);
+  }
+}
+
+// ---- messages from the popup --------------------------------------------------------------------------------
+
+let running = false;
+// a fresh start (Chrome opened, extension reloaded) means no run is going on, whatever an earlier one left behind
+chrome.storage.local.set({ running: false });
+
+async function runMany(items, opts) {
+  if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
+  running = true;
+  await chrome.storage.local.set({ running: true });
+  const tally = { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 };
+  try {
+    for (const it of items) {
+      tally[await runTab(it.tabId, it.jobId, opts, it.name)]++;
+    }
+    await log(`Done: ${tally.applied} submitted, ${tally.filled} filled, ${tally['needs-you']} need you.`, tally['needs-you'] ? 'warn' : 'ok');
+  } finally {
+    running = false;
+    await chrome.storage.local.set({ running: false });
+  }
+}
+
+/** Jobs worth applying to right now: India or worldwide, not Bangalore/Mumbai, not senior, best first. */
+function suitable(j) {
+  const loc = j.location || '', title = j.title || '';
+  if (/bangalore|bengaluru|mumbai/i.test(loc)) return false;
+  if (!/india|worldwide/i.test(loc)) return false;
+  if (/senior|staff|\blead\b|principal|architect|manager|\bonly\b|\b([5-9]|1[0-9])\s*(\+|-|to)\s*\d*\s*(years|yrs)/i.test(title)) return false;
+  if (/sihamco/i.test(j.company || '')) return false; // Riyadh, needs a passport
+  return true;
+}
+
+/** A picture of a stuck tab, plus its buttons, sent to JobPilot so the problem can be looked at later. */
+async function snap(tabId, name) {
+  // a locked screen makes Chrome's screenshot wait forever: give it 10 s, then go on without it
+  return Promise.race([snapNow(tabId, name), sleep(10000)]);
+}
+
+async function snapNow(tabId, name) {
+  try {
+    if (!/CONFIRMED$/.test(name)) {
+      const seen = (await inPage(tabId, visibleButtons, [], false)).map(r => r.result).find(Boolean) || [];
+      await log(`${name} buttons on that page: ${seen.join(' | ')}`);
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    const t = await chrome.tabs.get(tabId);
+    await chrome.tabs.update(tabId, { active: true });
+    await sleep(800);
+    const data = await chrome.tabs.captureVisibleTab(t.windowId, { format: 'jpeg', quality: 60 });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => [...document.querySelectorAll('a, button, [role=button], input[type=submit]')]
+      .filter(e => e.getBoundingClientRect().width > 0).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) });
+    await api('/api/ext/shot', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, url: t.url, buttons: (r && r.result) || [], data }) });
+  } catch (e) { await log(`(screenshot failed: ${e.message})`); }
+}
+
+/** Opens each suitable job itself, applies, and closes the tabs it finished; tabs that need you stay open. */
+async function applyQueue(count, opts) {
+  const l = await lookup('');
+  const seen = new Set();
+  const open = new Set(Object.values(await tabJobs()).map(Number));
+  const queue = l.jobs.filter(suitable).filter(j => !open.has(j.id)).filter(j => {
+    const key = (j.company || '').split(/\s+/)[0].toLowerCase() + '|' + (j.title || '').toLowerCase();
+    return !seen.has(key) && seen.add(key);
+  }).slice(0, count);
+  await log(`[v${chrome.runtime.getManifest().version}] Applying to ${queue.length} jobs, one at a time. Leave Chrome alone till it says Done; tabs that need you stay open.`);
+  await runQueue({ jobs: queue.map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl })), next: 0, opts,
+    tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
+}
+
+/** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
+async function runQueue(run) {
+  if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
+  running = true;
+  await chrome.storage.local.set({ running: true, activeRun: run });
+  // Chrome stops an extension that looks idle: keep it busy for the whole run, not just while a form is open
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+  try {
+    while (run.next < run.jobs.length) {
+      const j = run.jobs[run.next];
+      let result = 'needs-you';
+      try {
+        const tab = await chrome.tabs.create({ url: j.applyUrl, active: true });
+        await setTabJob(tab.id, j.id);
+        result = await runTab(tab.id, j.id, run.opts, j.company);
+        if (result === 'needs-you' || result === 'filled') await snap(lastTab, j.company);
+        if (result === 'applied' || result === 'skipped') {
+          for (const id of new Set([tab.id, lastTab])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } }
+        }
+      } catch (e) {
+        await log(`${j.company}: stopped: ${e.message}`, 'bad');
+      }
+      run.tally[result] = (run.tally[result] || 0) + 1;
+      run.next++;
+      await chrome.storage.local.set({ activeRun: run });
+    }
+    const t = run.tally;
+    await log(`Done: ${t.applied} submitted, ${t.skipped} skipped (Bangalore/Mumbai), ${t['needs-you'] + t.filled} need you (their tabs are still open).`, t.applied ? 'ok' : 'warn');
+    await chrome.storage.local.remove('activeRun');
+  } finally {
+    clearInterval(keepAlive);
+    running = false;
+    await chrome.storage.local.set({ running: false });
+  }
+}
+
+/** Chrome restarted the extension in the middle of a run: carry on with the jobs that were left. */
+async function resumeRun() {
+  if (running) return;
+  const { activeRun } = await chrome.storage.local.get('activeRun');
+  if (!activeRun || activeRun.next >= activeRun.jobs.length) return;
+  await log(`Carrying on where the run stopped: ${activeRun.jobs.length - activeRun.next} jobs left.`, 'warn');
+  runQueue(activeRun);
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  (async () => {
+    if (msg.type === 'applyQueue') {
+      await chrome.storage.local.set({ runLog: [] });
+      reply({ ok: true });
+      applyQueue(msg.count || 25, msg.opts);
+      return;
+    }
+    if (msg.type === 'tabJob') {
+      reply({ jobId: (await tabJobs())[msg.tabId] ?? null });
+      return;
+    }
+    if (msg.type === 'run') {
+      await chrome.storage.local.set({ runLog: [] });
+      await setTabJob(msg.tabId, Number(msg.jobId));
+      reply({ ok: true });
+      runMany([{ tabId: msg.tabId, jobId: Number(msg.jobId), name: msg.name }], msg.opts);
+      return;
+    }
+    if (msg.type === 'runAll') {
+      const all = await tabJobs();
+      const tabs = await chrome.tabs.query({ currentWindow: true });
+      const l = await lookup('');
+      const names = new Map(l.jobs.map(j => [j.id, j.company]));
+      const items = [];
+      for (const t of tabs) {
+        if (!/^https?:/.test(t.url || '') || (t.url || '').startsWith(API)) continue;
+        let jobId = all[t.id];
+        if (jobId == null) {
+          try { const m = await lookup(t.url); if (m.exact && m.match) jobId = m.match.id; } catch (e) { /* ignore */ }
+        }
+        if (jobId != null && names.has(Number(jobId))) items.push({ tabId: t.id, jobId: Number(jobId), name: names.get(Number(jobId)) });
+      }
+      await chrome.storage.local.set({ runLog: [] });
+      reply({ count: items.length });
+      if (!items.length) { await log('No open tabs are JobPilot jobs. Open them from JobPilot first.', 'warn'); return; }
+      await log(`Working through ${items.length} job tabs, one at a time. Leave this window alone till it's done.`);
+      runMany(items, msg.opts);
+    }
+  })();
+  return true;
+});
+
+// ---- runs started from JobPilot (so it works while you're away from the keyboard) ---------------------------
+
+async function pollRunRequest() {
+  if (running) return;
+  try {
+    const { count } = await (await api('/api/ext/run-request')).json();
+    if (count > 0) {
+      const l = await lookup('');
+      await chrome.storage.local.set({ runLog: [] });
+      applyQueue(count, { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto });
+    }
+  } catch (e) { /* JobPilot not running */ }
+}
+
+chrome.alarms.create('jobpilot-poll', { periodInMinutes: 0.5 });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') resumeRun().then(pollRunRequest); });
+chrome.runtime.onStartup.addListener(pollRunRequest);
+resumeRun().then(pollRunRequest);
+
+// ---- reload myself when the extension's files change on disk (so you never have to press reload) -----------
+
+async function reloadIfChanged() {
+  if (running) return;
+  try {
+    const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
+    if (onDisk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();
+  } catch (e) { /* ignore */ }
+}
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') reloadIfChanged(); });

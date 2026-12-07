@@ -72,7 +72,7 @@ public class ExtensionController {
     public record JobInfo(long id, String title, String company, String location, String applyUrl, boolean hasResume) {
     }
 
-    public record Lookup(JobInfo match, List<JobInfo> jobs, boolean hasPhoto) {
+    public record Lookup(JobInfo match, boolean exact, List<JobInfo> jobs, boolean hasPhoto) {
     }
 
     /** Which job the page at {@code url} belongs to (if JobPilot can tell), plus every job ready to apply to. */
@@ -86,10 +86,11 @@ public class ExtensionController {
                 .sorted(java.util.Comparator.comparingInt(Job::getScore).reversed()).toList();
         Job match = ready.stream().filter(j -> samePage(url, ApplyService.applyUrl(j)) || samePage(url, j.getUrl()))
                 .findFirst().orElse(null);
+        boolean exact = match != null;
         if (match == null && lastOpened != null && Duration.between(lastOpenedAt, Instant.now()).toHours() < 3) {
             match = jobs.findById(lastOpened).orElse(null);
         }
-        return new Lookup(match == null ? null : info(match), ready.stream().map(this::info).toList(), profiles.photo() != null);
+        return new Lookup(match == null ? null : info(match), exact, ready.stream().map(this::info).toList(), profiles.photo() != null);
     }
 
     public record AnswersRequest(List<ApplyService.FormField> fields, boolean useAi) {
@@ -148,15 +149,119 @@ public class ExtensionController {
                 .body(Files.readAllBytes(path));
     }
 
+    /** A run you asked for (from here or the command line) that the extension hasn't picked up yet. */
+    private final java.util.concurrent.atomic.AtomicInteger pendingRun = new java.util.concurrent.atomic.AtomicInteger();
+    /** The extension's progress lines, newest last, so you can follow a run without opening Chrome. */
+    private final java.util.Deque<String> runLog = new java.util.concurrent.ConcurrentLinkedDeque<>();
+
+    public record RunRequest(int count) {
+    }
+
+    /** Asks the extension to apply to {@code count} jobs; it checks every half minute. */
+    @PostMapping("/api/ext/run-request")
+    @ResponseBody
+    public RunRequest requestRun(@RequestHeader(value = HEADER, required = false) String header, @RequestBody RunRequest request) {
+        check(header);
+        pendingRun.set(Math.max(0, Math.min(60, request.count())));
+        return new RunRequest(pendingRun.get());
+    }
+
+    /** The extension collects the waiting run (once). */
+    @GetMapping("/api/ext/run-request")
+    @ResponseBody
+    public RunRequest takeRun(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        return new RunRequest(pendingRun.getAndSet(0));
+    }
+
+    public record LogLine(String line) {
+    }
+
+    @PostMapping("/api/ext/log")
+    @ResponseBody
+    public Map<String, String> addLog(@RequestHeader(value = HEADER, required = false) String header, @RequestBody LogLine line) {
+        check(header);
+        if (line.line() != null) {
+            runLog.addLast(java.time.LocalTime.now().withNano(0) + " " + line.line().strip().substring(0, Math.min(400, line.line().strip().length())));
+            while (runLog.size() > 300) {
+                runLog.pollFirst();
+            }
+        }
+        return Map.of("ok", "yes");
+    }
+
+    @GetMapping(value = "/api/ext/log", produces = MediaType.TEXT_PLAIN_VALUE)
+    @ResponseBody
+    public String readLog(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        return String.join("\n", runLog) + "\n";
+    }
+
+    public record Shot(String name, String url, List<String> buttons, String data) {
+    }
+
+    /** A screenshot of a tab the extension got stuck on, kept in data/ext-shots for looking at later. */
+    @PostMapping("/api/ext/shot")
+    @ResponseBody
+    public Map<String, String> shot(@RequestHeader(value = HEADER, required = false) String header, @RequestBody Shot shot) throws IOException {
+        check(header);
+        Path dir = Path.of("data", "ext-shots");
+        Files.createDirectories(dir);
+        String base = java.time.LocalDateTime.now().withNano(0).toString().replace(':', '-') + "-"
+                + String.valueOf(shot.name()).replaceAll("[^A-Za-z0-9]+", "-");
+        String data = shot.data() == null ? "" : shot.data().replaceFirst("^data:image/\\w+;base64,", "");
+        if (!data.isEmpty() && data.length() < 8_000_000) {
+            Files.write(dir.resolve(base + ".jpg"), java.util.Base64.getDecoder().decode(data));
+        }
+        Files.writeString(dir.resolve(base + ".txt"), shot.url() + "\n" + String.join("\n", shot.buttons() == null ? List.of() : shot.buttons()));
+        return Map.of("ok", "yes");
+    }
+
+    public record SkipRequest(String reason) {
+    }
+
+    /** The job's own page shows it's somewhere you skip: marks it Skipped so it doesn't come back. */
+    @PostMapping("/api/ext/jobs/{id}/skip")
+    @ResponseBody
+    public Map<String, String> skip(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
+            @RequestBody(required = false) SkipRequest request) {
+        check(header);
+        Job job = find(id);
+        if (job.getStatus() != JobStatus.APPLIED) {
+            job.setStatus(JobStatus.SKIPPED);
+            job.setStatusChangedAt(Instant.now());
+            job.setApplyMessage("Skipped by the extension: " + (request == null || request.reason() == null ? "" : request.reason()));
+            jobs.save(job);
+        }
+        return Map.of("status", job.getStatus().name());
+    }
+
+    /** What the site showed after Submit, kept as proof that the application went through. */
+    public record Confirmation(String evidence, String url) {
+    }
+
+    static String appliedMessage(java.time.LocalDateTime at, Confirmation c) {
+        String said = c.evidence().replaceAll("\\s+", " ").strip();
+        if (said.length() > 300) {
+            said = said.substring(0, 300) + "…";
+        }
+        return "Submitted by the extension on " + at.toLocalDate() + " at " + at.toLocalTime().withSecond(0).withNano(0)
+                + ". The site said: \"" + said + "\"" + (c.url() == null || c.url().isBlank() ? "" : " (" + c.url() + ")")
+                + ". A screenshot is in data/ext-shots.";
+    }
+
     /** You submitted the form: marks the job Applied. */
     @PostMapping("/api/ext/jobs/{id}/applied")
     @ResponseBody
-    public Map<String, String> applied(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id) {
+    public Map<String, String> applied(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
+            @RequestBody(required = false) Confirmation confirmation) {
         check(header);
         Job job = find(id);
         job.setStatus(JobStatus.APPLIED);
         job.setStatusChangedAt(Instant.now());
-        job.setApplyMessage("Marked as applied on " + java.time.LocalDate.now() + " (from the extension).");
+        job.setApplyMessage(confirmation == null || confirmation.evidence() == null
+                ? "Marked as applied on " + java.time.LocalDate.now() + " (from the extension)."
+                : appliedMessage(java.time.LocalDateTime.now(), confirmation));
         jobs.save(job);
         return Map.of("status", "APPLIED");
     }

@@ -22,6 +22,8 @@
   #status { white-space: pre-line; }
   .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
   ul { margin: 4px 0 0; padding-left: 18px; }
+  #log { max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px 6px 22px; margin: 0; }
+  #log li { margin: 2px 0; }
   small { color: var(--muted); }
 </style>
 </head>
@@ -36,12 +38,21 @@
   </div>
   <label class="check" id="aiRow" hidden><input type="checkbox" id="useAi" checked>
     <span>Let the local AI answer new open questions ("Why do you want to join?"). Slower: up to a minute.</span></label>
-  <div class="row" id="buttons" hidden>
-    <button id="fill">Fill this form</button>
-    <button id="applied" class="ghost">I submitted it</button>
+  <label class="check" id="submitRow" hidden><input type="checkbox" id="submit">
+    <span><b>Submit for me</b> when every required question is answered, and mark it Applied once the site confirms.</span></label>
+  <label class="check" id="consentRow" hidden><input type="checkbox" id="consent">
+    <span>Also tick required "I agree / privacy / information is accurate" boxes.</span></label>
+  <div class="row" id="queueRow" hidden>
+    <button id="queue">Apply to <input id="count" type="number" value="25" min="1" max="60" style="width:3em" onclick="event.stopPropagation()"> jobs for me</button>
   </div>
+  <div class="row" id="buttons" hidden>
+    <button id="fill">Do this tab</button>
+    <button id="all">Do all job tabs</button>
+  </div>
+  <div class="row"><button id="stop" class="ghost" hidden>Stop</button><button id="applied" class="ghost">I submitted it myself</button></div>
   <div id="status"></div>
-  <small>JobPilot fills the form and attaches your resume and photo. Check it, tick any agreement yourself and press Submit.</small>
+  <ul id="log" hidden></ul>
+  <small>Human checks ("verify you are human") are always yours: do them and run again. Anything it can't answer is outlined in orange and left for you.</small>
 </main>
 <script src="popup.js"></script>
 </body>

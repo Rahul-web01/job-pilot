@@ -1,0 +1,387 @@
+// Functions that run inside the job page (each frame). They must not use anything outside themselves.
+
+function readFields() {
+  // looks inside "shadow" components too (SmartRecruiters and others build forms from them)
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  const visible = el => {
+    const r = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0);
+  };
+  const clean = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const textOf = (id, from) => { const r = from ? from.getRootNode() : document; const e = id && (r.getElementById ? r.getElementById(id) : document.getElementById(id)); return e ? e.innerText : ''; };
+  const labelOf = el => {
+    if (el.id) {
+      const l = labelFor(el);
+      if (l && clean(l.innerText)) return clean(l.innerText);
+    }
+    const lb = el.getAttribute('aria-labelledby');
+    if (lb) { const t = clean(lb.split(/\s+/).map(id => textOf(id, el)).join(' ')); if (t) return t; }
+    if (el.getAttribute('aria-label')) return clean(el.getAttribute('aria-label'));
+    const wrap = el.closest('label');
+    if (wrap && clean(wrap.innerText)) return clean(wrap.innerText);
+    // nearest container with text before the field
+    // a label right before the field, or before the row it sits in ("Expected Salary: *" above amount + currency + period)
+    for (const x of el.tagName === 'SELECT' ? [el] : [el, el.parentElement]) {
+      const prev = x && x.previousElementSibling;
+      if (prev && prev.tagName === 'LABEL' && !prev.htmlFor && clean(prev.innerText)) return clean(prev.innerText);
+    }
+    const up = x => x.parentElement || (x.getRootNode() && x.getRootNode().host) || null;
+    let n = up(el);
+    for (let i = 0; i < 6 && n; i++, n = up(n)) {
+      // stop once the box holds other fields too: their label isn't this field's
+      if (n.querySelectorAll('input:not([type=hidden]), textarea, select').length > 1) break;
+      const lab = n.querySelector('label, legend, [class*=label], [class*=Label], [class*=question], h3, h4');
+      if (lab && !lab.contains(el) && clean(lab.innerText)) return clean(lab.innerText);
+    }
+    return clean(el.placeholder || el.name || '');
+  };
+  const groupLabel = (inputs) => {
+    const first = inputs[0];
+    const fs = first.closest('fieldset');
+    if (fs) { const lg = fs.querySelector('legend'); if (lg && clean(lg.innerText)) return clean(lg.innerText); }
+    const lb = first.closest('[role=radiogroup],[role=group]');
+    if (lb) {
+      const t = lb.getAttribute('aria-label') || textOf(lb.getAttribute('aria-labelledby'));
+      if (clean(t)) return clean(t);
+    }
+    // climb until the container holds every option, then take its text before the first option
+    let n = first.parentElement;
+    while (n && !inputs.every(i => n.contains(i))) n = n.parentElement;
+    for (let i = 0; i < 4 && n; i++, n = n.parentElement) {
+      const optionText = new Set(inputs.map(optionLabel));
+      const all = (n.innerText || '').split('\n').map(clean);
+      const lines = all.filter(t => t && !optionText.has(t) && t !== '*');
+      if (lines.length) {
+        if (all.includes('*') || /^\*|\*$/.test(lines[0])) inputs[0].dataset.jobpilotRequired = '1';
+        return lines.join(' ').replace(/^\*\s*|\s*\*$/g, '').slice(0, 300);
+      }
+    }
+    return clean(first.name);
+  };
+  function optionLabel(i) {
+    if (i.id) { const l = labelFor(i); if (l) return clean(l.innerText); }
+    const w = i.closest('label');
+    if (w) return clean(w.innerText);
+    const sib = i.nextElementSibling || i.parentElement;
+    return clean((sib && sib.innerText) || i.value);
+  }
+  const required = el => el.required || el.getAttribute('aria-required') === 'true' || /\*\s*$|^\*/.test(labelOf(el));
+
+  const out = [];
+  let n = 0;
+  const tag = el => { if (!el.dataset.jobpilot) el.dataset.jobpilot = 'jp' + (n++) + '-' + Math.random().toString(36).slice(2, 7); return el.dataset.jobpilot; };
+
+  for (const el of deepAll('input[type=file]')) {
+    const hint = [el.id, el.name, el.accept, el.getAttribute('aria-label'), labelOf(el),
+      (el.closest('fieldset,div[class*=field],div[class*=upload],div[class*=Upload],label,section') || {}).innerText]
+      .filter(Boolean).join(' ').toLowerCase();
+    out.push({ key: tag(el), kind: 'file', label: clean(hint).slice(0, 200), required: el.required, options: [] });
+  }
+  for (const el of deepAll('input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]):not([type=submit]):not([type=button]), textarea')) {
+    if (!visible(el) || el.disabled || el.readOnly) continue;
+    if (/captcha|recaptcha|g-recaptcha|search/i.test(el.name + ' ' + el.id)) continue;
+    const kind = el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || 'text');
+    const label = labelOf(el);
+    // no label a person can see (only its code name): a helper box of some widget, e.g. an address picker's city
+    if (!el.placeholder && label === clean(el.name || '')) continue;
+    out.push({ key: tag(el), kind, label, required: required(el), options: [], value: el.value });
+  }
+  for (const el of deepAll('select')) {
+    if (el.disabled) continue;
+    if (!visible(el) && !visible(el.parentElement)) continue;
+    const options = [...el.options].filter(o => o.value !== '' && !/^(select|choose|--)/i.test(o.text.trim())).map(o => clean(o.text));
+    out.push({ key: tag(el), kind: 'select', label: labelOf(el), required: required(el), options, value: el.value });
+  }
+  const groups = new Map();
+  for (const el of deepAll('input[type=radio], input[type=checkbox]')) {
+    if (el.disabled) continue;
+    const name = el.name || el.id || tag(el);
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(el);
+  }
+  for (const [, inputs] of groups) {
+    const shown = inputs.filter(i => visible(i) || visible(i.parentElement) || (i.closest('label') && visible(i.closest('label'))));
+    if (!shown.length) continue;
+    const kind = inputs[0].type;
+    if (inputs.every(i => !optionLabel(i))) continue; // icons only (rating widgets): not a question
+    if (kind === 'checkbox' && inputs.length === 1) {
+      // a single tick box: usually an agreement; its own text is the question
+      out.push({ key: inputs.map(tag).join('|'), kind: 'checkbox', label: optionLabel(inputs[0]) || labelOf(inputs[0]),
+        required: inputs[0].required, options: ['Yes'] });
+      continue;
+    }
+    const label = groupLabel(inputs);
+    out.push({ key: inputs.map(tag).join('|'), kind, label,
+      required: inputs.some(i => i.required || i.getAttribute('aria-required') === 'true') || inputs[0].dataset.jobpilotRequired === '1',
+      options: inputs.map(optionLabel) });
+  }
+  return out;
+}
+
+async function fillFields(plan, files, opts) {
+  // looks inside "shadow" components too (SmartRecruiters and others build forms from them)
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  opts = opts || {};
+  const report = { filled: 0, attached: [], ai: [], needs: [], blocking: 0, ticked: [] };
+  const byKey = k => deepAll(`[data-jobpilot="${k}"]`)[0];
+  const mark = (el, color) => { if (el) { el.style.outline = `2px solid ${color}`; el.style.outlineOffset = '2px'; } };
+  const setValue = (el, v) => {
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype
+      : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+  };
+  const short = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+  const norm = t => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const pick = (options, answer) => {
+    const wanted = (answer || '').split(/\s*,\s*/).map(norm).filter(Boolean);
+    const out = [];
+    for (const w of wanted) {
+      const hit = options.findIndex(o => norm(o) === w) >= 0 ? options.findIndex(o => norm(o) === w)
+        : options.findIndex(o => norm(o).startsWith(w) || w.startsWith(norm(o)));
+      if (hit >= 0 && !out.includes(hit)) out.push(hit);
+    }
+    return out;
+  };
+  const toNumber = v => {
+    const s = String(v).trim();
+    const lpa = s.match(/^(\d+(?:\.\d+)?)\s*(lpa|lakhs?|l)\b/i);
+    if (lpa) return String(Math.round(parseFloat(lpa[1]) * 100000));
+    if (/^immediate/i.test(s)) return '0';
+    const d = s.replace(/[^\d.]/g, '');
+    return d || s;
+  };
+  const b64ToFile = f => {
+    const bin = atob(f.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new File([bytes], f.name, { type: f.type });
+  };
+
+  // Files: photo, cover letter or resume, decided by what the upload box says it wants
+  const suggestBoxes = [];
+  const used = new Set();
+  for (const f of plan.filter(p => p.kind === 'file')) {
+    const el = byKey(f.key);
+    if (!el || (el.files && el.files.length)) continue;
+    const h = f.label;
+    const imageOnly = /image|jpe?g|png/.test(el.accept || '') && !/pdf|doc/.test(el.accept || '');
+    let which = /photo|picture|headshot|avatar|profile image/.test(h) || imageOnly ? 'photo'
+      : /cover/.test(h) ? 'cover' : /resume|cv|curriculum/.test(h) ? 'resume' : null;
+    // an upload box that doesn't say what it wants (Manatal's is just "Choose file"): the resume, unless it only takes images
+    if (!which && !used.has('resume') && !imageOnly) which = 'resume';
+    const file = which && files[which];
+    if (!file || used.has(which)) {
+      if (f.required) { report.blocking++; report.needs.push(which === 'photo' ? 'Photo (add one on JobPilot\'s Profile tab)' : 'File upload'); mark(el.closest('div') || el, 'orange'); }
+      continue;
+    }
+    try {
+      const dt = new DataTransfer();
+      dt.items.add(b64ToFile(file));
+      el.files = dt.files;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      used.add(which);
+      report.attached.push(which === 'photo' ? 'photo' : which === 'cover' ? 'cover letter' : 'resume');
+    } catch (e) {
+      report.needs.push('Attach your ' + which);
+    }
+  }
+
+  for (const f of plan.filter(p => p.kind !== 'file')) {
+    const a = f.answer;
+    const keys = f.key.split('|');
+    const first = byKey(keys[0]);
+    if (!first) continue;
+    const text = a && a.answer;
+    const usable = a && text && (a.kind === 'PROFILE' || a.kind === 'AI');
+    if (!usable) {
+      if (f.required || (a && (a.kind === 'LEGAL' || a.kind === 'YOU'))) {
+        if (!(f.value && String(f.value).trim())) {
+          if (f.kind === 'checkbox' && keys.length === 1 && opts.tickConsent
+              && /agree|consent|privacy|terms|acknowledge|accurate|true and correct|confirm|process (my|your) personal (information|data)|data protection|gdpr/i.test(f.label)
+              && !/newsletter|marketing|promotion|offers|updates by (sms|whatsapp)|subscribe/i.test(f.label)) {
+            if (!first.checked) { ((first.id && labelFor(first)) || first).click(); if (!first.checked) first.click(); }
+            if (first.checked) { report.ticked.push(short(f.label)); continue; }
+          }
+          if (f.required) report.blocking++;
+          report.needs.push(short(f.label) + (a && a.kind === 'LEGAL' ? ' (agreement: your decision)' : ''));
+          mark(first.closest('label') || first, 'orange');
+        }
+      }
+      continue;
+    }
+    try {
+      if (f.kind === 'radio' || f.kind === 'checkbox') {
+        if (f.kind === 'checkbox' && keys.length === 1) continue; // single tick boxes are agreements: yours
+        const hits = pick(f.options, text);
+        if (!hits.length) { if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first.closest('fieldset,div') || first, 'orange'); } continue; }
+        for (const i of (f.kind === 'radio' ? hits.slice(0, 1) : hits)) {
+          const el = byKey(keys[i]);
+          if (el && !el.checked) {
+            const target = (el.id && labelFor(el)) || el.closest('label') || el;
+            target.click();
+            if (!el.checked) { el.click(); }
+          }
+        }
+        report.filled++;
+      } else if (f.kind === 'select') {
+        const hits = pick(f.options, text);
+        if (!hits.length) { if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first, 'orange'); } continue; }
+        const wanted = f.options[hits[0]];
+        const opt = [...first.options].find(o => o.text.replace(/\s+/g, ' ').trim() === wanted);
+        if (opt) { setValue(first, opt.value); report.filled++; }
+      } else {
+        if (first.value && first.value.trim()) continue; // never overwrite what's already there
+        let v = text;
+        if (f.kind === 'number') v = toNumber(v);
+        if (f.kind === 'date' && /^\d{2}\/\d{2}\/\d{4}$/.test(v)) v = `${v.slice(6)}-${v.slice(3, 5)}-${v.slice(0, 2)}`;
+        setValue(first, v);
+        // a box that offers suggestions (SmartRecruiters' City): remember it, a suggestion gets picked below
+        if (first.getAttribute('role') === 'combobox' || first.getAttribute('aria-autocomplete') || first.getAttribute('aria-controls')
+            || first.getAttribute('list') || /city|location|town/i.test(f.label)) suggestBoxes.push([first, v]);
+        report.filled++;
+        if (a.kind === 'AI') { report.ai.push(short(f.label)); mark(first, '#2563eb'); }
+      }
+    } catch (e) {
+      if (f.required) report.blocking++;
+      report.needs.push(short(f.label));
+    }
+  }
+  // pick the matching suggestion for boxes that want one ("Lucknow" -> "Lucknow, Uttar Pradesh, India")
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  for (const [el, v] of suggestBoxes) {
+    el.focus();
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await sleep(1200);
+    const want = norm(v);
+    const options = deepAll('[role=option], [role=listbox] li, ul[class*=suggest i] li, ul[class*=autocomplete i] li, [class*=dropdown i] li').filter(shown);
+    const hit = options.find(o => norm(o.innerText).startsWith(want) && /india/i.test(o.innerText))
+      || options.find(o => norm(o.innerText).startsWith(want));
+    if (hit) { hit.click(); report.filled++; await sleep(500); }
+  }
+  // money boxes next to a salary: Indian Rupee and per year, never the list's first entry (that was "Barbados dollar, Hourly")
+  for (const sel of deepAll('select')) {
+    const opts = [...sel.options];
+    const rupee = opts.find(o => /indian rupee|^inr\b|\binr$|₹/i.test(o.text.trim()));
+    if (rupee && sel.value !== rupee.value) { setValue(sel, rupee.value); report.filled++; }
+    const yearly = opts.find(o => /^(yearly|annually|annual|per year|per annum|year)$/i.test(o.text.trim()));
+    if (yearly && opts.some(o => /^hourly$|^per hour$/i.test(o.text.trim())) && sel.value !== yearly.value) { setValue(sel, yearly.value); report.filled++; }
+  }
+  return report;
+}
+
+
+/** What the page looks like now: success message, errors, a human check waiting, how many form fields. */
+function pageState(successBefore) {
+  // looks inside "shadow" components too (SmartRecruiters and others build forms from them)
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  const visible = el => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return st.visibility !== 'hidden' && st.display !== 'none' && r.width > 0 && r.height > 0; };
+  const text = (document.body && document.body.innerText) || '';
+  const success = /thank(s| you) for (applying|your application|submitting|your interest in joining)|application (successfully )?(submitted|received|sent)|we('ll| will) be in touch|your application is (on its way|in)|applied successfully|application (was |has been )?(successfully )?(submitted|received|sent|complete)|we('ve| have) received your application|successfully (submitted|applied)|you('ve| have) (successfully )?applied/i;
+  const errors = [...deepAll('[role=alert], [aria-live=assertive], .error, .errors, [class*=error i], [class*=invalid i]')]
+    .filter(e => visible(e) && !e.querySelector('input,textarea,select'))
+    .map(e => e.innerText.replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 200);
+  const challenge = [...deepAll('iframe')].some(f => visible(f) && f.getBoundingClientRect().height > 120
+    && /recaptcha\/api2\/bframe|recaptcha\/enterprise\/bframe|hcaptcha\.com.*challenge|challenges\.cloudflare\.com/.test(f.src || ''))
+    || [...deepAll('iframe')].some(f => /captcha-delivery\.com|challenges\.cloudflare\.com\/cdn-cgi\/challenge/.test(f.src || ''))
+    || !!document.querySelector('script[src*="captcha-delivery.com"]')
+    || /captcha-delivery\.com$|hcaptcha\.com$|challenges\.cloudflare\.com$/.test(location.hostname)
+    || /^(just a moment|attention required|security check|access denied)/i.test(document.title)
+    || /verify(ing)? you are (a )?human|are you a robot|complete the security check|checking your browser|performing security verification|press (&|and) hold|enable js and disable any ad blocker|you have been blocked/i.test(text.slice(0, 3000));
+  const fields = [...deepAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select')].filter(visible).length;
+  const login = [...deepAll('input[type=password]')].some(visible)
+    || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname);
+  const said = (text.match(new RegExp('[^.!\\n]{0,80}(' + success.source + ')[^.!\\n]{0,80}', 'i')) || [''])[0].replace(/\s+/g, ' ').trim();
+  return { said, textLen: text.trim().length, login, success: success.test(text) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
+    errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };
+}
+
+/** On a job page without the form yet: press its Apply button. Returns what it pressed, or null. */
+function clickApply() {
+  // looks inside "shadow" components too
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const label = el => (el.innerText || el.getAttribute('aria-label') || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  // most specific first: a pop-up's "I'm ready to apply" beats the page's own "Apply now" behind it
+  const ranked = [
+    /^i'?m ready to apply$|^continue to apply(lication)?$|^proceed to apply(lication)?$/i,
+    /^apply (for|to) (this |the )?(job|position|role|opening)$|^apply on (the )?company('?s)? (site|website)$/i,
+    /^(easy|quick) apply$|^i'?m interested$/i,
+    /^apply( now| here| online)?$/i,
+  ];
+  const all = deepAll('a, button, [role=button]').filter(visible);
+  let hit = null;
+  for (const re of ranked) { hit = all.find(el => re.test(label(el))); if (hit) break; }
+  if (!hit) return null;
+  if (hit.tagName === 'A' && hit.target === '_blank' && hit.href) { location.href = hit.href; return label(hit); }
+  hit.click();
+  return label(hit);
+}
+
+/** Where the job's own page says it is, if that's a place you skip (Bangalore, Mumbai). */
+function skippedPlace() {
+  const top = ((document.body && document.body.innerText) || '').slice(0, 1500);
+  const m = top.match(/\b(bengaluru|bangalore|mumbai)\b/i);
+  return m ? m[1] : null;
+}
+
+/** Press the Upload/Save button of a "crop your photo" box, if one opened. */
+function confirmDialogs() {
+  // looks inside "shadow" components too (SmartRecruiters and others build forms from them)
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  const dialogs = [...deepAll('[role=dialog], [aria-modal=true], .modal')].filter(d => d.getBoundingClientRect().height > 0);
+  for (const d of dialogs) {
+    if (!/crop|photo|image|picture/i.test(d.innerText || '')) continue;
+    const b = [...d.querySelectorAll('button')].find(b => /^(upload|save|crop|done|ok|confirm|apply)$/i.test(b.innerText.trim()));
+    if (b) { b.click(); return true; }
+  }
+  return false;
+}
+
+/** Press the form's Submit (or Next) button. Returns {pressed, final} or null when there is none. */
+function pressSubmit() {
+  // looks inside "shadow" components too (SmartRecruiters and others build forms from them)
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const label = el => (el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || (el.getRootNode().host && el.getRootNode().host.innerText) || '').replace(/\s+/g, ' ').trim();
+  const account = /sign ?up|sign ?in|log ?in|register|create (an )?account|subscribe|search|google|linkedin|continue with/i;
+  const buttons = [...deepAll('button, input[type=submit], [role=button], [class*=submit i], [data-test*=submit i], [data-testid*=submit i]')]
+    .filter(b => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !account.test(label(b)));
+  const nextRe = /^(next( step)?|continue|save (and|&) continue|review( application)?|proceed|verify|send (new )?code)$/i;
+  const finalRe = /^(submit( (your |my )?application)?|send( (my )?application)?|apply( now)?|finish|complete( application)?)$/i;
+  // the button of the form being filled beats the page's own "Apply now" at the top (Workable has both)
+  const inForm = b => !!(b.closest('form') && b.closest('form').querySelector('input:not([type=hidden]), textarea, select'));
+  const ranked = [
+    b => /^submit( (your |my |the )?application)?$|^send( (my )?application)?$/i.test(label(b)),
+    b => inForm(b) && finalRe.test(label(b)),
+    b => inForm(b) && b.type === 'submit',
+    b => finalRe.test(label(b)),
+  ];
+  let b = null;
+  for (const test of ranked) { b = buttons.find(b => test(b) && !nextRe.test(label(b))); if (b) break; }
+  let final = true;
+  if (!b) { b = buttons.find(b => nextRe.test(label(b))); final = false; }
+  if (!b) return null;
+  b.scrollIntoView({ block: 'center' });
+  b.click();
+  return { pressed: label(b), final };
+}
+
+
+/** The buttons and links a person can see, for the log when something gets stuck. */
+function visibleButtons() {
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  return deepAll('a, button, [role=button], input[type=submit]').filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+    .map(e => (e.innerText || e.value || e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean)
+    .filter((t, i, a) => a.indexOf(t) === i).slice(0, 25);
+}
