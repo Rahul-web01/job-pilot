@@ -139,7 +139,7 @@ async function fillOnce(tabId, jobId, opts, files) {
   const frames = await inPage(tabId, readFields);
   const all = [];
   for (const f of frames) for (const field of (f.result || [])) all.push({ frameId: f.frameId, ...field });
-  const questions = all.filter(f => f.kind !== 'file');
+  const questions = all.filter(f => f.kind !== 'file' && f.kind !== 'captcha');
   const report = { found: all.length, filled: 0, attached: [], ai: [], needs: [], blocking: 0, ticked: [] };
   if (!all.length) return report;
   const answers = questions.length ? await (await api(`/api/ext/jobs/${jobId}/answers`, {

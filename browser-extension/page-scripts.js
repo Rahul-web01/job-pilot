@@ -81,7 +81,12 @@ function readFields() {
   }
   for (const el of deepAll('input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]):not([type=submit]):not([type=button]), textarea')) {
     if (!visible(el) || el.disabled || el.readOnly) continue;
-    if (/captcha|recaptcha|g-recaptcha|search/i.test(el.name + ' ' + el.id)) continue;
+    if (/search/i.test(el.name + ' ' + el.id)) continue;
+    // a typed CAPTCHA ("Type below image text") is always yours: report it so the form is never submitted without it
+    if (/captcha|image text|security code|characters (shown|above|below)|text in the image/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' '))) {
+      out.push({ key: tag(el), kind: 'captcha', label: 'Type the CAPTCHA (the letters in the picture)', required: true, options: [] });
+      continue;
+    }
     const kind = el.tagName === 'TEXTAREA' ? 'textarea' : (el.type || 'text');
     const label = labelOf(el);
     // no label a person can see (only its code name): a helper box of some widget, e.g. an address picker's city
@@ -193,7 +198,12 @@ async function fillFields(plan, files, opts) {
     }
   }
 
-  for (const f of plan.filter(p => p.kind !== 'file')) {
+  for (const f of plan.filter(p => p.kind === 'captcha')) {
+    report.blocking++;
+    report.needs.push(f.label);
+    mark(byKey(f.key), 'orange');
+  }
+  for (const f of plan.filter(p => p.kind !== 'file' && p.kind !== 'captcha')) {
     const a = f.answer;
     const keys = f.key.split('|');
     const first = byKey(keys[0]);
