@@ -171,9 +171,16 @@ async function fillFields(plan, files, opts) {
   // Files: photo, cover letter or resume, decided by what the upload box says it wants
   const suggestBoxes = [];
   const used = new Set();
+  // a "fill the form from your resume" box (SmartRecruiters' Easy Apply) re-fills the form and invents entries it
+  // can't complete; when the form has a plain resume box as well, use that one
+  const autofillBox = el => { for (let n = el, i = 0; n && i < 7; i++, n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
+    if (/easy apply|autocomplete your application|autofill (your|the) application|apply with indeed/i.test((n.innerText || '').slice(0, 300))) return true; } return false; };
+  const fileInputs = plan.filter(p => p.kind === 'file').map(p => byKey(p.key)).filter(Boolean);
+  const skipAutofill = fileInputs.some(e => !autofillBox(e));
   for (const f of plan.filter(p => p.kind === 'file')) {
     const el = byKey(f.key);
     if (!el || (el.files && el.files.length)) continue;
+    if (skipAutofill && autofillBox(el)) continue;
     const h = f.label;
     const imageOnly = /image|jpe?g|png/.test(el.accept || '') && !/pdf|doc/.test(el.accept || '');
     let which = /photo|picture|headshot|avatar|profile image/.test(h) || imageOnly ? 'photo'
@@ -254,7 +261,7 @@ async function fillFields(plan, files, opts) {
         setValue(first, v);
         // a box that offers suggestions (SmartRecruiters' City): remember it, a suggestion gets picked below
         if (first.getAttribute('role') === 'combobox' || first.getAttribute('aria-autocomplete') || first.getAttribute('aria-controls')
-            || first.getAttribute('list') || /city|location|town/i.test(f.label)) suggestBoxes.push([first, v]);
+            || first.getAttribute('list') || /city|location|town|institution|university|college|school/i.test(f.label)) suggestBoxes.push([first, v]);
         report.filled++;
         if (a.kind === 'AI') { report.ai.push(short(f.label)); mark(first, '#2563eb'); }
       }
@@ -271,10 +278,41 @@ async function fillFields(plan, files, opts) {
     el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     await sleep(1200);
     const want = norm(v);
-    const options = deepAll('[role=option], [role=listbox] li, ul[class*=suggest i] li, ul[class*=autocomplete i] li, [class*=dropdown i] li').filter(shown);
+    // the suggestion list: proper options if the site marks them, otherwise any small visible item starting with the text
+    let options = deepAll('[role=option], [role=listbox] li, ul[class*=suggest i] li, ul[class*=autocomplete i] li, [class*=dropdown i] li').filter(shown);
+    if (!options.some(o => norm(o.innerText).startsWith(want))) {
+      options = deepAll('li, div, span, a, button').filter(o => shown(o) && o !== el && !o.contains(el)
+        && norm(o.innerText).startsWith(want) && norm(o.innerText) !== want && (o.innerText || '').length < 80 && !o.querySelector('li, div'));
+    }
     const hit = options.find(o => norm(o.innerText).startsWith(want) && /india/i.test(o.innerText))
-      || options.find(o => norm(o.innerText).startsWith(want));
+      || options.find(o => norm(o.innerText).startsWith(want))
+      || deepAll('[role=option], li, a, button, span').filter(shown).find(o => /fill (it )?in manually|enter (it )?manually|use .{0,60}as (typed|is)|add ["“]|can'?t find|cannot find/i.test(o.innerText || ''));
     if (hit) { hit.click(); report.filled++; await sleep(500); }
+  }
+  // boxes the site still calls invalid although they hold text, where it wants a suggestion picked (Institution, Company)
+  for (const el of deepAll('input[aria-invalid=true]').filter(e => shown(e) && e.value && e.value.trim())) {
+    const host = el.getRootNode().host;
+    if (!(el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete') || (host && /autocomplete|combo/i.test(host.tagName)))) continue;
+    const v = el.value;
+    el.focus();
+    setValue(el, '');
+    setValue(el, v);
+    await sleep(1500);
+    const want = norm(v);
+    const items = deepAll('[role=option], li').filter(o => shown(o) && !o.contains(el));
+    const hit = items.find(o => norm(o.innerText) === want) || items.find(o => norm(o.innerText).startsWith(want))
+      || items.find(o => /fill (it )?in manually|enter (it )?manually|use .{0,40}as (typed|is)|can'?t find|cannot find|add ["“]?/i.test(o.innerText || ''));
+    if (hit) { hit.click(); report.filled++; await sleep(800); }
+  }
+  // a phone country-code picker left empty (SmartRecruiters empties it after reading the resume): pick India +91
+  for (const cc of deepAll('[aria-label="Country code" i], [aria-label*="country code" i]').filter(shown)) {
+    const txt = (cc.innerText || cc.value || '').trim();
+    if (/\+91|india/i.test(txt)) continue;
+    cc.click();
+    await sleep(800);
+    const opt = deepAll('[role=option], li, [class*=option i]').filter(shown).find(o => /\bindia\b.*\+91|\+91.*\bindia\b|^\+91$/i.test((o.innerText || '').replace(/\s+/g, ' ').trim()));
+    if (opt) { opt.click(); report.filled++; await sleep(500); }
+    else document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   }
   // money boxes next to a salary: Indian Rupee and per year, never the list's first entry (that was "Barbados dollar, Hourly")
   for (const sel of deepAll('select')) {
@@ -363,7 +401,8 @@ function pressSubmit() {
   const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
   const labelFor = el => el.id ? el.getRootNode().querySelector(`label[for="${CSS.escape(el.id)}"]`) : null;
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-  const label = el => (el.innerText || el.textContent || el.value || el.getAttribute('aria-label') || (el.getRootNode().host && el.getRootNode().host.innerText) || '').replace(/\s+/g, ' ').trim();
+  const label = el => [el.innerText, el.value, el.getAttribute('aria-label'), el.textContent, el.getRootNode().host && el.getRootNode().host.innerText]
+    .map(t => (t || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
   const account = /sign ?up|sign ?in|log ?in|register|create (an )?account|subscribe|search|google|linkedin|continue with/i;
   const buttons = [...deepAll('button, input[type=submit], [role=button], [class*=submit i], [data-test*=submit i], [data-testid*=submit i]')]
     .filter(b => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !account.test(label(b)));
@@ -392,6 +431,40 @@ function pressSubmit() {
 function visibleButtons() {
   const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
   return deepAll('a, button, [role=button], input[type=submit]').filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
-    .map(e => (e.innerText || e.value || e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean)
+    .map(e => ([e.innerText, e.value, e.getAttribute('aria-label'), e.textContent, e.getRootNode().host && e.getRootNode().host.innerText]
+      .map(t => (t || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 40)).filter(Boolean)
     .filter((t, i, a) => a.indexOf(t) === i).slice(0, 25);
+}
+
+
+/** Why a form can't be submitted: every button (also disabled or hidden ones) and the boxes the site marks invalid. */
+function submitDiagnostics() {
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const text = e => ([e.innerText, e.value, e.getAttribute('aria-label'), e.textContent, e.getRootNode().host && e.getRootNode().host.innerText]
+    .map(t => (t || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 30);
+  const buttons = deepAll('button, input[type=submit], [role=button]').map(b => {
+    const r = b.getBoundingClientRect();
+    return text(b) + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? ' (disabled)' : '') + (r.width === 0 ? ' (hidden)' : '') + ' <' + (b.getRootNode().host ? b.getRootNode().host.tagName.toLowerCase() + '>' : b.tagName.toLowerCase() + '>');
+  }).filter(t => !/^ ?</.test(t) && !/^(edit|delete) /i.test(t) && !/\(hidden\)|date-picker|^clear value/i.test(t)).slice(-25);
+  const invalid = deepAll('[aria-invalid=true], :invalid').filter(e => e.tagName !== 'FORM' && e.tagName !== 'FIELDSET')
+    .map(e => {
+      const host = e.getRootNode().host;
+      const name = e.getAttribute('aria-label') || (host && (host.getAttribute('label') || host.getAttribute('aria-label'))) || e.name || e.id || e.placeholder || e.tagName;
+      const box = e.closest('[class*=field i], [class*=element i]') || (host && host.parentElement);
+      return (name + ' / ' + (e.value ? 'has value' : 'EMPTY') + ' / ' + ((box && box.innerText) || '').replace(/\s+/g, ' ').trim().slice(0, 50)).slice(0, 110);
+    }).slice(0, 15);
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  return { buttons, invalid };
+}
+
+
+/** Press Save/Done in an entry the site opened inline (SmartRecruiters' education box). */
+function pressSaveInline() {
+  const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
+  const label = el => [el.innerText, el.value, el.getAttribute('aria-label'), el.textContent, el.getRootNode().host && el.getRootNode().host.innerText]
+    .map(t => (t || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+  const b = deepAll('button, [role=button]').find(x => { const r = x.getBoundingClientRect(); return r.width > 0 && /^(save|done)$/i.test(label(x)) && !x.disabled; });
+  if (!b) return null;
+  b.click();
+  return label(b);
 }

@@ -172,8 +172,9 @@ except the application you send.
    → *Apply for Position*), fills it, attaches the tailored resume and your photo, and submits it.
 3. A job counts as **Applied** only when the site confirms it ("Thank you for applying", "Application received"…).
    JobPilot keeps what the site said and the page address on the job, and a screenshot in `data/ext-shots/`.
-4. It stops and leaves the tab open for you when a site wants a human check, a login, a code sent to your email,
-   or an answer it doesn't know. If the company's own page says Bangalore or Mumbai, the job is marked Skipped.
+4. It only sends what it can finish on its own. When a site wants a CAPTCHA, a human check, a login, a code sent to
+   your email or an answer it doesn't know, it closes that tab and moves on, and won't retry that job until the
+   extension changes. If the company's own page says Bangalore or Mumbai, the job is marked Skipped.
 5. Salary boxes get Indian Rupee and per-year, and city boxes get the matching suggestion picked.
 
 You can also start a run without opening Chrome's popup (Chrome must be open; the extension checks every 30 s):
@@ -182,7 +183,7 @@ You can also start a run without opening Chrome's popup (Chrome must be open; th
 curl -X POST -H "X-JobPilot: extension" -H "Content-Type: application/json" -d '{"count":25}' localhost:8080/api/ext/run-request
 ```
 
-and follow it with:
+or apply to particular jobs with `-d '{"count":0,"ids":[760,764]}'`, and follow it with:
 
 ```bash
 curl -H "X-JobPilot: extension" localhost:8080/api/ext/log

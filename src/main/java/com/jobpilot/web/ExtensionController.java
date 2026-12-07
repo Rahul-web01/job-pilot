@@ -150,11 +150,12 @@ public class ExtensionController {
     }
 
     /** A run you asked for (from here or the command line) that the extension hasn't picked up yet. */
-    private final java.util.concurrent.atomic.AtomicInteger pendingRun = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicReference<RunRequest> pendingRun = new java.util.concurrent.atomic.AtomicReference<>(new RunRequest(0, List.of()));
     /** The extension's progress lines, newest last, so you can follow a run without opening Chrome. */
     private final java.util.Deque<String> runLog = new java.util.concurrent.ConcurrentLinkedDeque<>();
 
-    public record RunRequest(int count) {
+    /** {@code count} best jobs, or exactly the jobs in {@code ids} when given. */
+    public record RunRequest(int count, List<Long> ids) {
     }
 
     /** Asks the extension to apply to {@code count} jobs; it checks every half minute. */
@@ -162,8 +163,9 @@ public class ExtensionController {
     @ResponseBody
     public RunRequest requestRun(@RequestHeader(value = HEADER, required = false) String header, @RequestBody RunRequest request) {
         check(header);
-        pendingRun.set(Math.max(0, Math.min(60, request.count())));
-        return new RunRequest(pendingRun.get());
+        List<Long> ids = request.ids() == null ? List.of() : request.ids().stream().limit(60).toList();
+        pendingRun.set(new RunRequest(Math.max(0, Math.min(60, request.count())), ids));
+        return pendingRun.get();
     }
 
     /** The extension collects the waiting run (once). */
@@ -171,7 +173,7 @@ public class ExtensionController {
     @ResponseBody
     public RunRequest takeRun(@RequestHeader(value = HEADER, required = false) String header) {
         check(header);
-        return new RunRequest(pendingRun.getAndSet(0));
+        return pendingRun.getAndSet(new RunRequest(0, List.of()));
     }
 
     public record LogLine(String line) {
