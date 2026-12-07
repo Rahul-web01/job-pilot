@@ -43,9 +43,11 @@ public class ApplyController {
     private final PdfService pdfs;
     private final ContactRepository contacts;
     private final OutreachService outreach;
+    private final com.jobpilot.apply.LinkApplyService links;
 
     public ApplyController(JobRepository jobs, ProfileService profiles, TailorService tailor, ApplyService apply,
-            PdfService pdfs, ContactRepository contacts, OutreachService outreach) {
+            PdfService pdfs, ContactRepository contacts, OutreachService outreach, com.jobpilot.apply.LinkApplyService links) {
+        this.links = links;
         this.jobs = jobs;
         this.profiles = profiles;
         this.tailor = tailor;
@@ -53,6 +55,26 @@ public class ApplyController {
         this.pdfs = pdfs;
         this.contacts = contacts;
         this.outreach = outreach;
+    }
+
+    /** "Apply to these links": paste application links; each is read, tailored and sent to the Autofill extension. */
+    @org.springframework.web.bind.annotation.PostMapping("/apply/links")
+    public String applyToLinks(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String links,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        var added = this.links.add(links);
+        if (added.jobs().isEmpty() && added.problems().isEmpty()) {
+            flash.addFlashAttribute("error", "Paste at least one link that starts with http:// or https://.");
+        } else {
+            if (!added.jobs().isEmpty()) {
+                flash.addFlashAttribute("message", "Added " + added.jobs().size() + (added.jobs().size() == 1 ? " job" : " jobs")
+                        + ". JobPilot tailors each one and then the Autofill extension fills and submits it in Chrome "
+                        + "(keep Chrome open). Forms that need you (a CAPTCHA, a login, a code) are skipped.");
+            }
+            if (!added.problems().isEmpty()) {
+                flash.addFlashAttribute("error", String.join(" ", added.problems()));
+            }
+        }
+        return "redirect:/apply";
     }
 
     /** The Apply tab: jobs you shortlisted, ready to tailor and apply to. */

@@ -18,6 +18,16 @@
   <div class="flash error" th:if="${problem}"><span th:text="${problem}"></span> <a href="/profile">Open Profile</a></div>
 
   <section class="panel">
+    <h2>Apply to links</h2>
+    <p class="muted">Paste links to job pages or application forms, one per line (up to 20). JobPilot reads each one, tailors your
+      resume and cover letter, and the Autofill extension fills and submits it in Chrome. Keep Chrome open.</p>
+    <form method="post" action="/apply/links" class="stack">
+      <textarea name="links" rows="4" placeholder="https://www.careers-page.com/company/job/ABC123/apply"></textarea>
+      <button type="submit">Apply to these</button>
+    </form>
+  </section>
+
+  <section class="panel">
     <h2>To apply <span class="count" th:text="${queue.size()}">0</span></h2>
     <p class="muted" th:if="${queue.isEmpty()}">Nothing shortlisted yet. Go to the <a href="/">Board</a> and move some jobs to Shortlisted.</p>
     <table class="queue" th:unless="${queue.isEmpty()}">

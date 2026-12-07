@@ -190,6 +190,10 @@ or apply to particular jobs with `-d '{"count":0,"ids":[760,764]}'`, and follow 
 curl -H "X-JobPilot: extension" localhost:8080/api/ext/log
 ```
 
+**Apply to links you found yourself:** on JobPilot's **Apply** page, paste up to 20 links to job pages or application
+forms and press **Apply to these**. JobPilot reads each page, tailors your resume and cover letter, and the extension
+fills and submits it in Chrome (same rules: only what it can finish on its own).
+
 **One job at a time:** open it from JobPilot with **Open the form ↗**, click the icon and press **Do this tab**.
 With **Submit for me** off it only fills; you check and press Submit, then **I submitted it myself**.
 

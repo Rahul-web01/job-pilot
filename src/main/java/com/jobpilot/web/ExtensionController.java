@@ -53,11 +53,22 @@ public class ExtensionController {
     private volatile Long lastOpened;
     private volatile Instant lastOpenedAt = Instant.EPOCH;
 
-    public ExtensionController(JobRepository jobs, ProfileService profiles, ApplyService apply, PdfService pdfs) {
+    public ExtensionController(JobRepository jobs, ProfileService profiles, ApplyService apply, PdfService pdfs,
+            com.jobpilot.apply.LinkApplyService links) {
         this.jobs = jobs;
         this.profiles = profiles;
         this.apply = apply;
         this.pdfs = pdfs;
+        links.onReady(this::queue);
+    }
+
+    /** Adds jobs to the run the extension picks up next (keeping any already waiting). */
+    public void queue(List<Long> ids) {
+        pendingRun.updateAndGet(r -> {
+            List<Long> all = new java.util.ArrayList<>(r.ids());
+            ids.stream().filter(id -> !all.contains(id)).forEach(all::add);
+            return new RunRequest(r.count(), all.stream().limit(60).toList());
+        });
     }
 
     /** "Open the form" goes through here: remembers the job, then opens its application page. */
