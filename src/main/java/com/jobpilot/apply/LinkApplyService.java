@@ -139,7 +139,7 @@ public class LinkApplyService {
         String host = host(link);
         String title = stripSiteSuffix(first(meta(page, "og:title"), page.title(), "Job at " + host));
         String site = meta(page, "og:site_name");
-        String company = first(site == null || PLATFORMS.matcher(site).find() ? null : site, companyFromTitle(title), host);
+        String company = first(site == null || PLATFORMS.matcher(site).find() ? null : site, companyFromAddress(link), companyFromTitle(title), host);
         page.select("script, style, noscript, svg, nav, footer, header").remove();
         String text = page.body() == null ? "" : page.body().wholeText().replaceAll("[ \\t]+", " ").replaceAll("\\n\\s*\\n+", "\n\n").strip();
         String description = first(meta(page, "og:description"), meta(page, "description"), "") + "\n\n" + text;
@@ -176,6 +176,28 @@ public class LinkApplyService {
             t = suffix.matcher(t).replaceAll("").strip();
         } while (!t.equals(before));
         return t.isBlank() ? title.strip() : t;
+    }
+
+    /** The company in a hiring site's address: labcorp.wd1.myworkdayjobs.com, jobs.lever.co/hevodata, boards.greenhouse.io/acme... */
+    static String companyFromAddress(String link) {
+        java.util.regex.Matcher m = Pattern.compile("(?i)^https?://(?:"
+                + "([a-z0-9-]+)\\.wd\\d+\\.myworkdayjobs\\.com"
+                + "|(?:jobs\\.lever\\.co|(?:job-)?boards\\.greenhouse\\.io|jobs\\.ashbyhq\\.com|apply\\.workable\\.com|(?:www\\.)?careers-page\\.com|jobs\\.smartrecruiters\\.com)/([a-z0-9_.-]+)"
+                + "|([a-z0-9-]+)\\.(?:zohorecruit\\.(?:com|in)|keka\\.com|breezy\\.hr|recruitee\\.com|pinpointhq\\.com))").matcher(link == null ? "" : link);
+        if (!m.find()) {
+            return null;
+        }
+        String slug = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
+        if (slug == null || slug.matches("(?i)embed|job_app|careers?|jobs?|en-us|external")) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        for (String w : slug.replaceAll("-\\d+$", "").split("[-_.]+")) {
+            if (!w.isEmpty()) {
+                b.append(b.isEmpty() ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+            }
+        }
+        return b.toString();
     }
 
     /** "Java Developer - Supersourcing" → Supersourcing; "Software Engineer at Acme" → Acme. */

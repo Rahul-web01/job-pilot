@@ -183,7 +183,7 @@ async function runTab(tabId, jobId, opts, name) {
     for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && s.textLen < 200; i++) { await sleep(2000); s = await state(tabId, false); }
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
-    if (s.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+    if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
     for (let tries = 0; (await formSize(tabId)) < 2 && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       const pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
@@ -203,7 +203,7 @@ async function runTab(tabId, jobId, opts, name) {
       await waitForLoad(tabId);
       s = await waitOutChallenge(tabId, await state(tabId, false));
       if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
-      if (s.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
+      if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${s.url}]`, 'warn'); return 'needs-you'; }
     }
     // a job board's date can be a re-listing date: on a Manatal page, ask JobPilot how old the posting really is
     const here = (await chrome.tabs.get(tabId)).url || '';
@@ -235,7 +235,7 @@ async function runTab(tabId, jobId, opts, name) {
       }
       if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       const now = await state(tabId, false);
-      if (now.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       if (!r.filled && !r.attached.length) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
       if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
@@ -474,7 +474,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       try {
         const t = await chrome.tabs.get(msg.tabId);
         const [r] = await chrome.scripting.executeScript({ target: { tabId: msg.tabId },
-          func: () => ({ title: document.title || ((document.querySelector('h1') || {}).innerText || ''), text: (document.body && document.body.innerText || '').slice(0, 20000) }) });
+          func: () => ({ title: (() => {
+            const generic = /^(create account|sign in|log ?in|apply|application|job application|careers?|jobs?|home|workday)\b/i;
+            const heads = [...document.querySelectorAll('h1, h2, [data-automation-id=jobPostingHeader]')].map(h => (h.innerText || '').trim())
+              .filter(t => t && t.length < 120 && !generic.test(t));
+            return generic.test(document.title || '') || !document.title ? (heads[0] || document.title || '') : document.title;
+          })(), text: (document.body && document.body.innerText || '').slice(0, 20000) }) });
         const job = await (await api('/api/ext/jobs/from-page', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: t.url, title: r.result.title, text: r.result.text }) })).json();
         await setTabJob(msg.tabId, job.id);

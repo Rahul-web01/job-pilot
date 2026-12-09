@@ -74,6 +74,9 @@ async function init() {
   const exact = lookup.exact && lookup.match ? lookup.match.id : null;
   const pageOption = [...select.options].some(o => o.value === 'page');
   select.value = String(exact || remembered || (pageOption ? 'page' : (lastJob || (jobs[0] && jobs[0].id) || '')));
+  // the job this tab was added as may not be in the ready list (not tailored): "This page" finds it again by its address
+  if (select.selectedIndex < 0 && pageOption) select.value = 'page';
+  if (select.selectedIndex < 0 && select.options.length) select.selectedIndex = 0;
   select.onchange = () => chrome.storage.local.set({ lastJob: select.value });
   if (saved) {
     $('useAi').checked = saved.useAi !== false;

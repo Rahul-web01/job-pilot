@@ -60,4 +60,12 @@ class LinkApplyServiceTest {
         assertThat(job.getTitle()).isEqualTo("Junior Python Developer (India)");
         assertThat(job.getLocation()).isEqualTo("Hyderabad, India");
     }
+
+    @Test
+    void namesTheCompanyFromTheHiringSitesAddress() {
+        assertThat(LinkApplyService.companyFromAddress("https://labcorp.wd1.myworkdayjobs.com/en-US/External/job/Mumbai-India/Intern_2638444/apply")).isEqualTo("Labcorp");
+        assertThat(LinkApplyService.companyFromAddress("https://jobs.lever.co/hevodata/21fbe701")).isEqualTo("Hevodata");
+        assertThat(LinkApplyService.companyFromAddress("https://www.careers-page.com/peoples-growth-hr-solutions/job/LR355V6X")).isEqualTo("Peoples Growth Hr Solutions");
+        assertThat(LinkApplyService.companyFromAddress("https://acme.com/careers")).isNull();
+    }
 }
