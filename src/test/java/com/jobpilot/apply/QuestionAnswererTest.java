@@ -107,8 +107,9 @@ class QuestionAnswererTest {
         assertThat(a.answer("Please Review the NDA and indicate your agreement by typing your full name below").skip())
                 .isEqualTo(QuestionAnswerer.Skip.LEGAL);
         assertThat(a.answer("I acknowledge that I have read Rubrik’s Candidate Privacy Notice").skip()).isEqualTo(QuestionAnswerer.Skip.LEGAL);
-        assertThat(a.answer("Gender").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
-        assertThat(a.answer("Veteran Status").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
+        // identity questions: the form's own "prefer not to say", never a guess
+        assertThat(a.answer("Gender").text()).isEqualTo("Prefer not to say");
+        assertThat(a.answer("Veteran Status").text()).isEqualTo("Prefer not to say");
         // known questions with an empty Profile box are never guessed (and never sent to the AI)
         assertThat(a.answer("CGPA/GPA").skip()).isEqualTo(QuestionAnswerer.Skip.NO_ANSWER);
         assertThat(a.answer("Codeforces Rating").skip()).isEqualTo(QuestionAnswerer.Skip.NO_ANSWER);
@@ -174,7 +175,7 @@ class QuestionAnswererTest {
         a = new QuestionAnswerer(p, job("SIHAMCO", "Pune"));
         assertThat(pick(a, "What is your Nationality?", "Saudi", "Indian", "Other")).isEqualTo("Indian");
         assertThat(a.answer("What is your date of birth?").text()).isEqualTo("15/03/2004");
-        assertThat(a.answer("Gender").skip()).isEqualTo(QuestionAnswerer.Skip.DEMOGRAPHIC);
+        assertThat(a.answer("Gender").text()).isEqualTo("Prefer not to say");
     }
 
     @Test
@@ -220,5 +221,27 @@ class QuestionAnswererTest {
         assertThat(q.answer("Expected CTC ✱").text()).isEqualTo(p.getExpectedSalary());
         assertThat(q.answer("Are you comfortable working from Pune (Baner)? ✱").text()).isEqualTo("Yes");
         assertThat(q.answer("Are you okay to work from our Bangalore office?").text()).isEqualTo("No");
+    }
+
+    @org.junit.jupiter.api.Test
+    void answersWhatFormsAskedThatWentUnanswered() {
+        var p = profile();
+        p.setExperienceLevel("FRESHER");
+        p.setYearsExperience("0");
+        p.setCity("Lucknow");
+        p.setSkills("java\nspring boot\nreact\nmysql");
+        p.setSchool("Babu Banarasi Das University");
+        p.setDegree("B.Tech");
+        p.setCurrentCompany("Na");
+        var q = new QuestionAnswerer(p, job("Acme", "Pune, India"));
+        assertThat(q.answer("Total Work Experiance ( Yrs): *").text()).isEqualTo("0");
+        assertThat(q.answer("Relevant Experience: *").text()).isEqualTo("0");
+        assertThat(q.answer("Current Organization: *").text()).isEqualTo("Fresher (final-year B.Tech student, Babu Banarasi Das University)");
+        assertThat(q.answer("Town").text()).isEqualTo("Lucknow");
+        assertThat(q.answer("State").text()).isEqualTo("Uttar Pradesh");
+        assertThat(q.answer("Do you have strong expertise in Apex (triggers, classes, asynchronous Apex)?").text()).isEqualTo("No");
+        assertThat(q.answer("Do you have experience with Lightning Web Components (LWC)?").text()).isEqualTo("No");
+        assertThat(q.answer("Do you have hands-on experience with Spring Boot?").text()).isEqualTo("Yes");
+        assertThat(q.answer("Which gender do you identify with?").text()).isEqualTo("Prefer not to say");
     }
 }

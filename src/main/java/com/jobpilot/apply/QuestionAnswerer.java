@@ -25,6 +25,25 @@ public class QuestionAnswerer {
 
     /** A question we recognise, but your Profile has no answer for: never sent to the AI. */
     private static final Answer EMPTY = new Answer(null, List.of(), false, null, Skip.NO_ANSWER);
+    /** The state of large Indian cities, for "State" questions. */
+    private static final java.util.Map<String, String> STATES = java.util.Map.ofEntries(
+            java.util.Map.entry("lucknow", "Uttar Pradesh"), java.util.Map.entry("noida", "Uttar Pradesh"),
+            java.util.Map.entry("kanpur", "Uttar Pradesh"), java.util.Map.entry("varanasi", "Uttar Pradesh"),
+            java.util.Map.entry("delhi", "Delhi"), java.util.Map.entry("new delhi", "Delhi"),
+            java.util.Map.entry("gurugram", "Haryana"), java.util.Map.entry("gurgaon", "Haryana"),
+            java.util.Map.entry("pune", "Maharashtra"), java.util.Map.entry("mumbai", "Maharashtra"), java.util.Map.entry("nagpur", "Maharashtra"),
+            java.util.Map.entry("hyderabad", "Telangana"), java.util.Map.entry("chennai", "Tamil Nadu"), java.util.Map.entry("coimbatore", "Tamil Nadu"),
+            java.util.Map.entry("bangalore", "Karnataka"), java.util.Map.entry("bengaluru", "Karnataka"), java.util.Map.entry("mysore", "Karnataka"),
+            java.util.Map.entry("kolkata", "West Bengal"), java.util.Map.entry("ahmedabad", "Gujarat"), java.util.Map.entry("jaipur", "Rajasthan"),
+            java.util.Map.entry("indore", "Madhya Pradesh"), java.util.Map.entry("bhopal", "Madhya Pradesh"), java.util.Map.entry("kochi", "Kerala"),
+            java.util.Map.entry("chandigarh", "Chandigarh"), java.util.Map.entry("patna", "Bihar"), java.util.Map.entry("bhubaneswar", "Odisha"));
+
+    /** Technologies a skills question may ask about; a clear "no" is given only for these when they're not in your skills. */
+    private static final Pattern OTHER_TECH = Pattern.compile("(?<![a-z0-9])(apex|lwc|lightning( web components)?|salesforce|visualforce|sap|abap|"
+            + "\\.net|dotnet|c#|php|laravel|ruby|rails|golang|go lang|rust|scala|kotlin|swift|objective-c|flutter|dart|angular|vue|"
+            + "svelte|django|flask|fastapi|node(\\.js|js)?|express|nestjs|aws|azure|gcp|kubernetes|terraform|ansible|jenkins|hadoop|spark|"
+            + "snowflake|tableau|power ?bi|unity|unreal|c\\+\\+|embedded|verilog|vhdl|matlab|sas|cobol|mainframe|servicenow|pega|"
+            + "oracle (ebs|apex|fusion)|dynamics( 365)?|workday|guidewire|blockchain|solidity)(?![a-z0-9])");
 
     /**
      * text: what to type (text boxes) or search for (dropdowns).
@@ -58,6 +77,10 @@ public class QuestionAnswerer {
     private static final Pattern DEMOGRAPHIC = rx("gender|sex\\b|race|ethnic|hispanic|latino|veteran|disabilit|sexual orientation|"
             + "transgender|caste|religion|marital|date of birth|\\bage\\b|nationality");
 
+    /** Questions about who you are that you may decline (equal-opportunity forms), unlike facts such as your date of birth. */
+    private static final Pattern IDENTITY = rx("gender|\\bsex\\b|race|ethnic|hispanic|latino|veteran|disabilit|sexual orientation|transgender|"
+            + "caste|religion|marital");
+
     private final Profile p;
     private final Job job;
 
@@ -86,8 +109,13 @@ public class QuestionAnswerer {
         if (has(l, "nationality|citizenship") && set(p.getNationality())) {
             return Answer.choose(p.getNationality(), Source.PROFILE, "^" + java.util.regex.Pattern.quote(norm(p.getNationality())));
         }
+        if (IDENTITY.matcher(l).find()) {
+            // never guessed: the form's own "prefer not to say" / "decline to self-identify" choice, or nothing
+            return Answer.choose("Prefer not to say", Source.PROFILE,
+                    "prefer not|decline|do(n'?t| not) wish|not (to )?(say|disclose|answer|self-identify)|rather not|choose not");
+        }
         if (DEMOGRAPHIC.matcher(l).find()) {
-            return Answer.skip(Skip.DEMOGRAPHIC);
+            return Answer.skip(Skip.DEMOGRAPHIC); // date of birth, age, nationality: facts from your Profile, never "prefer not to say"
         }
         Answer custom = custom(l);
         if (custom != null) {
@@ -153,7 +181,13 @@ public class QuestionAnswerer {
         if (has(l, "country")) {
             return set(p.getCountry()) ? Answer.of(p.getCountry(), Source.PROFILE) : EMPTY;
         }
-        if (has(l, "^(location|city|current location|location \\(city\\)|which city)|city do you|where are you (currently )?(located|based)")) {
+        if (has(l, "^(state|state/province|province|state of residence|current state)$") && set(p.getCity())) {
+            String state = STATES.get(norm(p.getCity()));
+            if (state != null) {
+                return Answer.of(state, Source.PROFILE);
+            }
+        }
+        if (has(l, "^(location|city|town|town/city|city/town|current location|location \\(city\\)|which city)|city do you|where are you (currently )?(located|based)")) {
             return set(p.getCity()) ? Answer.of(p.getCity(), Source.PROFILE) : EMPTY;
         }
         // ---- History with this company ----
@@ -218,15 +252,38 @@ public class QuestionAnswerer {
         if (has(l, "\\bc?gpa\\b|grade point|cumulative grade|percentage|academic score")) {
             return set(p.getCgpa()) ? Answer.of(p.getCgpa(), Source.PROFILE) : EMPTY;
         }
+        // ---- Skills: "Do you have (strong) experience with X?" ----
+        java.util.regex.Matcher skillQ = Pattern.compile("^(?:do|have|are) you (?:have |got |had )?(?:any |strong |solid |good |hands-on |prior |working |professional )*"
+                + "(?:experience|expertise|knowledge|exposure|familiar|proficien\\w*|skilled|comfortable)\\b.*?\\b(?:in|with|of|on|using)\\s+(.+)").matcher(l);
+        if (skillQ.find()) {
+            String asked = skillQ.group(1);
+            boolean have = Profile.lines(p.getSkills()).stream().map(QuestionAnswerer::norm)
+                    .anyMatch(sk -> !sk.isBlank() && Pattern.compile("(?<![a-z0-9])" + Pattern.quote(sk) + "(?![a-z0-9])").matcher(asked).find());
+            if (have) {
+                return yesNoAnswer(true, Source.PROFILE);
+            }
+            // only a clear "no" for a technology you don't list; anything vaguer is left alone
+            if (OTHER_TECH.matcher(asked).find()) {
+                return yesNoAnswer(false, Source.PROFILE);
+            }
+        }
         // ---- Work ----
-        if (has(l, "(current|previous|most recent|last) (or previous )?(employer|company)|name of (your )?(current )?(employer|company)")) {
-            return set(p.getCurrentCompany()) ? Answer.of(p.getCurrentCompany(), Source.PROFILE) : EMPTY;
+        if (has(l, "(current|previous|most recent|last) (or previous )?(employer|company|organi[sz]ation)|name of (your )?(current )?(employer|company|organi[sz]ation)")) {
+            // "Na", "N/A", "None" in the Profile box mean no employer: answered like an empty box
+            if (set(p.getCurrentCompany()) && !norm(p.getCurrentCompany()).matches("n/?a|none|nil|-+|not applicable|fresher")) {
+                return Answer.of(p.getCurrentCompany(), Source.PROFILE);
+            }
+            // a fresher has no employer: say so plainly, with the college
+            return "FRESHER".equals(p.getExperienceLevel())
+                    ? Answer.of("Fresher (final-year " + (set(p.getDegree()) ? p.getDegree() : "B.Tech") + " student"
+                            + (set(p.getSchool()) ? ", " + p.getSchool() : "") + ")", Source.PROFILE)
+                    : EMPTY;
         }
         if (has(l, "job title|current (role|title|position)|previous (role|title)")) {
             return set(p.getCurrentTitle()) ? Answer.of(p.getCurrentTitle(), Source.PROFILE) : EMPTY;
         }
-        if (has(l, "years of (relevant |professional |total )?experience|how many years|total experience|"
-                + "^(work |relevant )?experience \\(?in years|^experience$")) {
+        if (has(l, "years of (relevant |professional |total )?experi[ae]nce|how many years|total (work )?experi[ae]nce|"
+                + "^(total |relevant |overall |work )*experi[ae]nce( \\(? ?(in )?(yrs|years) ?\\)?)?:?$|^(work |relevant )?experi[ae]nce \\(?in years")) {
             return set(p.getYearsExperience()) ? Answer.choose(p.getYearsExperience(), Source.PROFILE, yearsPattern(p.getYearsExperience())) : EMPTY;
         }
         if (has(l, "current .*(salary|ctc|compensation)") && "FRESHER".equals(p.getExperienceLevel())) {
