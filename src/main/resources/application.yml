@@ -91,10 +91,16 @@ jobpilot:
       - gitlab
       - cloudflare
       - mongodb
+      - highradius
+      - sigmoid
+      - druva
+      - inmobi
+      - zinier
     lever-companies:
       - cred
       - meesho
       - palantir
+      - hevodata
     remotive-searches:
       - java
       - backend
@@ -106,6 +112,8 @@ jobpilot:
       - spotdraft
       - composio
       - elevenlabs
+      - tekion
+      - thoughtworks
     # Companies on Keka (popular with Indian startups): the name in <name>.keka.com/careers
     keka-companies:
       - cloudthat
