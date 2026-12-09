@@ -37,6 +37,13 @@ public class JobMatcher {
     private static final Pattern YEARS = Pattern.compile("(?<![\\d.])(\\d{1,2})(?:\\.\\d+)?\\s*\\+?\\s*"
             + "(?:(?:years?|yrs?)?\\s*(?:-|–|to)\\s*\\d{1,2}(?:\\.\\d+)?\\s*)?\\+?\\s*(?:years?|yrs?)"
             + "\\b([^.\\n]{0,60})", Pattern.CASE_INSENSITIVE);
+    /** "Experience: 8+ Yrs", "Exp - 5 to 8 years", "Experience required: minimum 3 years", "(6 to 10 Years)" in a title. */
+    private static final Pattern YEARS_AFTER_WORD = Pattern.compile("\\b(?:experience|exp)\\b\\W{0,25}(?:(?:required|needed|level|range)\\W{0,5})?"
+            + "(?:(?:minimum|min\\.?|at least|atleast|of)\\s*)?(\\d{1,2})(?:\\.\\d+)?\\s*\\+?\\s*(?:(?:years?|yrs?)?\\s*(?:-|–|to)\\s*\\d{1,2}\\s*)?\\+?\\s*(?:years?|yrs?)\\b",
+            Pattern.CASE_INSENSITIVE);
+    /** Years in a title: "Java Developer - 6 to 10 Years", "Full Stack (5+ yrs)". */
+    private static final Pattern YEARS_IN_TITLE = Pattern.compile("(?<![\\d.])(\\d{1,2})(?:\\.\\d+)?\\s*\\+?\\s*(?:(?:years?|yrs?)?\\s*(?:-|–|to)\\s*\\d{1,2}\\s*)?\\+?\\s*(?:years?|yrs?)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     public Match evaluate(JobPosting p, Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
@@ -76,32 +83,27 @@ public class JobMatcher {
      * Score change for your experience level, or null if the job doesn't fit it at all.
      * Without a level set, nothing changes.
      */
-    static Integer experienceFit(String title, String description, Profile profile) {
+    public static Integer experienceFit(String title, String description, Profile profile) {
         String level = profile.getExperienceLevel();
         if (level == null || level.isBlank()) {
             return 0;
         }
         double years = parseYears(profile.getYearsExperience());
-        Integer required = yearsRequired(description);
+        Integer required = yearsRequired(title, description);
         boolean senior = SENIOR.matcher(nz(title)).find();
         boolean student = STUDENT.matcher(nz(title)).find();
         boolean junior = JUNIOR.matcher(nz(title)).find();
 
         if ("FRESHER".equals(level)) {
-            if (senior) {
+            // only jobs meant for freshers: an entry-level title or an explicit 0-1 year requirement,
+            // and nothing asking for 2+ years. A plain "Java Developer" that doesn't say is usually for experienced people.
+            if (senior || (required != null && required >= 2)) {
                 return null;
             }
-            if (required != null && required >= 3) {
-                return null;
-            }
-            int fit = 0;
             if (student || junior) {
-                fit += 25;
+                return 25;
             }
-            if (required != null && required == 2) {
-                fit -= 15;
-            }
-            return fit;
+            return required != null ? 10 : null;
         }
         // Experienced
         if (student) {
@@ -123,12 +125,30 @@ public class JobMatcher {
         return fit;
     }
 
-    /** The smallest "N years … experience" the description asks for, or null if it doesn't say. */
+    /** The experience a job asks for: from its title first ("6 to 10 Years"), else its description. */
+    public static Integer yearsRequired(String title, String description) {
+        if (title != null) {
+            Matcher t = YEARS_IN_TITLE.matcher(title);
+            if (t.find()) {
+                return Integer.parseInt(t.group(1));
+            }
+        }
+        return yearsRequired(description);
+    }
+
+    /** The smallest "N years … experience" / "Experience: N years" the description asks for, or null if it doesn't say. */
     static Integer yearsRequired(String description) {
         if (description == null) {
             return null;
         }
         Integer min = null;
+        Matcher e = YEARS_AFTER_WORD.matcher(description);
+        while (e.find()) {
+            int n = Integer.parseInt(e.group(1));
+            if (n <= 20 && (min == null || n < min)) {
+                min = n;
+            }
+        }
         Matcher m = YEARS.matcher(description);
         while (m.find()) {
             String after = m.group(2).toLowerCase(Locale.ROOT);
@@ -136,7 +156,7 @@ public class JobMatcher {
                 continue;
             }
             int n = Integer.parseInt(m.group(1));
-            if (n >= 1 && n <= 20 && (min == null || n < min)) {
+            if (n <= 20 && (min == null || n < min)) {
                 min = n;
             }
         }

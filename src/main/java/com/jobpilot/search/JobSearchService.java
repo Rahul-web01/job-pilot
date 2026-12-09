@@ -129,7 +129,10 @@ public class JobSearchService {
             j.setScore(match.score());
             j.setMatchedSkills(truncate(String.join(", ", match.matchedSkills()), 1000));
             rescored++;
-            if (!match.keep() && j.getStatus() == JobStatus.FOUND) {
+            // jobs waiting to be applied to that no longer fit go too (not ones you pasted yourself, not ones you acted on)
+            boolean waiting = j.getStatus() == JobStatus.FOUND
+                    || ((j.getStatus() == JobStatus.SHORTLISTED || j.getStatus() == JobStatus.TAILORED) && !"link".equals(j.getSource()));
+            if (!match.keep() && waiting) {
                 j.setStatus(JobStatus.SKIPPED);
                 j.setStatusChangedAt(Instant.now());
                 skipped++;

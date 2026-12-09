@@ -24,28 +24,40 @@ class JobMatcherExperienceTest {
     }
 
     @Test
-    void fresherDropsSeniorRolesAndBoostsEntryLevel() {
+    void fresherDropsSeniorRolesAndKeepsEntryLevel() {
         Profile fresher = profile("FRESHER", "0");
         String desc = "Build Java and Spring Boot services with Kafka.";
         assertThat(eval(fresher, "Senior Software Engineer", desc).keep()).isFalse();
         assertThat(eval(fresher, "Software Engineer 3", desc).keep()).isFalse();
         assertThat(eval(fresher, "Intermediate Backend Engineer, India", desc).keep()).isFalse();
         assertThat(eval(fresher, "Staff Software Engineer", desc).keep()).isFalse();
-        var intern = eval(fresher, "Software Engineer, Intern", desc);
-        var plain = eval(fresher, "Software Engineer", desc);
-        assertThat(intern.keep()).isTrue();
-        assertThat(intern.score()).isEqualTo(Math.min(100, plain.score() + 25));
-        assertThat(eval(fresher, "Software Engineer I", desc).score()).isEqualTo(intern.score());
+        assertThat(eval(fresher, "Software Engineer, Intern", desc).keep()).isTrue();
+        assertThat(eval(fresher, "Software Engineer I", desc).keep()).isTrue();
+        assertThat(eval(fresher, "Junior Java Developer", desc).keep()).isTrue();
+        // a plain title that doesn't say who it's for is usually for experienced people: not for a fresher
+        assertThat(eval(fresher, "Software Engineer", desc).keep()).isFalse();
     }
 
     @Test
-    void fresherDropsJobsAskingForThreeOrMoreYears() {
+    void fresherOnlyGetsJobsAskingForUnderTwoYears() {
         Profile fresher = profile("FRESHER", "0");
         assertThat(eval(fresher, "Software Engineer", "You have 4+ years of experience building backends in Java.").keep()).isFalse();
-        var two = eval(fresher, "Software Engineer", "2 years of experience with Java preferred.");
-        var none = eval(fresher, "Software Engineer", "Strong Java fundamentals.");
-        assertThat(two.keep()).isTrue();
-        assertThat(two.score()).isEqualTo(none.score() - 15);
+        assertThat(eval(fresher, "Software Engineer", "2 years of experience with Java preferred.").keep()).isFalse();
+        assertThat(eval(fresher, "Junior Software Engineer", "2+ years of experience with Java.").keep()).isFalse();
+        assertThat(eval(fresher, "Software Engineer", "0-1 years of experience with Java.").keep()).isTrue();
+        assertThat(eval(fresher, "Java Developer", "Experience: 0 to 1 years. Freshers welcome.").keep()).isTrue();
+    }
+
+    @Test
+    void fresherSeesYearsWrittenAnyWay() {
+        Profile fresher = profile("FRESHER", "0");
+        // years in the title
+        assertThat(eval(fresher, "Java Developer (React+AWS) - 6 to 10 Years - Bengaluru", "Java").keep()).isFalse();
+        assertThat(eval(fresher, "Junior Java Developer (3+ yrs)", "Java").keep()).isFalse();
+        // "Experience:" before the number
+        assertThat(eval(fresher, "Java Developer Trainee", "Location: Pune. Experience: 8+ Yrs. Java, Spring.").keep()).isFalse();
+        assertThat(eval(fresher, "Junior Java Developer", "Exp - 5 to 8 years in Java").keep()).isFalse();
+        assertThat(eval(fresher, "Junior Java Developer", "Experience required: minimum 3 years").keep()).isFalse();
     }
 
     @Test
