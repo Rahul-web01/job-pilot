@@ -48,13 +48,15 @@ public class ExtensionController {
     private final ProfileService profiles;
     private final ApplyService apply;
     private final PdfService pdfs;
+    private final com.jobpilot.source.ManatalSource manatal;
 
     /** The job whose form you opened last from JobPilot, so the extension knows which job a page belongs to. */
     private volatile Long lastOpened;
     private volatile Instant lastOpenedAt = Instant.EPOCH;
 
     public ExtensionController(JobRepository jobs, ProfileService profiles, ApplyService apply, PdfService pdfs,
-            com.jobpilot.apply.LinkApplyService links) {
+            com.jobpilot.apply.LinkApplyService links, com.jobpilot.source.ManatalSource manatal) {
+        this.manatal = manatal;
         this.jobs = jobs;
         this.profiles = profiles;
         this.apply = apply;
@@ -263,6 +265,36 @@ public class ExtensionController {
         return "Submitted by the extension on " + at.toLocalDate() + " at " + at.toLocalTime().withSecond(0).withNano(0)
                 + ". The site said: \"" + said + "\"" + (c.url() == null || c.url().isBlank() ? "" : " (" + c.url() + ")")
                 + ". A screenshot is in data/ext-shots.";
+    }
+
+    public record PostingAge(Integer days, boolean tooOld) {
+    }
+
+    /**
+     * How old the Manatal posting at {@code url} really is (estimated from its job number), for jobs that a job board
+     * dated by when it re-listed them. Marks the job Skipped when it's older than your limit.
+     */
+    @GetMapping("/api/ext/jobs/{id}/posting-age")
+    @ResponseBody
+    public PostingAge postingAge(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
+            @RequestParam String url) {
+        check(header);
+        Job job = find(id);
+        java.time.Instant posted = manatal.postedAt(url, job.getTitle());
+        if (posted == null) {
+            return new PostingAge(null, false);
+        }
+        int days = (int) java.time.Duration.between(posted, Instant.now()).toDays();
+        Profile p = profiles.get();
+        boolean old = p.tooOld(posted);
+        if (old && job.getStatus() != JobStatus.APPLIED) {
+            job.setPostedAt(posted);
+            job.setStatus(JobStatus.SKIPPED);
+            job.setStatusChangedAt(Instant.now());
+            job.setApplyMessage("Skipped: the company's Manatal posting is about " + days + " days old.");
+            jobs.save(job);
+        }
+        return new PostingAge(days, old);
     }
 
     /** You submitted the form: marks the job Applied. */

@@ -89,15 +89,53 @@ public class ManatalSource implements JobSource {
 
     /**
      * Manatal shows no posting date, but numbers every job with one counter shared by all companies: years named in
-     * job descriptions put ~1.5 million in 2024, ~3 million in 2025 and ~4.2 million at the end of 2026, about 100,000
+     * job descriptions put ~1.5 million in 2024, ~3 million in 2025 and ~4.6 million in December 2026, about 100,000
      * new jobs a month. A job's age is estimated from how far its number is behind the newest one seen.
      */
-    static final long NUMBER_NOW = 4_200_000L;
+    static final long NUMBER_NOW = 4_600_000L; // the newest job number seen on 9 Dec 2026 (4,637,278)
     static final long JOBS_PER_DAY = 100_000L / 30;
 
     static java.time.Instant estimatePosted(long number, long newest, java.time.Instant now) {
         long daysBehind = Math.max(0, (newest - number) / JOBS_PER_DAY);
         return now.minus(java.time.Duration.ofDays(daysBehind));
+    }
+
+    /** The estimated posting date of the Manatal job at a careers-page.com link, or null when it can't be found. */
+    public java.time.Instant postedAt(String url, String title) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("careers-page\\.com/([^/?#]+)/job/([A-Za-z0-9]+)").matcher(url == null ? "" : url);
+        if (!m.find()) {
+            return null;
+        }
+        String company = m.group(1);
+        String hash = m.group(2);
+        long newest = NUMBER_NOW;
+        Long number = null;
+        for (String q : java.util.Arrays.asList(title == null ? "" : title, "")) {
+            for (int page = 1; page <= 3 && number == null; page++) {
+                try {
+                    JsonNode root = http.get().uri(API, company, q, page).retrieve().body(JsonNode.class);
+                    if (root == null) {
+                        break;
+                    }
+                    for (JsonNode j : root.path("results")) {
+                        newest = Math.max(newest, j.path("id").asLong());
+                        if (hash.equals(Json.text(j, "hash"))) {
+                            number = j.path("id").asLong();
+                        }
+                    }
+                    if (root.path("next").isNull() || root.path("next").isMissingNode()) {
+                        break;
+                    }
+                } catch (Exception e) {
+                    log.debug("Manatal age lookup {} failed: {}", url, e.getMessage());
+                    break;
+                }
+            }
+            if (number != null) {
+                break;
+            }
+        }
+        return number == null ? null : estimatePosted(number, newest, java.time.Instant.now());
     }
 
     /** The company's display name ("Supersourcing"), or its page name when the API doesn't say. */

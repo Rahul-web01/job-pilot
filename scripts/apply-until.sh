@@ -18,6 +18,7 @@ for round in $(seq 1 120); do
   need=$((TARGET - applied))
   batch=$(( need < 5 ? need : 5 ))
   ids=$(sql "select id from job where source in ('manatal','himalayas','link') and status in ('SHORTLISTED','TAILORED') and tailor_state='DONE'
+      and (posted_at is null or posted_at > DATEADD('DAY', -45, CURRENT_TIMESTAMP))
       and lower(location) like '%india%' and lower(location) not like '%bangalore%' and lower(location) not like '%bengaluru%' and lower(location) not like '%mumbai%'
       and not regexp_like(lower(title), '\\.net|dotnet|c#|php|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|senior|lead|architect|manager')
       order by case source when 'manatal' then 0 else 1 end, score desc" | grep -E '^[0-9]+ *$' | tr -d ' ' | grep -vxF -f "$TRIED" | head -$batch | paste -sd,)

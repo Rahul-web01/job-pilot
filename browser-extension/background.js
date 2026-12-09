@@ -205,6 +205,17 @@ async function runTab(tabId, jobId, opts, name) {
       if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
       if (s.login) { await log(`${name}: the site wants you to log in or sign up first. Do that once in this tab (your own account), then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
     }
+    // a job board's date can be a re-listing date: on a Manatal page, ask JobPilot how old the posting really is
+    const here = (await chrome.tabs.get(tabId)).url || '';
+    if (/careers-page\.com\/[^/]+\/job\//.test(here)) {
+      try {
+        const age = await (await api(`/api/ext/jobs/${jobId}/posting-age?url=${encodeURIComponent(here)}`)).json();
+        if (age.tooOld) {
+          await log(`${name}: this posting is about ${age.days} days old (older than you want). Marked Skipped in JobPilot.`, 'warn');
+          return 'skipped';
+        }
+      } catch (e) { /* can't tell: carry on */ }
+    }
     const place = (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
     if (place) {
       try { await api(`/api/ext/jobs/${jobId}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: `The company's page says ${place}.` }) }); } catch (e) { /* ignore */ }
