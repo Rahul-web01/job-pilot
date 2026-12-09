@@ -89,6 +89,7 @@ public class ProfileService {
             p.setSmtpPassword(form.getSmtpPassword().replace(" ", ""));
         }
         p.setDailySendLimit(form.getDailySendLimit());
+        p.setMaxJobAgeDays(form.getMaxJobAgeDays());
         p.setOllamaUrl(blankTo(clean(form.getOllamaUrl()), props.ollama().url()));
         p.setOllamaModel(blankTo(clean(form.getOllamaModel()), props.ollama().model()));
         if (form.getResumeText() != null) {

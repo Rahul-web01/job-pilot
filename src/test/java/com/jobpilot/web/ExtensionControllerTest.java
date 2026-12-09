@@ -52,4 +52,15 @@ class ExtensionControllerTest {
         j.setTitle(title);
         return j;
     }
+
+    @org.junit.jupiter.api.Test
+    void onlyRecentPostingsCount() {
+        var p = new com.jobpilot.profile.Profile();
+        org.assertj.core.api.Assertions.assertThat(p.getMaxJobAgeDaysOrDefault()).isEqualTo(45);
+        org.assertj.core.api.Assertions.assertThat(p.tooOld(java.time.Instant.now().minus(java.time.Duration.ofDays(60)))).isTrue();
+        org.assertj.core.api.Assertions.assertThat(p.tooOld(java.time.Instant.now().minus(java.time.Duration.ofDays(10)))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(p.tooOld(null)).isFalse();
+        p.setMaxJobAgeDays(90);
+        org.assertj.core.api.Assertions.assertThat(p.tooOld(java.time.Instant.now().minus(java.time.Duration.ofDays(60)))).isFalse();
+    }
 }

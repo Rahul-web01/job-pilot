@@ -194,6 +194,10 @@ curl -H "X-JobPilot: extension" localhost:8080/api/ext/log
 forms and press **Apply to these**. JobPilot reads each page, tailors your resume and cover letter, and the extension
 fills and submits it in Chrome (same rules: only what it can finish on its own).
 
+**Only recent postings:** JobPilot keeps and applies to jobs posted in the last 45 days (change it on the Profile
+page). Manatal pages show no date, so it's estimated from the job's number, which Manatal counts up across all
+companies (about 100,000 a month); many staffing firms leave years-old postings open there.
+
 **One job at a time:** open it from JobPilot with **Open the form ↗**, click the icon and press **Do this tab**.
 With **Submit for me** off it only fills; you check and press Submit, then **I submitted it myself**.
 

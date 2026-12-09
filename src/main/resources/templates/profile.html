@@ -155,6 +155,11 @@
           <small class="muted">Jobs only in these places are skipped, even when "india" or "remote" would match
             (e.g. bangalore, bengaluru, mumbai). Jobs that also list a place you want are kept.</small>
         </label>
+        <label>Only jobs posted in the last (days)
+          <input type="number" name="maxJobAgeDays" min="7" max="365" th:value="${p.maxJobAgeDaysOrDefault}">
+          <small class="muted">Older postings are not saved, and the Autofill extension never applies to them. Manatal pages
+            don't show a date, so JobPilot estimates it from the job's number.</small>
+        </label>
       </div>
     </section>
 

@@ -44,4 +44,15 @@ class ManatalSourceTest {
         assertThat(ManatalSource.prettySlug("abacus-consulting-3")).isEqualTo("Abacus Consulting");
         assertThat(ManatalSource.prettySlug("zyoin-jobs")).isEqualTo("Zyoin Jobs");
     }
+
+    @Test
+    void datesAJobByHowFarItsNumberIsBehindTheNewest() {
+        var now = java.time.Instant.parse("2026-12-09T00:00:00Z");
+        // the newest job: posted about now
+        assertThat(ManatalSource.estimatePosted(4_200_000, 4_200_000, now)).isEqualTo(now);
+        // 100,000 numbers behind: about a month old
+        assertThat(java.time.Duration.between(ManatalSource.estimatePosted(4_100_000, 4_200_000, now), now).toDays()).isBetween(29L, 31L);
+        // a number from 2024: well over a year old
+        assertThat(java.time.Duration.between(ManatalSource.estimatePosted(1_500_000, 4_200_000, now), now).toDays()).isGreaterThan(700);
+    }
 }

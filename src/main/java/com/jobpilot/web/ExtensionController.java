@@ -95,6 +95,7 @@ public class ExtensionController {
         List<Job> ready = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
                 .stream().filter(j -> j.getTailorState() == TaskState.DONE)
                 .filter(j -> !alreadyApplied(j, applied()))
+                .filter(j -> !profiles.get().tooOld(j.getPostedAt()))
                 .sorted(java.util.Comparator.comparingInt(Job::getScore).reversed()).toList();
         Job match = ready.stream().filter(j -> samePage(url, ApplyService.applyUrl(j)) || samePage(url, j.getUrl()))
                 .findFirst().orElse(null);

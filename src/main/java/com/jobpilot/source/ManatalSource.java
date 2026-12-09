@@ -46,6 +46,7 @@ public class ManatalSource implements JobSource {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
         Map<String, JobPosting> out = new LinkedHashMap<>();
+        java.util.Map<String, Long> numbers = new java.util.HashMap<>();
         for (String company : Profile.lines(profile.getManatalCompanies())) {
             String name = companyName(company);
             for (String title : titles) {
@@ -54,6 +55,11 @@ public class ManatalSource implements JobSource {
                         JsonNode root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
                         if (root == null) {
                             break;
+                        }
+                        for (JsonNode j : root.path("results")) {
+                            if (j.path("id").isNumber() && Json.text(j, "hash") != null) {
+                                numbers.put(company + "/" + Json.text(j, "hash"), j.path("id").asLong());
+                            }
                         }
                         for (JobPosting p : parse(root, company, name)) {
                             if (JobMatcher.titleWanted(p.title(), titles, exclude)) {
@@ -70,7 +76,28 @@ public class ManatalSource implements JobSource {
                 }
             }
         }
-        return new ArrayList<>(out.values());
+        long newest = Math.max(NUMBER_NOW, numbers.values().stream().mapToLong(Long::longValue).max().orElse(0));
+        java.time.Instant now = java.time.Instant.now();
+        List<JobPosting> dated = new ArrayList<>();
+        for (JobPosting p : out.values()) {
+            Long n = numbers.get(p.sourceId());
+            dated.add(n == null ? p : new JobPosting(p.source(), p.sourceId(), p.board(), p.company(), p.title(), p.location(),
+                    p.url(), p.description(), estimatePosted(n, newest, now)));
+        }
+        return dated;
+    }
+
+    /**
+     * Manatal shows no posting date, but numbers every job with one counter shared by all companies: years named in
+     * job descriptions put ~1.5 million in 2024, ~3 million in 2025 and ~4.2 million at the end of 2026, about 100,000
+     * new jobs a month. A job's age is estimated from how far its number is behind the newest one seen.
+     */
+    static final long NUMBER_NOW = 4_200_000L;
+    static final long JOBS_PER_DAY = 100_000L / 30;
+
+    static java.time.Instant estimatePosted(long number, long newest, java.time.Instant now) {
+        long daysBehind = Math.max(0, (newest - number) / JOBS_PER_DAY);
+        return now.minus(java.time.Duration.ofDays(daysBehind));
     }
 
     /** The company's display name ("Supersourcing"), or its page name when the API doesn't say. */

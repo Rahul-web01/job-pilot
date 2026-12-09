@@ -109,6 +109,8 @@ public class Profile {
     /** Gmail App Password. Stored only in ./data on this computer. */
     private String smtpPassword;
     private Integer dailySendLimit;
+    /** Only jobs posted within this many days are kept and applied to. */
+    private Integer maxJobAgeDays;
 
     // ---- Free local AI (Ollama) ----
     private String ollamaUrl;
@@ -135,6 +137,16 @@ public class Profile {
 
     public boolean canSendEmail() {
         return notBlank(smtpEmail) && notBlank(smtpPassword);
+    }
+
+    /** 45 days unless you choose otherwise (7 to 365). */
+    public int getMaxJobAgeDaysOrDefault() {
+        return maxJobAgeDays == null || maxJobAgeDays < 1 ? 45 : Math.max(7, Math.min(maxJobAgeDays, 365));
+    }
+
+    /** True when the job's posting date is known and older than your limit. Unknown dates are not judged. */
+    public boolean tooOld(java.time.Instant postedAt) {
+        return postedAt != null && postedAt.isBefore(java.time.Instant.now().minus(java.time.Duration.ofDays(getMaxJobAgeDaysOrDefault())));
     }
 
     public int getDailySendLimitOrDefault() {
@@ -280,6 +292,8 @@ public class Profile {
     public void setSmtpPassword(String v) { this.smtpPassword = v; }
     public Integer getDailySendLimit() { return dailySendLimit; }
     public void setDailySendLimit(Integer v) { this.dailySendLimit = v; }
+    public Integer getMaxJobAgeDays() { return maxJobAgeDays; }
+    public void setMaxJobAgeDays(Integer v) { this.maxJobAgeDays = v; }
     public String getOllamaUrl() { return ollamaUrl; }
     public void setOllamaUrl(String v) { this.ollamaUrl = v; }
     public String getOllamaModel() { return ollamaModel; }

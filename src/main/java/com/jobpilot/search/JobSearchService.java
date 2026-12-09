@@ -85,6 +85,9 @@ public class JobSearchService {
                 List<JobPosting> postings = source.fetch(profile);
                 counts[0] = postings.size();
                 for (JobPosting p : postings) {
+                    if (profile.tooOld(p.postedAt())) {
+                        continue; // you only want recent postings
+                    }
                     var match = matcher.evaluate(p, profile);
                     if (!match.keep()) {
                         continue;
