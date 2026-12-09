@@ -171,6 +171,14 @@ public class QuestionAnswerer {
         if (has(l, "intern") && has(l, "available|availability|full-time|6-month|six month|duration|months")) {
             return set(p.getInternshipAvailable()) ? yesNoAnswer(yes(p.getInternshipAvailable()), Source.PROFILE) : EMPTY;
         }
+        java.util.regex.Matcher place = Pattern.compile("(?:comfortable|okay|ok|fine|open|willing|happy|able|ready)\\b.*?\\b(?:work(?:ing)?|based|located|relocat\\w*|commut\\w*|join(?:ing)?)\\s+"
+                + "(?:from|in|at|out of|to)\\s+(?:our\\s+|the\\s+)?(.+)").matcher(l);
+        if (place.find()) {
+            // a place you skip (e.g. Bangalore) is a no; anywhere else is a yes
+            String where = place.group(1);
+            boolean skipped = Profile.lines(p.getSkipLocations()).stream().anyMatch(s -> !s.isBlank() && where.contains(s.toLowerCase(Locale.ROOT)));
+            return yesNoAnswer(!skipped, Source.PROFILE);
+        }
         if (has(l, "onsite|on-site|in-office|in office|work from (our|the) .*office|relocat|commute|hybrid")) {
             return set(p.getOnsiteOk()) ? yesNoAnswer(yes(p.getOnsiteOk()), Source.PROFILE) : EMPTY;
         }
@@ -396,6 +404,6 @@ public class QuestionAnswerer {
     }
 
     static String norm(String s) {
-        return s == null ? "" : s.replace(' ', ' ').replace("*", "").replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT);
+        return s == null ? "" : s.replace(' ', ' ').replaceAll("[*✱✳✲✴＊⁎∗]", "").replaceAll("\\s+", " ").strip().toLowerCase(Locale.ROOT); // "Full name ✱": heavy stars too
     }
 }

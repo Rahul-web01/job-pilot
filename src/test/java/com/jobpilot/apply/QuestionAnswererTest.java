@@ -211,4 +211,14 @@ class QuestionAnswererTest {
         var a = new QuestionAnswerer(p, job("ABEX", "Chennai, India")).answer("Exepected - CTC");
         assertThat(a.text()).isEqualTo("8LPA");
     }
+
+    @org.junit.jupiter.api.Test
+    void heavyStarsAndComfortableWorkingFromAPlace() {
+        var p = profile();
+        p.setSkipLocations("bangalore\nbengaluru\nmumbai");
+        var q = new QuestionAnswerer(p, job("Hevo Data", "Pune, India"));
+        assertThat(q.answer("Expected CTC ✱").text()).isEqualTo(p.getExpectedSalary());
+        assertThat(q.answer("Are you comfortable working from Pune (Baner)? ✱").text()).isEqualTo("Yes");
+        assertThat(q.answer("Are you okay to work from our Bangalore office?").text()).isEqualTo("No");
+    }
 }

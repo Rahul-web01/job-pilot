@@ -143,9 +143,25 @@ async function fillFields(plan, files, opts) {
   };
   const short = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 70);
   const norm = t => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // "8LPA" among "Below 5 LPA" / "5-10 LPA" / "Above 10 LPA": the range that contains it (in lakhs)
+  const lakhs = t => { const m = String(t).replace(/,/g, '').match(/(\d+(?:\.\d+)?)/); if (!m) return null; const n = parseFloat(m[1]); return n >= 1000 ? n / 100000 : n; };
+  const rangePick = (options, answer) => {
+    if (!/\d/.test(answer || '') || !/lpa|lakh|ctc|salary|\d\s*l\b|\d{5,}/i.test(answer)) return -1;
+    const v = lakhs(answer);
+    if (v == null) return -1;
+    return options.findIndex(o => {
+      const nums = (o.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || []).map(Number).map(n => n >= 1000 ? n / 100000 : n);
+      if (nums.length >= 2) return v >= Math.min(nums[0], nums[1]) && v <= Math.max(nums[0], nums[1]);
+      if (nums.length === 1 && /above|more than|greater|over|\+|>/i.test(o)) return v >= nums[0];
+      if (nums.length === 1 && /below|less than|under|upto|up to|</i.test(o)) return v < nums[0];
+      return false;
+    });
+  };
   const pick = (options, answer) => {
     const wanted = (answer || '').split(/\s*,\s*/).map(norm).filter(Boolean);
     const out = [];
+    const ranged = rangePick(options, answer);
+    if (ranged >= 0) return [ranged];
     for (const w of wanted) {
       const hit = options.findIndex(o => norm(o) === w) >= 0 ? options.findIndex(o => norm(o) === w)
         : options.findIndex(o => norm(o).startsWith(w) || w.startsWith(norm(o)));

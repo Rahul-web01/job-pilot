@@ -219,7 +219,7 @@ public class FormFiller {
     /** Name, email and phone boxes, matched by label the same way filling does. */
     private static String basic(Profile p, String label) {
         // "Full Name: *" and "* Phone" are the same questions as "Full name" and "Phone"
-        String l = label.strip().replaceAll("^[*\\s]+", "").replaceAll("[\\s:*]+$", "");
+        String l = label.strip().replaceAll("^[*✱✳✲✴＊⁎∗\\s]+", "").replaceAll("[\\s:*✱✳✲✴＊⁎∗]+$", "");
         if (rx("^first name|given name").matcher(l).find()) {
             return p.getFirstName();
         }
