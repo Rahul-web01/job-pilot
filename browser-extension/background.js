@@ -207,7 +207,7 @@ async function runTab(tabId, jobId, opts, name) {
     }
     // a job board's date can be a re-listing date: on a Manatal page, ask JobPilot how old the posting really is
     const here = (await chrome.tabs.get(tabId)).url || '';
-    if (/careers-page\.com\/[^/]+\/job\//.test(here)) {
+    if (!opts.yourChoice && /careers-page\.com\/[^/]+\/job\//.test(here)) {
       try {
         const age = await (await api(`/api/ext/jobs/${jobId}/posting-age?url=${encodeURIComponent(here)}`)).json();
         if (age.tooOld) {
@@ -216,7 +216,7 @@ async function runTab(tabId, jobId, opts, name) {
         }
       } catch (e) { /* can't tell: carry on */ }
     }
-    const place = (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
+    const place = opts.yourChoice ? null : (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
     if (place) {
       try { await api(`/api/ext/jobs/${jobId}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: `The company's page says ${place}.` }) }); } catch (e) { /* ignore */ }
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
@@ -374,7 +374,7 @@ async function applyQueue(count, opts, ids) {
     const want = new Set(ids.map(Number));
     const picked = l.jobs.filter(j => want.has(j.id));
     await log(`[v${chrome.runtime.getManifest().version}] Applying to ${picked.length} chosen jobs.`);
-    return runQueue({ jobs: picked.map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl })), next: 0, opts,
+    return runQueue({ jobs: picked.map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl, yourChoice: j.chosenByYou })), next: 0, opts,
       tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
   }
   const seen = new Set();
@@ -408,7 +408,7 @@ async function runQueue(run) {
         try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
         const tab = await chrome.tabs.create({ url: j.applyUrl, active: true });
         await setTabJob(tab.id, j.id);
-        result = await runTab(tab.id, j.id, run.opts, j.company);
+        result = await runTab(tab.id, j.id, j.yourChoice ? { ...run.opts, yourChoice: true } : run.opts, j.company);
         if (result === 'needs-you' || result === 'filled') {
           await snap(lastTab, j.company);
           // you asked for no half-done forms: close it, and don't try this job again until the extension changes
@@ -463,7 +463,36 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       await chrome.storage.local.set({ runLog: [] });
       await setTabJob(msg.tabId, Number(msg.jobId));
       reply({ ok: true });
-      runMany([{ tabId: msg.tabId, jobId: Number(msg.jobId), name: msg.name }], msg.opts);
+      // you picked this tab yourself: your skip rules (places, posting age) don't stop it
+      runMany([{ tabId: msg.tabId, jobId: Number(msg.jobId), name: msg.name }], { ...msg.opts, yourChoice: true });
+      return;
+    }
+    if (msg.type === 'runPage') {
+      // a page JobPilot doesn't know: save it as a job (from what this tab shows), then fill and submit it
+      await chrome.storage.local.set({ runLog: [] });
+      reply({ ok: true });
+      try {
+        const t = await chrome.tabs.get(msg.tabId);
+        const [r] = await chrome.scripting.executeScript({ target: { tabId: msg.tabId },
+          func: () => ({ title: document.title || ((document.querySelector('h1') || {}).innerText || ''), text: (document.body && document.body.innerText || '').slice(0, 20000) }) });
+        const job = await (await api('/api/ext/jobs/from-page', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: t.url, title: r.result.title, text: r.result.text }) })).json();
+        await setTabJob(msg.tabId, job.id);
+        await log(`Added this page to JobPilot as "${job.company}: ${job.title}".`);
+        runMany([{ tabId: msg.tabId, jobId: job.id, name: job.company }], { ...msg.opts, yourChoice: true });
+      } catch (e) {
+        await log(`Couldn't add this page: ${e.message}`, 'bad');
+      }
+      return;
+    }
+    if (msg.type === 'links') {
+      try {
+        const res = await (await api('/api/ext/links', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: msg.text }) })).json();
+        reply(res);
+      } catch (e) {
+        reply({ added: 0, problems: ['JobPilot is not running.'] });
+      }
       return;
     }
     if (msg.type === 'runAll') {

@@ -12,6 +12,7 @@
   header { padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 600; }
   main { padding: 12px 14px; display: grid; gap: 10px; }
   label { display: grid; gap: 4px; color: var(--muted); }
+  textarea { width: 100%; box-sizing: border-box; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; }
   select { width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
   .job { font-weight: 600; color: var(--fg); }
   .row { display: flex; gap: 8px; }
@@ -42,6 +43,10 @@
     <span><b>Submit for me</b> when every required question is answered, and mark it Applied once the site confirms.</span></label>
   <label class="check" id="consentRow" hidden><input type="checkbox" id="consent">
     <span>Also tick required "I agree / privacy / information is accurate" boxes.</span></label>
+  <label id="linksRow">Apply to links (one per line)
+    <textarea id="links" rows="3" placeholder="https://company.com/careers/job/123"></textarea>
+  </label>
+  <div class="row"><button id="addLinks" class="ghost">Apply to these links</button></div>
   <div class="row" id="queueRow" hidden>
     <button id="queue">Apply to <input id="count" type="number" value="25" min="1" max="60" style="width:3em" onclick="event.stopPropagation()"> jobs for me</button>
   </div>

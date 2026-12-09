@@ -1,7 +1,7 @@
 // End-to-end test of the JobPilot Autofill extension on fake application pages (never a real site).
 // Needs JobPilot running on localhost:8080 and Playwright's Chromium. Uses job 659 and marks it Applied in
 // the submit modes, so put its status back afterwards.
-//   node browser-extension-test/e2e.js submit|noconsent|login|shadow|newtab|queue
+//   node browser-extension-test/e2e.js submit|noconsent|login|shadow|newtab|anypage|queue
 // (queue fakes every https site and applies to the first 2 real queued jobs: put both back afterwards)
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -85,7 +85,13 @@ function page(url) {
   await ui.goto(`chrome-extension://${id}/popup.html`);
   await form.bringToFront();
   const opts = { useAi: false, submit: true, tickConsent: mode !== 'noconsent', hasPhoto: true };
-  if (mode === 'remote') {
+  if (mode === 'anypage') {
+    // a page JobPilot doesn't know: "This page (add it as a new job)" + "Do this tab"
+    await ui.evaluate(async o => {
+      const [t] = await chrome.tabs.query({ url: 'https://fake-ats.test/*' });
+      await chrome.runtime.sendMessage({ type: 'runPage', tabId: t.id, opts: o });
+    }, opts);
+  } else if (mode === 'remote') {
     // ask JobPilot for a run, like you would from the command line; the extension should pick it up by itself
     await fetch('http://localhost:8080/api/ext/run-request', { method: 'POST', headers: { 'X-JobPilot': 'extension', 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1 }) });
   } else if (mode === 'queue') await ui.evaluate(o => chrome.runtime.sendMessage({ type: 'applyQueue', count: 2, opts: o }), opts);

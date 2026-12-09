@@ -91,6 +91,23 @@ public class LinkApplyService {
         return new Added(added, problems);
     }
 
+    /**
+     * A page you're on in Chrome that JobPilot doesn't know yet ("Do this tab" on any site): saved as a shortlisted job
+     * from what the extension read on the page, ready to fill right away with your main resume (no tailoring wait).
+     */
+    public Job fromBrowser(String url, String title, String text) {
+        String link = url == null ? "" : url.strip();
+        Job existing = jobs.findByExternalKey("link:" + link).orElse(null);
+        if (existing != null) {
+            return existing;
+        }
+        Document page = Jsoup.parse("<html><head><title></title></head><body></body></html>", link);
+        page.title(title == null ? "" : title);
+        page.body().appendText(text == null ? "" : text);
+        Job job = fromPage(link, page);
+        return jobs.save(job);
+    }
+
     /** One at a time: tailor (unless already done), then hand it to the extension right away. */
     private void tailorThenApply(List<Long> ids) {
         for (Long id : ids) {

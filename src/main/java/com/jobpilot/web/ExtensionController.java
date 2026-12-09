@@ -49,6 +49,7 @@ public class ExtensionController {
     private final ApplyService apply;
     private final PdfService pdfs;
     private final com.jobpilot.source.ManatalSource manatal;
+    private final com.jobpilot.apply.LinkApplyService links;
 
     /** The job whose form you opened last from JobPilot, so the extension knows which job a page belongs to. */
     private volatile Long lastOpened;
@@ -61,6 +62,7 @@ public class ExtensionController {
         this.profiles = profiles;
         this.apply = apply;
         this.pdfs = pdfs;
+        this.links = links;
         links.onReady(this::queue);
     }
 
@@ -82,7 +84,8 @@ public class ExtensionController {
         return "redirect:" + ApplyService.applyUrl(job);
     }
 
-    public record JobInfo(long id, String title, String company, String location, String applyUrl, boolean hasResume) {
+    public record JobInfo(long id, String title, String company, String location, String applyUrl, boolean hasResume,
+            boolean chosenByYou) {
     }
 
     public record Lookup(JobInfo match, boolean exact, List<JobInfo> jobs, boolean hasPhoto) {
@@ -299,6 +302,33 @@ public class ExtensionController {
         return new PostingAge(days, old);
     }
 
+    public record PageRequest(String url, String title, String text) {
+    }
+
+    /** "Do this tab" on a page JobPilot doesn't know: saves it as a job so its questions can be answered. */
+    @PostMapping("/api/ext/jobs/from-page")
+    @ResponseBody
+    public JobInfo fromPage(@RequestHeader(value = HEADER, required = false) String header, @RequestBody PageRequest page) {
+        check(header);
+        if (page.url() == null || !page.url().matches("https?://.+")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a web page");
+        }
+        String text = page.text() == null ? "" : page.text();
+        return info(links.fromBrowser(page.url(), page.title(), text.length() > 20_000 ? text.substring(0, 20_000) : text));
+    }
+
+    public record LinksRequest(String text) {
+    }
+
+    /** Links pasted in the extension's popup: read, tailored, then filled and submitted (like the Apply page's box). */
+    @PostMapping("/api/ext/links")
+    @ResponseBody
+    public Map<String, Object> addLinks(@RequestHeader(value = HEADER, required = false) String header, @RequestBody LinksRequest req) {
+        check(header);
+        var added = links.add(req.text());
+        return Map.of("added", added.jobs().size(), "problems", added.problems());
+    }
+
     /** You submitted the form: marks the job Applied. */
     @PostMapping("/api/ext/jobs/{id}/applied")
     @ResponseBody
@@ -339,7 +369,7 @@ public class ExtensionController {
 
     private JobInfo info(Job j) {
         return new JobInfo(j.getId(), j.getTitle(), j.getCompany(), j.getLocation(), ApplyService.applyUrl(j),
-                pdfs.file(j, PdfService.RESUME) != null);
+                pdfs.file(j, PdfService.RESUME) != null, "link".equals(j.getSource()));
     }
 
     /** Same host and path, ignoring query strings and a trailing "/apply". */

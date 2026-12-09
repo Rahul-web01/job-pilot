@@ -56,11 +56,14 @@ async function init() {
   const remembered = (await chrome.runtime.sendMessage({ type: 'tabJob', tabId: tab.id })).jobId;
   const jobs = lookup.jobs.slice();
   if (lookup.match && !jobs.some(j => j.id === lookup.match.id)) jobs.unshift(lookup.match);
-  if (!jobs.length) {
-    status('No tailored jobs waiting in JobPilot. Tailor a job first.', 'warn');
-    return;
-  }
   const select = $('job');
+  // a page JobPilot doesn't know: offer to add it as a new job (first, and picked, unless this tab is a known job)
+  if (/^https?:/.test(tab.url || '') && !(tab.url || '').startsWith(API)) {
+    const o = document.createElement('option');
+    o.value = 'page';
+    o.textContent = 'This page (add it as a new job)';
+    select.appendChild(o);
+  }
   for (const j of jobs) {
     const o = document.createElement('option');
     o.value = j.id;
@@ -69,7 +72,8 @@ async function init() {
   }
   const { lastJob, opts: saved } = await chrome.storage.local.get(['lastJob', 'opts']);
   const exact = lookup.exact && lookup.match ? lookup.match.id : null;
-  select.value = String(exact || remembered || (lookup.match && lookup.match.id) || lastJob || jobs[0].id);
+  const pageOption = [...select.options].some(o => o.value === 'page');
+  select.value = String(exact || remembered || (pageOption ? 'page' : (lastJob || (jobs[0] && jobs[0].id) || '')));
   select.onchange = () => chrome.storage.local.set({ lastJob: select.value });
   if (saved) {
     $('useAi').checked = saved.useAi !== false;
@@ -79,7 +83,7 @@ async function init() {
   for (const id of ['useAi', 'submit', 'consent']) $(id).onchange = saveOpts;
   $('consentRow').hidden = !$('submit').checked;
   for (const id of ['ui', 'aiRow', 'submitRow', 'buttons', 'queueRow']) $(id).hidden = false;
-  if (!exact && !remembered) status('Check the job above is the one this form is for.', 'warn');
+  if (!exact && !remembered && select.value !== 'page') status('Check the job above is the one this form is for.', 'warn');
 
   const { runLog, running } = await chrome.storage.local.get(['runLog', 'running']);
   showLog(runLog, running);
@@ -91,8 +95,23 @@ async function init() {
 
 $('fill').onclick = async () => {
   const sel = $('job');
+  if (sel.value === 'page') {
+    await chrome.runtime.sendMessage({ type: 'runPage', tabId: tab.id, opts: opts() });
+    return;
+  }
   const name = sel.options[sel.selectedIndex].textContent.split(':')[0];
   await chrome.runtime.sendMessage({ type: 'run', tabId: tab.id, jobId: sel.value, name, opts: opts() });
+};
+
+$('addLinks').onclick = async () => {
+  const text = $('links').value;
+  if (!/https?:\/\//.test(text)) { status('Paste at least one link that starts with http:// or https://.', 'warn'); return; }
+  const res = await chrome.runtime.sendMessage({ type: 'links', text });
+  const problems = (res.problems || []).join(' ');
+  status(res.added ? `Added ${res.added} ${res.added === 1 ? 'job' : 'jobs'}. JobPilot tailors each one (a few minutes), `
+    + 'then they are filled and submitted here in Chrome. Keep Chrome open.' + (problems ? ' ' + problems : '')
+    : (problems || 'Nothing added.'), res.added ? 'ok' : 'warn');
+  if (res.added) $('links').value = '';
 };
 
 $('queue').onclick = async () => {
