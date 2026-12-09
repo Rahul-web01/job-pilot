@@ -37,4 +37,19 @@ class ExtensionControllerTest {
         org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(a)).isEqualTo(ExtensionController.sameJobKey(b));
         org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(a)).isNotEqualTo(ExtensionController.sameJobKey(c));
     }
+
+    @org.junit.jupiter.api.Test
+    void nearlyTheSameTitleAtOneCompanyIsOneJob() {
+        org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(job("Supersourcing", ".Net + Angular (Full Stack)")))
+                .isEqualTo(ExtensionController.sameJobKey(job("Supersourcing", ".net + Angular (Full stack Dev)")));
+        org.assertj.core.api.Assertions.assertThat(ExtensionController.sameJobKey(job("People's Growth", "Java Developer (CouchBase)")))
+                .isNotEqualTo(ExtensionController.sameJobKey(job("People's Growth", "Java Developer")));
+    }
+
+    private static com.jobpilot.job.Job job(String company, String title) {
+        com.jobpilot.job.Job j = new com.jobpilot.job.Job();
+        j.setCompany(company);
+        j.setTitle(title);
+        return j;
+    }
 }

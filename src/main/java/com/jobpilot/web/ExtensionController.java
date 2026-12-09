@@ -293,8 +293,12 @@ public class ExtensionController {
     /** Company's first word and the title without "(Remote)"-style notes, so one posting seen twice matches. */
     static String sameJobKey(Job j) {
         String company = j.getCompany() == null ? "" : j.getCompany().strip().toLowerCase(java.util.Locale.ROOT).split("\\s+")[0];
-        String title = j.getTitle() == null ? "" : j.getTitle().toLowerCase(java.util.Locale.ROOT)
-                .replaceAll("\\([^)]*\\)", " ").replaceAll("[^a-z0-9]+", " ").strip();
+        // the title's words in order, without filler ("Dev", "Developer", "Remote"): ".Net + Angular (Full Stack)" and
+        // ".net + Angular (Full stack Dev)" are the same posting; "Java Developer (CouchBase)" and "Java Developer" are not
+        String title = j.getTitle() == null ? "" : java.util.Arrays.stream(j.getTitle().toLowerCase(java.util.Locale.ROOT)
+                .split("[^a-z0-9]+"))
+                .filter(w -> !w.isEmpty() && !java.util.Set.of("developer", "dev", "engineer", "remote", "india", "sr", "jr", "the", "and").contains(w))
+                .distinct().sorted().collect(java.util.stream.Collectors.joining(" "));
         return company + "|" + title;
     }
 
