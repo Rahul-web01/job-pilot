@@ -337,13 +337,17 @@ function pageState(successBefore) {
   const errors = [...deepAll('[role=alert], [aria-live=assertive], .error, .errors, [class*=error i], [class*=invalid i]')]
     .filter(e => visible(e) && !e.querySelector('input,textarea,select'))
     .map(e => e.innerText.replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 200);
-  const challenge = [...deepAll('iframe')].some(f => visible(f) && f.getBoundingClientRect().height > 120
+  // inside a CAPTCHA widget's own frame (the small "I am human" box): that frame alone never means a check is waiting
+  const widgetFrame = window !== window.top && /hcaptcha\.com|recaptcha|google\.com|challenges\.cloudflare\.com/.test(location.hostname + location.pathname);
+  const challenge = !widgetFrame && ([...deepAll('iframe')].some(f => visible(f) && f.getBoundingClientRect().height > 120
     && /recaptcha\/api2\/bframe|recaptcha\/enterprise\/bframe|hcaptcha\.com.*challenge|challenges\.cloudflare\.com/.test(f.src || ''))
-    || [...deepAll('iframe')].some(f => /captcha-delivery\.com|challenges\.cloudflare\.com\/cdn-cgi\/challenge/.test(f.src || ''))
+    || [...deepAll('iframe')].some(f => /captcha-delivery\.com/.test(f.src || ''))
     || !!document.querySelector('script[src*="captcha-delivery.com"]')
-    || /captcha-delivery\.com$|hcaptcha\.com$|challenges\.cloudflare\.com$/.test(location.hostname)
+    // a whole page that is a bot check (DataDome). Not hCaptcha/Turnstile boxes embedded in a form: they stay on the page
+    // after you tick them (Lever's), so they don't mean a check is still waiting
+    || /captcha-delivery\.com$/.test(location.hostname)
     || /^(just a moment|attention required|security check|access denied)/i.test(document.title)
-    || /verify(ing)? you are (a )?human|are you a robot|complete the security check|checking your browser|performing security verification|press (&|and) hold|enable js and disable any ad blocker|you have been blocked/i.test(text.slice(0, 3000));
+    || /verify(ing)? you are (a )?human|are you a robot|complete the security check|checking your browser|performing security verification|press (&|and) hold|enable js and disable any ad blocker|you have been blocked/i.test(text.slice(0, 3000)));
   const fields = [...deepAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select')].filter(visible).length;
   const login = [...deepAll('input[type=password]')].some(visible)
     || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname);
