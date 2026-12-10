@@ -92,6 +92,7 @@ public class ProfileService {
         }
         p.setDailySendLimit(form.getDailySendLimit());
         p.setMaxJobAgeDays(form.getMaxJobAgeDays());
+        p.setFresherIncludeUnstated(form.isFresherIncludeUnstated());
         p.setPaidPlaces(normalizeList(form.getPaidPlaces()));
         p.setPaidPlacesMinLpa(form.getPaidPlacesMinLpa());
         p.setOllamaUrl(blankTo(clean(form.getOllamaUrl()), props.ollama().url()));

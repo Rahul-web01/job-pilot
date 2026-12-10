@@ -162,6 +162,9 @@
         <label>…pay of at least (LPA)
           <input type="number" name="paidPlacesMinLpa" min="1" max="200" th:value="${p.paidPlacesMinLpaOrDefault}">
         </label>
+        <label class="check"><input type="checkbox" name="fresherIncludeUnstated" value="true" th:checked="${p.fresherIncludeUnstated}">
+          <span>As a fresher, also apply to jobs that don't say how much experience they want (never ones asking 2+ years, never senior roles)</span>
+        </label>
         <label>Only jobs posted in the last (days)
           <input type="number" name="maxJobAgeDays" min="7" max="365" th:value="${p.maxJobAgeDaysOrDefault}">
           <small class="muted">Older postings are not saved, and the Autofill extension never applies to them. Manatal pages

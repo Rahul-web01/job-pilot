@@ -106,7 +106,10 @@ public class JobMatcher {
             if (student || junior) {
                 return 25;
             }
-            return required != null ? 10 : null;
+            if (required != null) {
+                return 10;
+            }
+            return profile.isFresherIncludeUnstated() ? Integer.valueOf(0) : null;
         }
         // Experienced
         if (student) {

@@ -131,4 +131,14 @@ class JobMatcherExperienceTest {
         assertThat(matcher.evaluate(mumbaiRich, fresher).keep()).isFalse();
         assertThat(matcher.evaluate(unpaid, fresher).keep()).isFalse();
     }
+
+    @Test
+    void fresherCanAlsoGetJobsThatDontSay() {
+        Profile fresher = profile("FRESHER", "0");
+        assertThat(eval(fresher, "Java Developer", "Java and Spring Boot.").keep()).isFalse();
+        fresher.setFresherIncludeUnstated(true);
+        assertThat(eval(fresher, "Java Developer", "Java and Spring Boot.").keep()).isTrue();
+        assertThat(eval(fresher, "Java Developer", "3+ years of experience in Java.").keep()).isFalse();
+        assertThat(eval(fresher, "Senior Java Developer", "Java").keep()).isFalse();
+    }
 }

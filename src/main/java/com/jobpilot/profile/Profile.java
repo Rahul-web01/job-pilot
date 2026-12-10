@@ -113,6 +113,8 @@ public class Profile {
     private Integer dailySendLimit;
     /** Only jobs posted within this many days are kept and applied to. */
     private Integer maxJobAgeDays;
+    /** A fresher also gets jobs whose post says nothing about experience (still never 2+ years or senior). */
+    private Boolean fresherIncludeUnstated;
     /** Places you skip that are fine after all when a job states at least {@link #paidPlacesMinLpa} LPA. */
     @Column(length = 1000) private String paidPlaces;
     private Integer paidPlacesMinLpa;
@@ -306,6 +308,9 @@ public class Profile {
     public Integer getDailySendLimit() { return dailySendLimit; }
     public void setDailySendLimit(Integer v) { this.dailySendLimit = v; }
     public Integer getMaxJobAgeDays() { return maxJobAgeDays; }
+    public boolean isFresherIncludeUnstated() { return Boolean.TRUE.equals(fresherIncludeUnstated); }
+    public Boolean getFresherIncludeUnstated() { return fresherIncludeUnstated; }
+    public void setFresherIncludeUnstated(Boolean v) { this.fresherIncludeUnstated = v; }
     public String getPaidPlaces() { return paidPlaces; }
     public void setPaidPlaces(String v) { this.paidPlaces = v; }
     public Integer getPaidPlacesMinLpa() { return paidPlacesMinLpa; }
