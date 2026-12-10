@@ -171,7 +171,8 @@ public class AutopilotService {
     static boolean fits(Job j, Profile p) {
         List<String> places = Profile.lines(p.getLocations());
         return j.getScore() >= p.getAutoMinScore() && !p.tooOld(j.getPostedAt()) && (places.isEmpty() || JobMatcher.locationMatches(j.getLocation(), places))
-                && !JobMatcher.onlyInSkippedPlaces(j.getLocation(), Profile.lines(p.getSkipLocations()), places);
+                && (!JobMatcher.onlyInSkippedPlaces(j.getLocation(), Profile.lines(p.getSkipLocations()), places)
+                        || JobMatcher.paidEnoughThere(j.getLocation(), j.getTitle() + "\n" + j.getDescription(), p));
     }
 
     /** Jobs with answers prepared that you haven't applied to yet. */

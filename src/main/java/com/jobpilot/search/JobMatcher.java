@@ -54,8 +54,11 @@ public class JobMatcher {
 
         String title = lower(p.title());
         if (title.isEmpty() || !titleMatches(title, titles) || containsAny(title, exclude)
-                || onlyInSkippedPlaces(p.location(), skipPlaces, locations)) {
+                || (onlyInSkippedPlaces(p.location(), skipPlaces, locations) && !paidEnoughThere(p.location(), p.title() + "\n" + p.description(), profile))) {
             return new Match(false, 0, List.of());
+        }
+        if (unpaidInternship(p.title(), p.description())) {
+            return new Match(false, 0, List.of()); // you want paid internships only
         }
 
         String text = title + "\n" + lower(p.description());
@@ -210,6 +213,70 @@ public class JobMatcher {
      * True if the job is only in places you said to skip, e.g. "Bengaluru, India" when you skip Bangalore.
      * A job that also lists a place you want ("Bengaluru, India; Pune, India") is kept.
      */
+    /** "Unpaid", "no stipend", "stipend: nil" in an internship. */
+    static final Pattern UNPAID = Pattern.compile("\\bunpaid\\b|\\bno stipend\\b|without (any )?stipend|stipend\\s*[:\\-]?\\s*(nil|none|not provided|na\\b|0\\b)|"
+            + "\\bvolunteer(ing)? (role|position|internship)\\b|performance[- ]based stipend only", Pattern.CASE_INSENSITIVE);
+
+    public static boolean unpaidInternship(String title, String description) {
+        return STUDENT.matcher(nz(title)).find() && UNPAID.matcher(nz(title) + "\n" + nz(description)).find();
+    }
+
+    /** True when a job in a place you skip is in one you allow for high pay, and states at least that much. */
+    public static boolean paidEnoughThere(String location, String text, Profile profile) {
+        List<String> paidPlaces = Profile.lines(profile.getPaidPlaces());
+        if (paidPlaces.isEmpty() || !containsAny(lower(location), paidPlaces)) {
+            return false;
+        }
+        Double lpa = payLpa(text);
+        return lpa != null && lpa >= profile.getPaidPlacesMinLpaOrDefault();
+    }
+
+    private static final Pattern LPA_RANGE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:-|–|to)\\s*(\\d+(?:\\.\\d+)?)\\s*(?:lpa|l\\.p\\.a|lakhs?|lacs?|l)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LPA_ONE = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*\\+?\\s*(?:lpa|l\\.p\\.a|lakhs? per annum|lakhs?|lacs?)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RUPEES = Pattern.compile("(?:₹|rs\\.?|inr)\\s*(\\d[\\d,]{4,}(?:\\.\\d+)?)\\s*(?:-|–|to)?\\s*(?:(?:₹|rs\\.?|inr)\\s*)?(\\d[\\d,]{4,})?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RUPEES_M = Pattern.compile("(?:₹|inr)\\s*(\\d+(?:\\.\\d+)?)\\s*m\\b(?:\\s*(?:-|–|to)\\s*(?:₹|inr)?\\s*(\\d+(?:\\.\\d+)?)\\s*m\\b)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MONTHLY = Pattern.compile("(?:₹|rs\\.?|inr)?\\s*(\\d[\\d,]{3,})\\s*(?:/|per)\\s*(?:month|mo)\\b|(\\d+(?:\\.\\d+)?)\\s*k\\s*(?:/|per)\\s*(?:month|mo)\\b", Pattern.CASE_INSENSITIVE);
+
+    /** The highest yearly pay in lakhs a posting states ("15-20 LPA", "₹18,00,000", "₹1.5M – ₹2.5M", "₹60,000/month"), or null. */
+    public static Double payLpa(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        Double best = null;
+        Matcher m = LPA_RANGE.matcher(text);
+        while (m.find()) {
+            best = max(best, Math.max(Double.parseDouble(m.group(1)), Double.parseDouble(m.group(2))));
+        }
+        m = LPA_ONE.matcher(text);
+        while (m.find()) {
+            best = max(best, Double.parseDouble(m.group(1)));
+        }
+        m = RUPEES_M.matcher(text);
+        while (m.find()) {
+            best = max(best, Double.parseDouble(m.group(m.group(2) != null ? 2 : 1)) * 10);
+        }
+        m = RUPEES.matcher(text);
+        while (m.find()) {
+            double a = Double.parseDouble(m.group(1).replace(",", ""));
+            double b = m.group(2) == null ? a : Double.parseDouble(m.group(2).replace(",", ""));
+            double yearly = Math.max(a, b);
+            if (yearly >= 100_000) {
+                best = max(best, yearly / 100_000);
+            }
+        }
+        m = MONTHLY.matcher(text);
+        while (m.find()) {
+            double monthly = m.group(1) != null ? Double.parseDouble(m.group(1).replace(",", "")) : Double.parseDouble(m.group(2)) * 1000;
+            best = max(best, monthly * 12 / 100_000);
+        }
+        // a range's own numbers can't exceed 200 LPA for these jobs: anything bigger is a misread
+        return best == null || best > 200 ? null : best;
+    }
+
+    private static Double max(Double a, double b) {
+        return a == null || b > a ? b : a;
+    }
+
     public static boolean onlyInSkippedPlaces(String location, List<String> skip, List<String> preferred) {
         if (location == null || location.isBlank() || skip.isEmpty()) {
             return false;

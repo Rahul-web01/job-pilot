@@ -155,6 +155,13 @@
           <small class="muted">Jobs only in these places are skipped, even when "india" or "remote" would match
             (e.g. bangalore, bengaluru, mumbai). Jobs that also list a place you want are kept.</small>
         </label>
+        <label>…but allow these places when the pay is high
+          <textarea name="paidPlaces" rows="2" th:text="${p.paidPlaces}" placeholder="bangalore&#10;bengaluru"></textarea>
+          <small class="muted">A job here is kept only when its posting states at least the pay below (top of a range counts).</small>
+        </label>
+        <label>…pay of at least (LPA)
+          <input type="number" name="paidPlacesMinLpa" min="1" max="200" th:value="${p.paidPlacesMinLpaOrDefault}">
+        </label>
         <label>Only jobs posted in the last (days)
           <input type="number" name="maxJobAgeDays" min="7" max="365" th:value="${p.maxJobAgeDaysOrDefault}">
           <small class="muted">Older postings are not saved, and the Autofill extension never applies to them. Manatal pages

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobPilot Autofill",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Fills job applications with your JobPilot answers, resume and photo, and can submit them for you.",
   "permissions": [
     "activeTab",

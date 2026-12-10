@@ -103,4 +103,32 @@ class JobMatcherExperienceTest {
         assertThat(JobMatcher.yearsRequired("Founded 15 years ago, we build payments.")).isNull();
         assertThat(JobMatcher.yearsRequired("A 6-month internship")).isNull();
     }
+
+    @Test
+    void readsPayWrittenAnyWay() {
+        assertThat(JobMatcher.payLpa("CTC: 15-20 LPA")).isEqualTo(20.0);
+        assertThat(JobMatcher.payLpa("Salary ₹18,00,000 per annum")).isEqualTo(18.0);
+        assertThat(JobMatcher.payLpa("Compensation: ₹1.5M – ₹2.5M")).isEqualTo(25.0);
+        assertThat(JobMatcher.payLpa("Stipend ₹60,000/month")).isEqualTo(7.2);
+        assertThat(JobMatcher.payLpa("Competitive pay")).isNull();
+    }
+
+    @Test
+    void bangaloreOnlyWhenItPaysEnoughAndNeverUnpaid() {
+        Profile fresher = profile("FRESHER", "0");
+        fresher.setLocations("india");
+        fresher.setSkipLocations("bangalore\nbengaluru\nmumbai");
+        fresher.setPaidPlaces("bangalore\nbengaluru");
+        var matcher = new JobMatcher();
+        var blrRich = new JobPosting("t", "1", null, "Acme", "Junior Java Developer", "Bengaluru, India", "u", "CTC 16-22 LPA. Java.", null);
+        var blrPoor = new JobPosting("t", "2", null, "Acme", "Junior Java Developer", "Bengaluru, India", "u", "CTC 6-8 LPA. Java.", null);
+        var blrUnknown = new JobPosting("t", "3", null, "Acme", "Junior Java Developer", "Bengaluru, India", "u", "Java.", null);
+        var mumbaiRich = new JobPosting("t", "4", null, "Acme", "Junior Java Developer", "Mumbai, India", "u", "CTC 16-22 LPA. Java.", null);
+        var unpaid = new JobPosting("t", "5", null, "Acme", "Java Intern", "Pune, India", "u", "This is an unpaid internship. Java.", null);
+        assertThat(matcher.evaluate(blrRich, fresher).keep()).isTrue();
+        assertThat(matcher.evaluate(blrPoor, fresher).keep()).isFalse();
+        assertThat(matcher.evaluate(blrUnknown, fresher).keep()).isFalse();
+        assertThat(matcher.evaluate(mumbaiRich, fresher).keep()).isFalse();
+        assertThat(matcher.evaluate(unpaid, fresher).keep()).isFalse();
+    }
 }

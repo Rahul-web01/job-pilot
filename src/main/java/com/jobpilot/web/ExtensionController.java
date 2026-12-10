@@ -85,7 +85,7 @@ public class ExtensionController {
     }
 
     public record JobInfo(long id, String title, String company, String location, String applyUrl, boolean hasResume,
-            boolean chosenByYou) {
+            boolean chosenByYou, boolean paidEnoughThere) {
     }
 
     public record Lookup(JobInfo match, boolean exact, List<JobInfo> jobs, boolean hasPhoto) {
@@ -369,7 +369,8 @@ public class ExtensionController {
 
     private JobInfo info(Job j) {
         return new JobInfo(j.getId(), j.getTitle(), j.getCompany(), j.getLocation(), ApplyService.applyUrl(j),
-                pdfs.file(j, PdfService.RESUME) != null, "link".equals(j.getSource()));
+                pdfs.file(j, PdfService.RESUME) != null, "link".equals(j.getSource()),
+                com.jobpilot.search.JobMatcher.paidEnoughThere(j.getLocation(), j.getTitle() + "\n" + j.getDescription(), profiles.get()));
     }
 
     /** Same host and path, ignoring query strings and a trailing "/apply". */

@@ -36,7 +36,7 @@ public class AshbySource implements JobSource {
         for (String board : Profile.lines(profile.getAshbyBoards())) {
             try {
                 JsonNode root = http.get()
-                        .uri("https://api.ashbyhq.com/posting-api/job-board/{board}", board)
+                        .uri("https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true", board)
                         .retrieve()
                         .body(JsonNode.class);
                 if (root != null) {
@@ -58,6 +58,10 @@ public class AshbySource implements JobSource {
             String description = Json.text(j, "descriptionPlain");
             if (description == null || description.isBlank()) {
                 description = Json.htmlToText(Json.text(j, "descriptionHtml"), false);
+            }
+            String pay = Json.text(j.path("compensation"), "compensationTierSummary");
+            if (pay != null && !pay.isBlank()) {
+                description = "Compensation: " + pay + "\n" + (description == null ? "" : description);
             }
             out.add(new JobPosting(
                     "ashby",

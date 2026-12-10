@@ -46,6 +46,11 @@ public class LeverSource implements JobSource {
                     long created = j.path("createdAt").asLong(0);
                     String description = Json.text(j, "descriptionPlain");
                     StringBuilder full = new StringBuilder(description == null ? "" : description);
+                    JsonNode salary = j.path("salaryRange");
+                    if (salary.has("min") || salary.has("max")) {
+                        full.insert(0, "Salary: " + Json.text(salary, "currency") + " " + salary.path("min").asLong() + " - "
+                                + salary.path("max").asLong() + " " + Json.text(salary, "interval") + "\n");
+                    }
                     for (JsonNode list : j.path("lists")) {
                         full.append("\n\n").append(Json.text(list, "text")).append("\n")
                                 .append(Json.htmlToText(Json.text(list, "content"), false));

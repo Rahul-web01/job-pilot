@@ -216,7 +216,8 @@ async function runTab(tabId, jobId, opts, name) {
         }
       } catch (e) { /* can't tell: carry on */ }
     }
-    const place = opts.yourChoice ? null : (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
+    let place = opts.yourChoice ? null : (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
+    if (place && opts.paidEnough && /bangalore|bengaluru/i.test(place)) place = null; // pays enough to be worth Bangalore
     if (place) {
       try { await api(`/api/ext/jobs/${jobId}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: `The company's page says ${place}.` }) }); } catch (e) { /* ignore */ }
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
@@ -335,7 +336,7 @@ async function runMany(items, opts) {
 /** Jobs worth applying to right now: India or worldwide, not Bangalore/Mumbai, not senior, best first. */
 function suitable(j) {
   const loc = j.location || '', title = j.title || '';
-  if (/bangalore|bengaluru|mumbai/i.test(loc)) return false;
+  if (/mumbai/i.test(loc) || (/bangalore|bengaluru/i.test(loc) && !j.paidEnoughThere)) return false;
   if (!/india|worldwide/i.test(loc)) return false;
   if (/senior|staff|\blead\b|principal|architect|manager|\bonly\b|\b([5-9]|1[0-9])\s*(\+|-|to)\s*\d*\s*(years|yrs)/i.test(title)) return false;
   if (/sihamco/i.test(j.company || '')) return false; // Riyadh, needs a passport
@@ -374,7 +375,7 @@ async function applyQueue(count, opts, ids) {
     const want = new Set(ids.map(Number));
     const picked = l.jobs.filter(j => want.has(j.id));
     await log(`[v${chrome.runtime.getManifest().version}] Applying to ${picked.length} chosen jobs.`);
-    return runQueue({ jobs: picked.map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl, yourChoice: j.chosenByYou })), next: 0, opts,
+    return runQueue({ jobs: picked.map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl, yourChoice: j.chosenByYou, paidEnough: j.paidEnoughThere })), next: 0, opts,
       tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
   }
   const seen = new Set();
@@ -408,7 +409,7 @@ async function runQueue(run) {
         try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
         const tab = await chrome.tabs.create({ url: j.applyUrl, active: true });
         await setTabJob(tab.id, j.id);
-        result = await runTab(tab.id, j.id, j.yourChoice ? { ...run.opts, yourChoice: true } : run.opts, j.company);
+        result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
         if (result === 'needs-you' || result === 'filled') {
           await snap(lastTab, j.company);
           // you asked for no half-done forms: close it, and don't try this job again until the extension changes

@@ -111,6 +111,9 @@ public class Profile {
     private Integer dailySendLimit;
     /** Only jobs posted within this many days are kept and applied to. */
     private Integer maxJobAgeDays;
+    /** Places you skip that are fine after all when a job states at least {@link #paidPlacesMinLpa} LPA. */
+    @Column(length = 1000) private String paidPlaces;
+    private Integer paidPlacesMinLpa;
 
     // ---- Free local AI (Ollama) ----
     private String ollamaUrl;
@@ -140,6 +143,10 @@ public class Profile {
     }
 
     /** 45 days unless you choose otherwise (7 to 365). */
+    public int getPaidPlacesMinLpaOrDefault() {
+        return paidPlacesMinLpa == null || paidPlacesMinLpa < 1 ? 15 : paidPlacesMinLpa;
+    }
+
     public int getMaxJobAgeDaysOrDefault() {
         return maxJobAgeDays == null || maxJobAgeDays < 1 ? 45 : Math.max(7, Math.min(maxJobAgeDays, 365));
     }
@@ -293,6 +300,10 @@ public class Profile {
     public Integer getDailySendLimit() { return dailySendLimit; }
     public void setDailySendLimit(Integer v) { this.dailySendLimit = v; }
     public Integer getMaxJobAgeDays() { return maxJobAgeDays; }
+    public String getPaidPlaces() { return paidPlaces; }
+    public void setPaidPlaces(String v) { this.paidPlaces = v; }
+    public Integer getPaidPlacesMinLpa() { return paidPlacesMinLpa; }
+    public void setPaidPlacesMinLpa(Integer v) { this.paidPlacesMinLpa = v; }
     public void setMaxJobAgeDays(Integer v) { this.maxJobAgeDays = v; }
     public String getOllamaUrl() { return ollamaUrl; }
     public void setOllamaUrl(String v) { this.ollamaUrl = v; }
