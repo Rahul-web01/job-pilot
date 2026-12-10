@@ -20,11 +20,11 @@ function status(text, cls = '') {
 }
 
 function opts() {
-  return { useAi: $('useAi').checked, submit: $('submit').checked, tickConsent: $('consent').checked, hasPhoto };
+  return { useAi: $('useAi').checked, submit: $('submit').checked, tickConsent: $('consent').checked, hasPhoto, background: $('background').checked };
 }
 
 async function saveOpts() {
-  await chrome.storage.local.set({ opts: { useAi: $('useAi').checked, submit: $('submit').checked, tickConsent: $('consent').checked } });
+  await chrome.storage.local.set({ opts: { useAi: $('useAi').checked, submit: $('submit').checked, tickConsent: $('consent').checked, background: $('background').checked } });
   $('consentRow').hidden = !$('submit').checked;
 }
 
@@ -82,8 +82,9 @@ async function init() {
     $('useAi').checked = saved.useAi !== false;
     $('submit').checked = !!saved.submit;
     $('consent').checked = !!saved.tickConsent;
+    $('background').checked = saved.background !== false;
   }
-  for (const id of ['useAi', 'submit', 'consent']) $(id).onchange = saveOpts;
+  for (const id of ['useAi', 'submit', 'consent', 'background']) $(id).onchange = saveOpts;
   $('consentRow').hidden = !$('submit').checked;
   for (const id of ['ui', 'aiRow', 'submitRow', 'buttons', 'queueRow']) $(id).hidden = false;
   if (!exact && !remembered && select.value !== 'page') status('Check the job above is the one this form is for.', 'warn');
@@ -99,11 +100,11 @@ async function init() {
 $('fill').onclick = async () => {
   const sel = $('job');
   if (sel.value === 'page') {
-    await chrome.runtime.sendMessage({ type: 'runPage', tabId: tab.id, opts: opts() });
+    await chrome.runtime.sendMessage({ type: 'runPage', tabId: tab.id, opts: { ...opts(), background: false } });
     return;
   }
   const name = sel.options[sel.selectedIndex].textContent.split(':')[0];
-  await chrome.runtime.sendMessage({ type: 'run', tabId: tab.id, jobId: sel.value, name, opts: opts() });
+  await chrome.runtime.sendMessage({ type: 'run', tabId: tab.id, jobId: sel.value, name, opts: { ...opts(), background: false } });
 };
 
 $('addLinks').onclick = async () => {

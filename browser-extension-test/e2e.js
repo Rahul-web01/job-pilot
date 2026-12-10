@@ -1,7 +1,7 @@
 // End-to-end test of the JobPilot Autofill extension on fake application pages (never a real site).
 // Needs JobPilot running on localhost:8080 and Playwright's Chromium. Uses job 659 and marks it Applied in
 // the submit modes, so put its status back afterwards.
-//   node browser-extension-test/e2e.js submit|noconsent|login|shadow|newtab|anypage|queue
+//   node browser-extension-test/e2e.js submit|noconsent|login|shadow|newtab|anypage|background|queue
 // (queue fakes every https site and applies to the first 2 real queued jobs: put both back afterwards)
 const path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
@@ -85,7 +85,14 @@ function page(url) {
   await ui.goto(`chrome-extension://${id}/popup.html`);
   await form.bringToFront();
   const opts = { useAi: false, submit: true, tickConsent: mode !== 'noconsent', hasPhoto: true };
-  if (mode === 'anypage') {
+  if (mode === 'background') {
+    // a queued job opened by the extension itself: it should work in a background tab while 'your' tab stays in front
+    // (needs a local page at http://127.0.0.1:8765/form.html and its job id in JOB_ID)
+    await form.bringToFront();
+    await ui.evaluate(async ([o, id]) => {
+      await chrome.runtime.sendMessage({ type: 'applyQueue', count: 0, ids: [id], opts: { ...o, background: true } });
+    }, [opts, Number(process.env.JOB_ID)]);
+  } else if (mode === 'anypage') {
     // a page JobPilot doesn't know: "This page (add it as a new job)" + "Do this tab"
     await ui.evaluate(async o => {
       const [t] = await chrome.tabs.query({ url: 'https://fake-ats.test/*' });
@@ -125,7 +132,11 @@ function page(url) {
   }));
   console.log('LOG:\n' + log.map(l => ' ' + l.line).join('\n'));
   const sent = [];
-  for (const p of ctx.pages()) if (p.url().startsWith('https://fake-ats.test')) sent.push(await p.evaluate(() => localStorage.getItem('sent')));
+  for (const p of ctx.pages()) if (p.url().startsWith('https://fake-ats.test') || p.url().startsWith('http://127.0.0.1:8765')) sent.push(await p.evaluate(() => localStorage.getItem('sent')));
   console.log('SENT:', sent.filter(Boolean).join(' | ') || 'nothing');
+  if (mode === 'background') {
+    const front = await ui.evaluate(async () => (await chrome.tabs.query({ active: true, currentWindow: true }))[0].url);
+    console.log('TAB IN FRONT AT THE END:', front);
+  }
   await ctx.close();
 })().catch(e => { console.error(e); process.exit(1); });

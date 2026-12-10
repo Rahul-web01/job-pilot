@@ -166,12 +166,29 @@ async function fillOnce(tabId, jobId, opts, files) {
  * and marks the job Applied once the site confirms it. Returns 'applied', 'filled' or 'needs-you'.
  */
 let lastTab = null;
+/** Background mode: the tab you were on stays in front while job tabs work behind it. */
+let backgroundRun = false;
+let yourTab = null;
+const ourTabs = new Set();
+
+async function keepYourTabInFront() {
+  if (yourTab == null) return;
+  try { await chrome.tabs.update(yourTab, { active: true }); } catch (e) { yourTab = null; }
+}
+
+// a site that opens its form in a new tab makes Chrome jump to it: during a background run, jump back
+chrome.tabs.onCreated.addListener(tab => {
+  if (backgroundRun && tab.openerTabId != null && ourTabs.has(tab.openerTabId)) {
+    ourTabs.add(tab.id);
+    setTimeout(keepYourTabInFront, 300);
+  }
+});
 
 async function runTab(tabId, jobId, opts, name) {
   lastTab = tabId;
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
-    await chrome.tabs.update(tabId, { active: true });
+    if (!opts.background) await chrome.tabs.update(tabId, { active: true });
     await waitForLoad(tabId);
     const files = {
       resume: await file(jobId, 'resume'),
@@ -197,7 +214,8 @@ async function runTab(tabId, jobId, opts, name) {
         await setTabJob(next.id, jobId);
         tabId = next.id;
         lastTab = tabId;
-        await chrome.tabs.update(tabId, { active: true });
+        ourTabs.add(tabId);
+        if (opts.background) await keepYourTabInFront(); else await chrome.tabs.update(tabId, { active: true });
         await log(`${name}: the form opened in a new tab, carrying on there.`);
       }
       await waitForLoad(tabId);
@@ -362,7 +380,10 @@ async function snapNow(tabId, name) {
   } catch (e) { /* ignore */ }
   try {
     const t = await chrome.tabs.get(tabId);
-    await chrome.tabs.update(tabId, { active: true });
+    if (!t.active) {
+      if (backgroundRun) return; // working in the background: no screenshot (Chrome can only picture the tab in front)
+      await chrome.tabs.update(tabId, { active: true });
+    }
     await sleep(800);
     const data = await chrome.tabs.captureVisibleTab(t.windowId, { format: 'jpeg', quality: 60 });
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => [...document.querySelectorAll('a, button, [role=button], input[type=submit]')]
@@ -402,6 +423,12 @@ async function applyQueue(count, opts, ids) {
 async function runQueue(run) {
   if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
   running = true;
+  backgroundRun = run.opts.background !== false;
+  run.opts = { ...run.opts, background: backgroundRun };
+  try {
+    const [front] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    yourTab = front ? front.id : null;
+  } catch (e) { yourTab = null; }
   await chrome.storage.local.set({ running: true, activeRun: run });
   // Chrome stops an extension that looks idle: keep it busy for the whole run, not just while a form is open
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
@@ -413,7 +440,8 @@ async function runQueue(run) {
         // SmartRecruiters keeps a half-done draft (with entries it invented from an earlier resume) in the browser:
         // start clean. Only its saved form data, never its cookies.
         try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
-        const tab = await chrome.tabs.create({ url: j.applyUrl, active: true });
+        const tab = await chrome.tabs.create({ url: j.applyUrl, active: !run.opts.background });
+        ourTabs.add(tab.id);
         await setTabJob(tab.id, j.id);
         result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
         if (result === 'login') {
@@ -452,6 +480,8 @@ async function runQueue(run) {
     await chrome.storage.local.remove('activeRun');
   } finally {
     clearInterval(keepAlive);
+    backgroundRun = false;
+    ourTabs.clear();
     running = false;
     await chrome.storage.local.set({ running: false });
   }
@@ -471,7 +501,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type === 'applyQueue') {
       await chrome.storage.local.set({ runLog: [] });
       reply({ ok: true });
-      applyQueue(msg.count || 25, msg.opts);
+      applyQueue(msg.count || 25, msg.opts, msg.ids);
       return;
     }
     if (msg.type === 'tabJob') {
@@ -552,7 +582,7 @@ async function pollRunRequest() {
     if (count > 0 || (ids && ids.length)) {
       const l = await lookup('');
       await chrome.storage.local.set({ runLog: [] });
-      applyQueue(count, { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto }, ids);
+      applyQueue(count, { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto, background: true }, ids);
     }
   } catch (e) { /* JobPilot not running */ }
 }
