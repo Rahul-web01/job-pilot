@@ -200,6 +200,14 @@
           <textarea name="smartRecruitersCompanies" rows="6" th:text="${p.smartRecruitersCompanies}"></textarea>
           <small class="muted">The name in jobs.smartrecruiters.com/<b>Name</b>. Only their jobs in India are searched. New SmartRecruiters jobs in your preferred locations are also found automatically, from any company.</small>
         </label>
+        <label>Workday career sites (you sign up once per company)
+          <textarea name="workdaySites" rows="4" th:text="${p.workdaySites}" placeholder="intel.wd1/External"></textarea>
+          <small class="muted">company.wdN/Site from the career site's address, e.g. intel.wd1/External for intel.wd1.myworkdayjobs.com/External.
+            Their India jobs are searched; when the extension reaches a sign-in page it keeps the tab open for you.</small>
+        </label>
+        <label class="check"><input type="checkbox" name="amazonJobs" value="true" th:checked="${p.amazonJobs}">
+          <span>Search Amazon's jobs in India (you sign in to amazon.jobs once)</span>
+        </label>
         <label>Recruitee companies
           <textarea name="recruiteeCompanies" rows="3" th:text="${p.recruiteeCompanies}"></textarea>
           <small class="muted">The name in <b>name</b>.recruitee.com. Found automatically too.</small>

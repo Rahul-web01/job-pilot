@@ -345,6 +345,28 @@ public class ExtensionController {
         return Map.of("added", discovery.learn(req.url()).stream().map(f -> f.board() + ":" + f.company()).toList());
     }
 
+    public record NeedsLogin(String url) {
+    }
+
+    /** The extension reached a sign-in / sign-up page for this job: noted on the job so you know where to sign in. */
+    @PostMapping("/api/ext/jobs/{id}/needs-login")
+    @ResponseBody
+    public Map<String, String> needsLogin(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
+            @RequestBody(required = false) NeedsLogin req) {
+        check(header);
+        Job job = find(id);
+        String host = "";
+        try {
+            host = URI.create(req == null || req.url() == null ? "" : req.url()).getHost();
+        } catch (Exception e) {
+            // keep it blank
+        }
+        job.setApplyMessage("Needs your account" + (host == null || host.isBlank() ? "" : " on " + host)
+                + ": sign in (or sign up) there, then press Do this tab. The tab was left open.");
+        jobs.save(job);
+        return Map.of("ok", "yes");
+    }
+
     /** You submitted the form: marks the job Applied. */
     @PostMapping("/api/ext/jobs/{id}/applied")
     @ResponseBody

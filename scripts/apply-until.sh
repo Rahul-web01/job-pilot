@@ -20,7 +20,7 @@ for round in $(seq 1 120); do
   [ "$applied" -ge "$TARGET" ] && { echo "reached $TARGET"; exit 0; }
   need=$((TARGET - applied))
   batch=$(( need < 5 ? need : 5 ))
-  ids=$(sql "select id from job where source in ('manatal','himalayas','link','lever','greenhouse','ashby','workable','smartrecruiters','recruitee','breezy') and status in ('SHORTLISTED','TAILORED') and tailor_state='DONE'
+  ids=$(sql "select id from job where source in ('manatal','himalayas','link','lever','greenhouse','ashby','workable','smartrecruiters','recruitee','breezy','amazon','workday') and status in ('SHORTLISTED','TAILORED') and tailor_state='DONE'
       and (posted_at is null or posted_at > DATEADD('DAY', -$AGE, CURRENT_TIMESTAMP))
       and lower(location) like '%india%'
       and not regexp_like(lower(title), '\\.net|dotnet|c#|php|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|senior|lead|architect|manager')

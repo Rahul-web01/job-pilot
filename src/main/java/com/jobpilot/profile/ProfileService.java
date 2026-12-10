@@ -85,6 +85,10 @@ public class ProfileService {
         p.setManatalCompanies(normalizeManatal(form.getManatalCompanies()));
         p.setRecruiteeCompanies(normalizeSlugs(form.getRecruiteeCompanies()));
         p.setBreezyCompanies(normalizeSlugs(form.getBreezyCompanies()));
+        p.setWorkdaySites(Profile.join(Profile.lines(form.getWorkdaySites()).stream().map(String::strip)
+                .map(x -> x.replaceAll("^https?://", "").replace(".myworkdayjobs.com", "").replaceAll("/(en-US|[a-z]{2}-[A-Z]{2})/", "/"))
+                .map(x -> x.replaceAll("/job/.*$", "").replaceAll("/+$", "")).filter(x -> x.matches("[a-z0-9-]+\\.wd\\d+/[A-Za-z0-9_-]+")).distinct().toList()));
+        p.setAmazonJobs(form.isAmazonJobs());
         p.setSmtpEmail(clean(form.getSmtpEmail()));
         // The password box is always shown empty: keep the saved one unless a new one is typed
         if (form.getSmtpPassword() != null && !form.getSmtpPassword().isBlank()) {

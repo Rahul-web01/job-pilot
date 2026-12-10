@@ -97,6 +97,8 @@ public class Profile {
     @Column(length = 4000) private String manatalCompanies;
     @Column(length = 4000) private String recruiteeCompanies;
     @Column(length = 4000) private String breezyCompanies;
+    @Column(length = 4000) private String workdaySites;
+    private Boolean amazonJobs;
 
     // ---- Resume ----
     private String resumeFileName;
@@ -295,6 +297,11 @@ public class Profile {
     public void setRecruiteeCompanies(String v) { this.recruiteeCompanies = v; }
     public String getBreezyCompanies() { return breezyCompanies; }
     public void setBreezyCompanies(String v) { this.breezyCompanies = v; }
+    public String getWorkdaySites() { return workdaySites; }
+    public void setWorkdaySites(String v) { this.workdaySites = v; }
+    public boolean isAmazonJobs() { return Boolean.TRUE.equals(amazonJobs); }
+    public Boolean getAmazonJobs() { return amazonJobs; }
+    public void setAmazonJobs(Boolean v) { this.amazonJobs = v; }
     public String getResumeFileName() { return resumeFileName; }
     public void setResumeFileName(String v) { this.resumeFileName = v; }
     public Instant getResumeUploadedAt() { return resumeUploadedAt; }

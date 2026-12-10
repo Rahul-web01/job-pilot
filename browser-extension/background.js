@@ -183,7 +183,7 @@ async function runTab(tabId, jobId, opts, name) {
     for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && s.textLen < 200; i++) { await sleep(2000); s = await state(tabId, false); }
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
-    if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+    if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     for (let tries = 0; (await formSize(tabId)) < 2 && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       const pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
@@ -203,7 +203,7 @@ async function runTab(tabId, jobId, opts, name) {
       await waitForLoad(tabId);
       s = await waitOutChallenge(tabId, await state(tabId, false));
       if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then press "Do this tab". [${s.url}]`, 'warn'); return 'needs-you'; }
-      if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${s.url}]`, 'warn'); return 'needs-you'; }
+      if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${s.url}]`, 'warn'); return 'login'; }
     }
     // a job board's date can be a re-listing date: on a Manatal page, ask JobPilot how old the posting really is
     const here = (await chrome.tabs.get(tabId)).url || '';
@@ -238,7 +238,7 @@ async function runTab(tabId, jobId, opts, name) {
       }
       if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       const now = await state(tabId, false);
-      if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
       if (!r.filled && !r.attached.length) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
       if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
@@ -326,7 +326,8 @@ async function runMany(items, opts) {
   const tally = { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 };
   try {
     for (const it of items) {
-      tally[await runTab(it.tabId, it.jobId, opts, it.name)]++;
+      const r = await runTab(it.tabId, it.jobId, opts, it.name);
+      tally[r === 'login' ? 'needs-you' : r] = (tally[r === 'login' ? 'needs-you' : r] || 0) + 1;
     }
     await log(`Done: ${tally.applied} submitted, ${tally.filled} filled, ${tally['needs-you']} need you.`, tally['needs-you'] ? 'warn' : 'ok');
   } finally {
@@ -415,6 +416,18 @@ async function runQueue(run) {
         const tab = await chrome.tabs.create({ url: j.applyUrl, active: true });
         await setTabJob(tab.id, j.id);
         result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
+        if (result === 'login') {
+          // sites where you have (or will make) your own account: the tab stays open for you to sign in
+          const { givenUp = {} } = await chrome.storage.local.get('givenUp');
+          givenUp[j.id] = chrome.runtime.getManifest().version;
+          await chrome.storage.local.set({ givenUp });
+          try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(lastTab)).url }) }); } catch (e) { /* ignore */ }
+          await log(`${j.company}: needs you to sign in or create an account. I left that tab open: sign in there, then press "Do this tab".`, 'warn');
+          run.tally['needs-you'] = (run.tally['needs-you'] || 0) + 1;
+          run.next++;
+          await chrome.storage.local.set({ activeRun: run });
+          continue;
+        }
         if (result === 'needs-you' || result === 'filled') {
           await snap(lastTab, j.company);
           // you asked for no half-done forms: close it, and don't try this job again until the extension changes
