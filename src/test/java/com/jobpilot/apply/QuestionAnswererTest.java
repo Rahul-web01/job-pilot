@@ -244,4 +244,13 @@ class QuestionAnswererTest {
         assertThat(q.answer("Do you have hands-on experience with Spring Boot?").text()).isEqualTo("Yes");
         assertThat(q.answer("Which gender do you identify with?").text()).isEqualTo("Prefer not to say");
     }
+
+    @org.junit.jupiter.api.Test
+    void officeQuestionWithThePlaceFirst() {
+        var p = profile();
+        p.setSkipLocations("mumbai");
+        var q = new QuestionAnswerer(p, job("Hevo Data", "Bangalore, India"));
+        assertThat(q.answer("This is a 5 day work from office from HSR Layout, BLR. Would that be comfortable for you?").text()).isEqualTo("Yes");
+        assertThat(q.answer("This role is work from office in Mumbai. Are you okay with it?").text()).isEqualTo("No");
+    }
 }

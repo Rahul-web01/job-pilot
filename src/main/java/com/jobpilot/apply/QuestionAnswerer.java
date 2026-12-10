@@ -207,6 +207,14 @@ public class QuestionAnswerer {
         }
         java.util.regex.Matcher place = Pattern.compile("(?:comfortable|okay|ok|fine|open|willing|happy|able|ready)\\b.*?\\b(?:work(?:ing)?|based|located|relocat\\w*|commut\\w*|join(?:ing)?)\\s+"
                 + "(?:from|in|at|out of|to)\\s+(?:our\\s+|the\\s+)?(.+)").matcher(l);
+        // "This is a 5 day work from office from HSR Layout, BLR. Would that be comfortable?": the place comes first
+        java.util.regex.Matcher before = Pattern.compile("(?:work(?:ing)? from (?:the |our )?office|wfo|on-?site|in-?office)\\b.*?\\b(?:from|in|at)\\s+(.+?)[.?!].*\\b(?:comfortable|okay|ok|fine|open|willing|able)\\b").matcher(l);
+        if (!place.find() && before.find()) {
+            String where = before.group(1);
+            boolean skipped = Profile.lines(p.getSkipLocations()).stream().anyMatch(s -> !s.isBlank() && where.contains(s.toLowerCase(Locale.ROOT)));
+            return yesNoAnswer(!skipped, Source.PROFILE);
+        }
+        place.reset();
         if (place.find()) {
             // a place you skip (e.g. Bangalore) is a no; anywhere else is a yes
             String where = place.group(1);
