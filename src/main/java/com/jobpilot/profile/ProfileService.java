@@ -83,6 +83,8 @@ public class ProfileService {
         p.setKekaCompanies(normalizeKeka(form.getKekaCompanies()));
         p.setSmartRecruitersCompanies(normalizeSlugs(form.getSmartRecruitersCompanies()));
         p.setManatalCompanies(normalizeManatal(form.getManatalCompanies()));
+        p.setRecruiteeCompanies(normalizeSlugs(form.getRecruiteeCompanies()));
+        p.setBreezyCompanies(normalizeSlugs(form.getBreezyCompanies()));
         p.setSmtpEmail(clean(form.getSmtpEmail()));
         // The password box is always shown empty: keep the saved one unless a new one is typed
         if (form.getSmtpPassword() != null && !form.getSmtpPassword().isBlank()) {
@@ -114,6 +116,42 @@ public class ProfileService {
         p.setAutoMaxPerRun(maxPerRun);
         p.setAutoMaxWaiting(maxWaiting);
         return repo.save(p);
+    }
+
+    /**
+     * Adds discovered companies to your lists (board name -> company), skipping ones already there.
+     * Returns the ones that were new.
+     */
+    @Transactional
+    public synchronized java.util.List<java.util.Map.Entry<String, String>> addCompanies(java.util.List<java.util.Map.Entry<String, String>> found) {
+        Profile p = get();
+        java.util.List<java.util.Map.Entry<String, String>> added = new java.util.ArrayList<>();
+        for (var f : found) {
+            String company = f.getValue();
+            switch (f.getKey()) {
+                case "GREENHOUSE" -> { if (add(p.getGreenhouseBoards(), company, p::setGreenhouseBoards)) added.add(f); }
+                case "LEVER" -> { if (add(p.getLeverCompanies(), company, p::setLeverCompanies)) added.add(f); }
+                case "ASHBY" -> { if (add(p.getAshbyBoards(), company, p::setAshbyBoards)) added.add(f); }
+                case "MANATAL" -> { if (add(p.getManatalCompanies(), company, p::setManatalCompanies)) added.add(f); }
+                case "RECRUITEE" -> { if (add(p.getRecruiteeCompanies(), company, p::setRecruiteeCompanies)) added.add(f); }
+                case "BREEZY" -> { if (add(p.getBreezyCompanies(), company, p::setBreezyCompanies)) added.add(f); }
+                default -> { }
+            }
+        }
+        if (!added.isEmpty()) {
+            repo.save(p);
+        }
+        return added;
+    }
+
+    private static boolean add(String list, String company, java.util.function.Consumer<String> set) {
+        java.util.List<String> items = new java.util.ArrayList<>(Profile.lines(list));
+        if (items.stream().anyMatch(i -> i.equalsIgnoreCase(company))) {
+            return false;
+        }
+        items.add(company);
+        set.accept(Profile.join(items));
+        return true;
     }
 
     @Transactional

@@ -36,10 +36,12 @@ public class LinkApplyService {
 
     private final JobRepository jobs;
     private final TailorService tailor;
+    private final com.jobpilot.source.CompanyDiscovery discovery;
     /** Hands finished jobs to the extension (set by the web layer, which owns the extension's run queue). */
     private volatile Consumer<List<Long>> sendToExtension = ids -> { };
 
-    public LinkApplyService(JobRepository jobs, TailorService tailor) {
+    public LinkApplyService(JobRepository jobs, TailorService tailor, com.jobpilot.source.CompanyDiscovery discovery) {
+        this.discovery = discovery;
         this.jobs = jobs;
         this.tailor = tailor;
     }
@@ -67,6 +69,7 @@ public class LinkApplyService {
         List<String> problems = new ArrayList<>();
         for (String link : links(text)) {
             try {
+                discovery.learn(link);
                 Job job = jobs.findByExternalKey("link:" + link).orElse(null);
                 if (job != null && job.getStatus() == JobStatus.APPLIED) {
                     problems.add(link + ": you already applied to this one.");
@@ -97,6 +100,7 @@ public class LinkApplyService {
      */
     public Job fromBrowser(String url, String title, String text) {
         String link = url == null ? "" : url.strip();
+        discovery.learn(link);
         Job existing = jobs.findByExternalKey("link:" + link).orElse(null);
         if (existing != null) {
             return existing;

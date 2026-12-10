@@ -36,12 +36,14 @@ public class JobSearchService {
     private final JobRepository jobs;
     private final ProfileService profiles;
     private final ApplicationEventPublisher events;
+    private final com.jobpilot.source.CompanyDiscovery discovery;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile RunSummary lastRun;
 
     public JobSearchService(List<JobSource> sources, JobMatcher matcher, JobRepository jobs, ProfileService profiles,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, com.jobpilot.source.CompanyDiscovery discovery) {
         this.events = events;
+        this.discovery = discovery;
         this.sources = sources;
         this.matcher = matcher;
         this.jobs = jobs;
@@ -84,6 +86,14 @@ public class JobSearchService {
                 int[] counts = new int[3];
                 List<JobPosting> postings = source.fetch(profile);
                 counts[0] = postings.size();
+                // links in jobs to companies on no-login hiring tools: those companies get searched from now on
+                for (JobPosting p : postings) {
+                    try {
+                        discovery.learn(p.url() + "\n" + (p.description() == null ? "" : p.description()));
+                    } catch (Exception e) {
+                        log.debug("Discovery failed for {}: {}", p.url(), e.getMessage());
+                    }
+                }
                 for (JobPosting p : postings) {
                     if (profile.tooOld(p.postedAt())) {
                         continue; // you only want recent postings

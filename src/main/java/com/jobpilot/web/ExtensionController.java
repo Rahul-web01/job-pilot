@@ -50,13 +50,16 @@ public class ExtensionController {
     private final PdfService pdfs;
     private final com.jobpilot.source.ManatalSource manatal;
     private final com.jobpilot.apply.LinkApplyService links;
+    private final com.jobpilot.source.CompanyDiscovery discovery;
 
     /** The job whose form you opened last from JobPilot, so the extension knows which job a page belongs to. */
     private volatile Long lastOpened;
     private volatile Instant lastOpenedAt = Instant.EPOCH;
 
     public ExtensionController(JobRepository jobs, ProfileService profiles, ApplyService apply, PdfService pdfs,
-            com.jobpilot.apply.LinkApplyService links, com.jobpilot.source.ManatalSource manatal) {
+            com.jobpilot.apply.LinkApplyService links, com.jobpilot.source.ManatalSource manatal,
+            com.jobpilot.source.CompanyDiscovery discovery) {
+        this.discovery = discovery;
         this.manatal = manatal;
         this.jobs = jobs;
         this.profiles = profiles;
@@ -329,6 +332,17 @@ public class ExtensionController {
         check(header);
         var added = links.add(req.text());
         return Map.of("added", added.jobs().size(), "problems", added.problems());
+    }
+
+    public record DiscoverRequest(String url) {
+    }
+
+    /** The extension reached a company's form (often via a job board): that company's other jobs get searched too. */
+    @PostMapping("/api/ext/discover")
+    @ResponseBody
+    public Map<String, Object> discover(@RequestHeader(value = HEADER, required = false) String header, @RequestBody DiscoverRequest req) {
+        check(header);
+        return Map.of("added", discovery.learn(req.url()).stream().map(f -> f.board() + ":" + f.company()).toList());
     }
 
     /** You submitted the form: marks the job Applied. */

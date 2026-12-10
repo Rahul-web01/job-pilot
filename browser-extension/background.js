@@ -207,6 +207,8 @@ async function runTab(tabId, jobId, opts, name) {
     }
     // a job board's date can be a re-listing date: on a Manatal page, ask JobPilot how old the posting really is
     const here = (await chrome.tabs.get(tabId)).url || '';
+    // the company's own hiring site: JobPilot adds the company so its other jobs get searched too
+    api('/api/ext/discover', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: here }) }).catch(() => {});
     if (!opts.yourChoice && /careers-page\.com\/[^/]+\/job\//.test(here)) {
       try {
         const age = await (await api(`/api/ext/jobs/${jobId}/posting-age?url=${encodeURIComponent(here)}`)).json();
