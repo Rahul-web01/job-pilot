@@ -253,4 +253,15 @@ class QuestionAnswererTest {
         assertThat(q.answer("This is a 5 day work from office from HSR Layout, BLR. Would that be comfortable for you?").text()).isEqualTo("Yes");
         assertThat(q.answer("This role is work from office in Mumbai. Are you okay with it?").text()).isEqualTo("No");
     }
+
+    @org.junit.jupiter.api.Test
+    void noticeOrStartDateAndCodingExperience() {
+        var p = profile();
+        p.setNoticePeriod("Immediate");
+        p.setFullTimeStart(null);
+        p.setResumeText("Java Full Stack Developer Intern at Adyapan. Built an Employee Management System.");
+        var q = new QuestionAnswerer(p, job("Zenara Health", "Remote (India)"));
+        assertThat(q.answer("What is your notice period / earliest start date?").text()).isEqualTo("Immediate");
+        assertThat(q.answer("Do you have software engineering experience writing, debugging, and maintaining code?").text()).isEqualTo("Yes");
+    }
 }

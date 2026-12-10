@@ -200,7 +200,11 @@ public class QuestionAnswerer {
         }
         // ---- Availability ----
         if (has(l, "available to start|start (full-time|working)|when (can|could|are) you (start|available)|earliest start|start date$|availability to start")) {
-            return set(p.getFullTimeStart()) ? startAnswer(p.getFullTimeStart(), l) : EMPTY;
+            if (set(p.getFullTimeStart())) {
+                return startAnswer(p.getFullTimeStart(), l);
+            }
+            // "notice period / earliest start date" with no start date saved: your notice period answers it
+            return set(p.getNoticePeriod()) && has(l, "notice|earliest|soon|when") ? Answer.of(p.getNoticePeriod(), Source.PROFILE) : EMPTY;
         }
         if (has(l, "intern") && has(l, "available|availability|full-time|6-month|six month|duration|months")) {
             return set(p.getInternshipAvailable()) ? yesNoAnswer(yes(p.getInternshipAvailable()), Source.PROFILE) : EMPTY;
@@ -274,6 +278,11 @@ public class QuestionAnswerer {
             if (OTHER_TECH.matcher(asked).find()) {
                 return yesNoAnswer(false, Source.PROFILE);
             }
+        }
+        // "Do you have software engineering experience writing, debugging and maintaining code?": internships count
+        if (has(l, "^(do|have) you (have )?(any )?(professional |prior |hands-on |real-world |practical )?(software (engineering|development)|programming|coding|development) experience")
+                && set(p.getResumeText())) {
+            return yesNoAnswer(has(norm(p.getResumeText()), "intern|developer|engineer|project"), Source.PROFILE);
         }
         // ---- Work ----
         if (has(l, "(current|previous|most recent|last) (or previous )?(employer|company|organi[sz]ation)|name of (your )?(current )?(employer|company|organi[sz]ation)")) {
