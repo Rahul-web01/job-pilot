@@ -216,8 +216,8 @@ async function runTab(tabId, jobId, opts, name) {
         }
       } catch (e) { /* can't tell: carry on */ }
     }
-    let place = opts.yourChoice ? null : (await inPage(tabId, skippedPlace, [], false)).map(r => r.result).find(Boolean);
-    if (place && opts.paidEnough && /bangalore|bengaluru/i.test(place)) place = null; // pays enough to be worth Bangalore
+    let place = opts.yourChoice ? null : (await inPage(tabId, skippedPlace, [opts.skipPlaces || []], false)).map(r => r.result).find(Boolean);
+    if (place && opts.paidEnough) place = null; // pays enough to be worth that place
     if (place) {
       try { await api(`/api/ext/jobs/${jobId}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: `The company's page says ${place}.` }) }); } catch (e) { /* ignore */ }
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
@@ -334,9 +334,10 @@ async function runMany(items, opts) {
 }
 
 /** Jobs worth applying to right now: India or worldwide, not Bangalore/Mumbai, not senior, best first. */
-function suitable(j) {
+function suitable(j, skip) {
   const loc = j.location || '', title = j.title || '';
-  if (/mumbai/i.test(loc) || (/bangalore|bengaluru/i.test(loc) && !j.paidEnoughThere)) return false;
+  // the places on your Profile's skip list (unless this job pays enough to be worth it)
+  if ((skip || []).some(p => p && loc.toLowerCase().includes(p.toLowerCase())) && !j.paidEnoughThere) return false;
   if (!/india|worldwide/i.test(loc)) return false;
   if (/senior|staff|\blead\b|principal|architect|manager|\bonly\b|\b([5-9]|1[0-9])\s*(\+|-|to)\s*\d*\s*(years|yrs)/i.test(title)) return false;
   if (/sihamco/i.test(j.company || '')) return false; // Riyadh, needs a passport
@@ -372,6 +373,7 @@ async function snapNow(tabId, name) {
 async function applyQueue(count, opts, ids) {
   const l = await lookup('');
   if (ids && ids.length) {
+    opts = { ...opts, skipPlaces: l.skipPlaces || [] };
     const want = new Set(ids.map(Number));
     const picked = l.jobs.filter(j => want.has(j.id));
     await log(`[v${chrome.runtime.getManifest().version}] Applying to ${picked.length} chosen jobs.`);
@@ -383,7 +385,8 @@ async function applyQueue(count, opts, ids) {
   const { givenUp = {} } = await chrome.storage.local.get('givenUp');
   const version = chrome.runtime.getManifest().version;
   for (const id of Object.keys(givenUp)) if (givenUp[id] === version) open.add(Number(id));
-  const queue = l.jobs.filter(suitable).filter(j => !open.has(j.id)).filter(j => {
+  opts = { ...opts, skipPlaces: l.skipPlaces || [] };
+  const queue = l.jobs.filter(j => suitable(j, l.skipPlaces)).filter(j => !open.has(j.id)).filter(j => {
     const key = (j.company || '').split(/\s+/)[0].toLowerCase() + '|' + (j.title || '').toLowerCase();
     return !seen.has(key) && seen.add(key);
   }).slice(0, count);

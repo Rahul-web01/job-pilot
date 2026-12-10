@@ -10,6 +10,9 @@ H="X-JobPilot: extension"
 H2=$(ls ~/.m2/repository/com/h2database/h2/*/h2-*.jar | tail -1)
 sql() { java -cp "$H2" org.h2.tools.Shell -url "jdbc:h2:file:./data/jobpilot;AUTO_SERVER=TRUE" -user sa -password "" -sql "$1" 2>&1; }
 TRIED=data/apply-until-tried.txt
+# your Profile's 'Only jobs posted in the last (days)'
+AGE=$(sql "select coalesce(max_job_age_days, 45) from profile" | sed -n 2p | tr -d ' ')
+AGE=${AGE:-45}
 touch "$TRIED"
 for round in $(seq 1 120); do
   applied=$(sql "select count(*) from job where status in ('APPLIED','EMAILED','INTERVIEW','OFFER','REJECTED') and status_changed_at > TIMESTAMP '$SINCE'" | sed -n 2p | tr -d ' ')
@@ -18,8 +21,8 @@ for round in $(seq 1 120); do
   need=$((TARGET - applied))
   batch=$(( need < 5 ? need : 5 ))
   ids=$(sql "select id from job where source in ('manatal','himalayas','link','lever','greenhouse','ashby','workable','smartrecruiters') and status in ('SHORTLISTED','TAILORED') and tailor_state='DONE'
-      and (posted_at is null or posted_at > DATEADD('DAY', -45, CURRENT_TIMESTAMP))
-      and lower(location) like '%india%' and lower(location) not like '%mumbai%'
+      and (posted_at is null or posted_at > DATEADD('DAY', -$AGE, CURRENT_TIMESTAMP))
+      and lower(location) like '%india%'
       and not regexp_like(lower(title), '\\.net|dotnet|c#|php|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|senior|lead|architect|manager')
       order by case source when 'manatal' then 0 else 1 end, score desc" | grep -E '^[0-9]+ *$' | tr -d ' ' | grep -vxF -f "$TRIED" | head -$batch | paste -sd,)
   if [ -z "$ids" ]; then

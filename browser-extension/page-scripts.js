@@ -395,9 +395,11 @@ function clickApply() {
 }
 
 /** Where the job's own page says it is, if that's a place you skip (Bangalore, Mumbai). */
-function skippedPlace() {
+function skippedPlace(places) {
   const top = ((document.body && document.body.innerText) || '').slice(0, 1500);
-  const m = top.match(/\b(bengaluru|bangalore|mumbai)\b/i);
+  const list = (places || []).filter(Boolean).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!list.length) return null;
+  const m = top.match(new RegExp('\\b(' + list.join('|') + ')\\b', 'i'));
   return m ? m[1] : null;
 }
 

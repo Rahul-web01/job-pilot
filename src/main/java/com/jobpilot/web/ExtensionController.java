@@ -88,7 +88,8 @@ public class ExtensionController {
             boolean chosenByYou, boolean paidEnoughThere) {
     }
 
-    public record Lookup(JobInfo match, boolean exact, List<JobInfo> jobs, boolean hasPhoto) {
+    /** skipPlaces: the places on your Profile that the extension should skip too. */
+    public record Lookup(JobInfo match, boolean exact, List<JobInfo> jobs, boolean hasPhoto, List<String> skipPlaces) {
     }
 
     /** Which job the page at {@code url} belongs to (if JobPilot can tell), plus every job ready to apply to. */
@@ -110,7 +111,8 @@ public class ExtensionController {
         if (match == null && lastOpened != null && Duration.between(lastOpenedAt, Instant.now()).toHours() < 3) {
             match = jobs.findById(lastOpened).orElse(null);
         }
-        return new Lookup(match == null ? null : info(match), exact, ready.stream().map(this::info).toList(), profiles.photo() != null);
+        return new Lookup(match == null ? null : info(match), exact, ready.stream().map(this::info).toList(), profiles.photo() != null,
+                Profile.lines(profiles.get().getSkipLocations()));
     }
 
     public record AnswersRequest(List<ApplyService.FormField> fields, boolean useAi) {
