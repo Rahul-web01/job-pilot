@@ -85,6 +85,8 @@ public class ProfileService {
         p.setManatalCompanies(normalizeManatal(form.getManatalCompanies()));
         p.setRecruiteeCompanies(normalizeSlugs(form.getRecruiteeCompanies()));
         p.setBreezyCompanies(normalizeSlugs(form.getBreezyCompanies()));
+        p.setPinpointCompanies(normalizeSlugs(form.getPinpointCompanies()));
+        p.setRipplingCompanies(normalizeSlugs(form.getRipplingCompanies()));
         p.setWorkdaySites(Profile.join(Profile.lines(form.getWorkdaySites()).stream().map(String::strip)
                 .map(x -> x.replaceAll("^https?://", "").replace(".myworkdayjobs.com", "").replaceAll("/(en-US|[a-z]{2}-[A-Z]{2})/", "/"))
                 .map(x -> x.replaceAll("/job/.*$", "").replaceAll("/+$", "")).filter(x -> x.matches("[a-z0-9-]+\\.wd\\d+/[A-Za-z0-9_-]+")).distinct().toList()));
@@ -140,6 +142,8 @@ public class ProfileService {
                 case "MANATAL" -> { if (add(p.getManatalCompanies(), company, p::setManatalCompanies)) added.add(f); }
                 case "RECRUITEE" -> { if (add(p.getRecruiteeCompanies(), company, p::setRecruiteeCompanies)) added.add(f); }
                 case "BREEZY" -> { if (add(p.getBreezyCompanies(), company, p::setBreezyCompanies)) added.add(f); }
+                case "PINPOINT" -> { if (add(p.getPinpointCompanies(), company, p::setPinpointCompanies)) added.add(f); }
+                case "RIPPLING" -> { if (add(p.getRipplingCompanies(), company, p::setRipplingCompanies)) added.add(f); }
                 default -> { }
             }
         }

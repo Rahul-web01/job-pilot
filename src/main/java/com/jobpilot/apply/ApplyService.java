@@ -113,6 +113,12 @@ public class ApplyService {
         if ("ashby".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/application")) {
             return job.getUrl() + "/application";
         }
+        if ("pinpoint".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/applications/new")) {
+            return job.getUrl() + "/applications/new";
+        }
+        if ("rippling".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/apply")) {
+            return job.getUrl() + "/apply";
+        }
         if ("recruitee".equals(job.getSource()) && job.getUrl() != null && !job.getUrl().endsWith("/c/new")) {
             return job.getUrl() + "/c/new";
         }

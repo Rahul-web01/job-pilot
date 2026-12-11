@@ -27,7 +27,7 @@ public class CompanyDiscovery {
     private static final Logger log = LoggerFactory.getLogger(CompanyDiscovery.class);
 
     /** Which Profile list a hiring tool's companies go in. */
-    public enum Board { GREENHOUSE, LEVER, ASHBY, MANATAL, RECRUITEE, BREEZY }
+    public enum Board { GREENHOUSE, LEVER, ASHBY, MANATAL, RECRUITEE, BREEZY, PINPOINT, RIPPLING }
 
     public record Found(Board board, String company) {
     }
@@ -40,6 +40,8 @@ public class CompanyDiscovery {
         LINKS.put(Board.MANATAL, Pattern.compile("(?:www\\.)?careers-page\\.com/([a-z0-9_-]+)/(?:job/|$|\\?|#)"));
         LINKS.put(Board.RECRUITEE, Pattern.compile("(?<![a-z0-9-])([a-z0-9-]+)\\.recruitee\\.com"));
         LINKS.put(Board.BREEZY, Pattern.compile("(?<![a-z0-9-])([a-z0-9-]+)\\.breezy\\.hr"));
+        LINKS.put(Board.PINPOINT, Pattern.compile("(?<![a-z0-9-])([a-z0-9-]+)\\.pinpointhq\\.com"));
+        LINKS.put(Board.RIPPLING, Pattern.compile("ats\\.rippling\\.com/(?:[a-z]{2}-[a-z]{2}/)?([a-z0-9_-]+)/jobs"));
     }
     /** Words that sit where a company name goes in some links but aren't companies. */
     private static final Set<String> NOT_COMPANIES = Set.of("embed", "api", "www", "jobs", "job", "careers", "career", "app", "apply",
