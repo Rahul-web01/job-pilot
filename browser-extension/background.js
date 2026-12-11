@@ -191,6 +191,16 @@ async function runTab(tabId, jobId, opts, name) {
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
     if (!opts.background) await chrome.tabs.update(tabId, { active: true });
+    // sites that only draw their form while the page is visible (Wellfound's animated pop-up): a small window of
+    // their own, opened behind yours without taking focus, counts as visible; your own window stays in front
+    try {
+      const u = (await chrome.tabs.get(tabId)).url || (await chrome.tabs.get(tabId)).pendingUrl || '';
+      if (opts.background && /wellfound\.com/.test(u)) {
+        await chrome.windows.create({ tabId, focused: false, state: 'normal', width: 1000, height: 800, left: 40, top: 40 });
+        await keepYourTabInFront();
+        if (yourTab != null) { try { await chrome.windows.update((await chrome.tabs.get(yourTab)).windowId, { focused: true }); } catch (e) { /* fine */ } }
+      }
+    } catch (e) { /* stay where it is */ }
     await waitForLoad(tabId);
     const files = {
       resume: await file(jobId, 'resume'),
@@ -216,7 +226,10 @@ async function runTab(tabId, jobId, opts, name) {
           window.open = function (u, ...rest) { if (u) keep(u); const w = original.call(window, u, ...rest); return w; };
         } });
       } catch (e) { /* page we may not touch */ }
-      let pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      let pressed = null;
+      // Wellfound opens its form only on a real click: made through Chrome's debugging interface (a bar shows briefly)
+      if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) pressed = await realClickApply(tabId);
+      if (!pressed) pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
       for (let w = 0; !pressed && w < 3; w++) { // a page still drawing its buttons
         await sleep(3000);
         pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
@@ -224,6 +237,7 @@ async function runTab(tabId, jobId, opts, name) {
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       await log(`${name}: pressed "${pressed}".`);
       await sleep(2500);
+      if (/real click/.test(pressed) && await readOne(tabId, () => [...document.querySelectorAll('textarea')].some(t => t.getBoundingClientRect().width > 0), [])) break;
       // the pop-up was blocked (no new tab): go to the address it wanted, in this tab
       if (!(await chrome.tabs.query({})).some(t => !before.has(t.id))) {
         const wanted = await readOne(tabId, () => document.documentElement.dataset.jobpilotOpen || sessionStorage.getItem('jobpilotOpen'), []);
@@ -271,6 +285,8 @@ async function runTab(tabId, jobId, opts, name) {
       return 'skipped';
     }
     let fixedOnce = false;
+    let noteWritten = false;
+    if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) noteWritten = await writeNote(tabId, jobId, name);
     for (let step = 1; step <= 6; step++) {
       // files only on the first page: attaching again would make some sites read the resume again and reset the form
       let r = await fillOnce(tabId, jobId, opts, step === 1 ? files : {});
@@ -284,7 +300,7 @@ async function runTab(tabId, jobId, opts, name) {
       if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
-      if (!r.filled && !r.attached.length) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (!r.filled && !r.attached.length && !noteWritten) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
       if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
       await log(line + '.');
@@ -606,6 +622,58 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe' };
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
+
+/** Wellfound's application is one note to the company: JobPilot writes it for this job, it goes in the box. */
+async function writeNote(tabId, jobId, name) {
+  try {
+    const [a] = await (await api(`/api/ext/jobs/${jobId}/answers`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: [{ label: 'Write a short note to the hiring team: why you are interested in this role and a good fit (3-5 sentences)', kind: 'textarea', required: true, options: [] }], useAi: true }) })).json();
+    const text = a && (a.answer || a.value || a.text);
+    if (!text) return false;
+    const ok = await readOne(tabId, t => {
+      const box = [...document.querySelectorAll('textarea')].find(x => x.getBoundingClientRect().width > 0 && !x.value.trim());
+      if (!box) return false;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, t);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    }, [text]);
+    if (ok) await log(`${name}: wrote the note to the company.`);
+    return ok;
+  } catch (e) { return false; }
+}
+
+/** Presses the page's Apply button with a real mouse click (some sites ignore clicks made by scripts). */
+async function realClickApply(tabId) {
+  const box = await readOne(tabId, () => {
+    const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const b = [...document.querySelectorAll('button, a, [role=button]')].filter(vis)
+      .find(e => /^apply( now)?$/i.test((e.innerText || '').trim()) && !e.closest('nav, header'));
+    if (!b) return null;
+    b.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return new Promise(done => setTimeout(() => { // let any smooth scrolling settle before measuring
+      const r = b.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      done({ x: r.left + r.width / 2, y: r.top + r.height / 2, label: (b.innerText || '').trim(), covered: !!(top && !b.contains(top) && !top.contains(b)),
+        coverer: top ? (top.tagName + ' ' + (top.innerText || '').slice(0, 40)) : '' });
+    }, 900));
+  }, []);
+  if (box && box.covered) await log(`the Apply button is covered by: ${box.coverer}`);
+  if (!box) return null;
+  const target = { tabId };
+  try {
+    await chrome.debugger.attach(target, '1.3');
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
+    }
+  } catch (e) {
+    await log(`couldn't make a real click: ${e.message}`, 'warn');
+    return null;
+  } finally {
+    try { await chrome.debugger.detach(target); } catch (e) { /* detached */ }
+  }
+  return box.label + ' (real click)';
+}
 
 async function freshTab(old, url) {
   const t = await chrome.tabs.create({ url, active: false, index: old ? old.index : undefined });

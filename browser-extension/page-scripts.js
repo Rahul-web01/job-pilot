@@ -427,6 +427,8 @@ function clickApply() {
     /^(easy|quick) apply$|^i'?m interested$/i,
     /^apply( now| here| online)?$/i,
   ];
+  // Wellfound: "Apply now" opens the application (a plain "Apply" there is a heading/tab)
+  if (/wellfound\.com$/.test(location.hostname)) ranked.unshift(/^apply now$/i);
   // on LinkedIn and Naukri, never their own one-click apply: only the button to the company's own site
   if (/(^|\.)(linkedin\.com|naukri\.com)$/.test(location.hostname)) {
     ranked.splice(0, ranked.length, /^continue( to apply)?$/i, /^apply on (the )?company('?s)? (site|website)$/i, ...(/linkedin/.test(location.hostname) ? [/^apply$/i] : []));
@@ -437,6 +439,13 @@ function clickApply() {
   for (const re of ranked) { hit = all.find(el => re.test(label(el))); if (hit) break; }
   if (!hit) return null;
   if (hit.tagName === 'A' && hit.target === '_blank' && hit.href) { location.href = hit.href; return label(hit); }
+  // a full mouse press (some sites, e.g. Wellfound, open their form on pointer events, not a bare click)
+  const r = hit.getBoundingClientRect();
+  const at = { bubbles: true, cancelable: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
+  hit.scrollIntoView({ block: 'center' });
+  for (const type of ['pointerover', 'pointerenter', 'mouseover', 'pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+    hit.dispatchEvent(type.startsWith('pointer') ? new PointerEvent(type, { ...at, pointerType: 'mouse', isPrimary: true }) : new MouseEvent(type, at));
+  }
   hit.click();
   return label(hit);
 }
@@ -626,7 +635,7 @@ function readJobPage(board) {
   const body = (document.body.innerText || '');
   let title = txt('h1');
   let company = '', place = '', text = '', easy = false, external = false;
-  const closed = /no longer accepting applications|this job is no longer available|job (has )?expired|position (has been )?filled/i.test(body.slice(0, 6000));
+  const closed = /not accepting applications|no longer accepting applications|this job is no longer available|job (has )?expired|position (has been )?filled/i.test(body.slice(0, 6000));
   // "Applied" on a button (not the site's own "Applied" menu tab, which is a link)
   const applied = [...document.querySelectorAll('button, [role=button]')].filter(visible)
     .some(e => /^applied\b/i.test((e.innerText || '').trim()) && !e.closest('nav, header'));
