@@ -141,4 +141,14 @@ class JobMatcherExperienceTest {
         assertThat(eval(fresher, "Java Developer", "3+ years of experience in Java.").keep()).isFalse();
         assertThat(eval(fresher, "Senior Java Developer", "Java").keep()).isFalse();
     }
+
+    @Test
+    void remoteSomewhereElseIsNotRemoteForYou() {
+        var places = java.util.List.of("india", "remote");
+        assertThat(JobMatcher.locationMatches("Vietnam; Remote", places)).isFalse();
+        assertThat(JobMatcher.locationMatches("Seoul, Korea, South Korea; Remote", places)).isFalse();
+        assertThat(JobMatcher.locationMatches("India; Remote", places)).isTrue();
+        assertThat(JobMatcher.locationMatches("Remote (Bangladesh, India, Philippines)", places)).isTrue();
+        assertThat(JobMatcher.locationMatches("Remote (Worldwide)", places)).isTrue();
+    }
 }

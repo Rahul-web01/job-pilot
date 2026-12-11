@@ -184,7 +184,12 @@ public class JobMatcher {
     /** Places outside India that "Remote - …" jobs are often limited to. */
     private static final Pattern FOREIGN = Pattern.compile("\\b(usa|us|u\\.s\\.|united states|uk|united kingdom|canada|europe|eu|emea|"
             + "americas?|amer|latam|north america|germany|ireland|netherlands|spain|france|poland|portugal|romania|singapore|"
-            + "australia|japan|brazil|mexico|macedonia|israel|uae|dubai)\\b", Pattern.CASE_INSENSITIVE);
+            + "australia|japan|brazil|mexico|macedonia|israel|uae|dubai|vietnam|philippines|hong kong|korea|south korea|china|taiwan|"
+            + "malaysia|thailand|indonesia|austria|sweden|norway|denmark|finland|switzerland|belgium|italy|czech|hungary|ukraine|"
+            + "turkey|egypt|nigeria|kenya|south africa|pakistan|bangladesh|sri lanka|nepal|new zealand|argentina|colombia|chile|peru|"
+            + "saudi|qatar|kuwait|bahrain|oman|estonia|lithuania|latvia|greece|serbia|croatia|bulgaria|slovakia|slovenia|cyprus|malta|"
+            + "luxembourg|iceland|morocco|tunisia|ghana|uganda|tanzania|ethiopia|cambodia|myanmar|mongolia|kazakhstan|georgia|armenia)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * True if the job is somewhere you want to work. "Remote" only counts when the job doesn't limit it to another
@@ -203,7 +208,8 @@ public class JobMatcher {
             }
             other = true;
         }
-        return other && !FOREIGN.matcher(loc).find();
+        // "Remote (Bangladesh, India, Philippines)" names India: fine; "Vietnam; Remote" doesn't
+        return other && (!FOREIGN.matcher(loc).find() || containsWord(loc, "india"));
     }
 
     /** True if the title is one you're looking for and has none of your words to skip (used to fetch fewer details). */
