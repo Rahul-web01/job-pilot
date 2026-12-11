@@ -425,7 +425,7 @@ function pageState(successBefore) {
     || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname);
   const said = (text.match(new RegExp('[^.!\\n]{0,80}(' + success.source + ')[^.!\\n]{0,80}', 'i')) || [''])[0].replace(/\s+/g, ' ').trim();
   const wellfoundApplied = /wellfound\.com$/.test(location.hostname)
-    && [...deepAll('button, [role=button]')].some(b => visible(b) && /^applied$/i.test((b.innerText || '').trim()) && !b.closest('nav, header'));
+    && [...deepAll('button, [role=button]')].some(b => visible(b) && /^\W*applied$/i.test((b.innerText || '').trim()) && !b.closest('nav, header'));
   return { said: said || (wellfoundApplied ? 'Wellfound shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
     errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };
 }
@@ -654,7 +654,7 @@ function readJobPage(board) {
   const closed = /not accepting applications|no longer accepting applications|this job is no longer available|job (has )?expired|position (has been )?filled/i.test(body.slice(0, 6000));
   // "Applied" on a button (not the site's own "Applied" menu tab, which is a link)
   const applied = [...document.querySelectorAll('button, [role=button]')].filter(visible)
-    .some(e => /^applied\b/i.test((e.innerText || '').trim()) && !e.closest('nav, header'));
+    .some(e => /^\W*applied\b/i.test((e.innerText || '').trim()) && !e.closest('nav, header'));
   if (board === 'linkedin') {
     company = txt('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, [class*="top-card"] a[href*="/company/"]');
     const line = txt('.job-details-jobs-unified-top-card__primary-description-container, .job-details-jobs-unified-top-card__tertiary-description-container, .topcard__flavor-row');
