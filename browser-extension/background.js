@@ -212,6 +212,12 @@ async function runTab(tabId, jobId, opts, name) {
     for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && s.textLen < 200; i++) { await sleep(2000); s = await state(tabId, false); }
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
+    // already sent earlier (Wellfound shows "Applied" on the job): record it
+    if (/wellfound\.com/.test(s.url || '') && /Applied/.test(s.said || '')) {
+      await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ evidence: s.said, url: s.url }) });
+      await log(`${name}: Wellfound shows this job as Applied. Marked Applied in JobPilot.`, 'ok');
+      return 'applied';
+    }
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
     const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');

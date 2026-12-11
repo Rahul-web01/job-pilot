@@ -345,7 +345,21 @@ async function fillFields(plan, files, opts) {
     const hit = options.find(o => norm(o.innerText).startsWith(want) && /india/i.test(o.innerText))
       || options.find(o => norm(o.innerText).startsWith(want))
       || deepAll('[role=option], li, a, button, span').filter(shown).find(o => /fill (it )?in manually|enter (it )?manually|use .{0,60}as (typed|is)|add ["“]|can'?t find|cannot find/i.test(o.innerText || ''));
-    if (hit) { hit.click(); report.filled++; await sleep(500); }
+    if (hit) { hit.click(); report.filled++; await sleep(500); continue; }
+    // no suggestion for the full name (e.g. a college listed as "BBD University, Lucknow"): type its first two words
+    // and take only a suggestion that contains them all, so it's never someone else's institution
+    const words = want.split(' ').filter(w => w.length > 2).slice(0, 2);
+    if (words.length === 2 && /institution|university|college|school/i.test((el.getAttribute('aria-label') || '') + ' ' + (el.name || '') + ' ' + (el.id || '') + ' ' + v)) {
+      setValue(el, '');
+      await sleep(200);
+      setValue(el, v.split(/\s+/).slice(0, 2).join(' '));
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      await sleep(1500);
+      const near = deepAll('[role=option], [role=listbox] li, li, div, span').filter(o => shown(o) && o !== el && !o.contains(el) && (o.innerText || '').length < 120 && !o.querySelector('li, div')
+        && words.every(w => norm(o.innerText).includes(w)));
+      if (near[0]) { near[0].click(); report.filled++; await sleep(500); }
+      else { setValue(el, v); } // put the full name back
+    }
   }
   // boxes the site still calls invalid although they hold text, where it wants a suggestion picked (Institution, Company)
   for (const el of deepAll('input[aria-invalid=true]').filter(e => shown(e) && e.value && e.value.trim())) {
@@ -410,7 +424,9 @@ function pageState(successBefore) {
   const login = [...deepAll('input[type=password]')].some(visible)
     || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname);
   const said = (text.match(new RegExp('[^.!\\n]{0,80}(' + success.source + ')[^.!\\n]{0,80}', 'i')) || [''])[0].replace(/\s+/g, ' ').trim();
-  return { said, textLen: text.trim().length, login, success: success.test(text) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
+  const wellfoundApplied = /wellfound\.com$/.test(location.hostname)
+    && [...deepAll('button, [role=button]')].some(b => visible(b) && /^applied$/i.test((b.innerText || '').trim()) && !b.closest('nav, header'));
+  return { said: said || (wellfoundApplied ? 'Wellfound shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
     errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };
 }
 
