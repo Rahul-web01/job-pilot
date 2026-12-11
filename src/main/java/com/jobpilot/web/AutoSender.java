@@ -1,0 +1,80 @@
+package com.jobpilot.web;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import com.jobpilot.job.Job;
+import com.jobpilot.job.JobRepository;
+import com.jobpilot.job.JobStatus;
+import com.jobpilot.job.TaskState;
+import com.jobpilot.profile.Profile;
+import com.jobpilot.profile.ProfileService;
+
+/**
+ * Keeps the Chrome extension applying, with nobody at the keyboard: every few minutes, when the extension has
+ * nothing waiting, it gets the next tailored jobs that it hasn't tried yet (best first, your focus places first).
+ * Each job is handed over once; jobs it couldn't finish keep their reason on the job.
+ */
+@Service
+public class AutoSender {
+
+    private static final Logger log = LoggerFactory.getLogger(AutoSender.class);
+    static final int BATCH = 8;
+    /** Kinds of work you don't do (the same list the old apply script used). */
+    private static final Pattern NOT_YOURS = Pattern.compile(
+            "\\.net|dotnet|c#|php|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|senior|lead|architect|manager",
+            Pattern.CASE_INSENSITIVE);
+
+    private final JobRepository jobs;
+    private final ProfileService profiles;
+    private final ExtensionController extension;
+
+    public AutoSender(JobRepository jobs, ProfileService profiles, ExtensionController extension) {
+        this.jobs = jobs;
+        this.profiles = profiles;
+        this.extension = extension;
+    }
+
+    @Scheduled(initialDelay = 120_000, fixedDelay = 180_000)
+    public void sendMore() {
+        try {
+            if (!extension.nothingWaiting()) {
+                return;
+            }
+            List<Long> next = nextJobs(profiles.get());
+            if (!next.isEmpty()) {
+                log.info("Auto-sender: handing {} jobs to the extension: {}", next.size(), next);
+                extension.queue(next);
+            }
+        } catch (Exception e) {
+            log.warn("Auto-sender failed: {}", e.getMessage());
+        }
+    }
+
+    List<Long> nextJobs(Profile p) {
+        List<String> focus = Profile.lines(p.getFocusPlaces());
+        Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
+        return java.util.stream.Stream.concat(
+                jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.TAILORED).stream(),
+                jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.SHORTLISTED).stream())
+                .filter(j -> j.getTailorState() == TaskState.DONE && j.getExtensionTriedAt() == null)
+                .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
+                .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
+                .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
+                .sorted(java.util.Comparator.comparing((Job j) -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
+                .limit(BATCH)
+                .map(Job::getId)
+                .toList();
+    }
+
+    private static boolean inFocus(Job j, List<String> focus) {
+        return !focus.isEmpty() && j.getLocation() != null && com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), focus);
+    }
+}

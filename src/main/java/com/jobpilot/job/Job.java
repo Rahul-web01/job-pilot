@@ -92,6 +92,9 @@ public class Job {
     @Column(length = 4000)
     private String applyMessage;
 
+    /** When this job was last handed to the Chrome extension to apply (so it isn't sent again and again). */
+    private Instant extensionTriedAt;
+
     // ---- Answers to copy (for applying in your own browser) ----
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -133,6 +136,8 @@ public class Job {
     public void setApplyState(TaskState v) { this.applyState = v; }
     public String getApplyMessage() { return applyMessage; }
     public void setApplyMessage(String v) { this.applyMessage = v; }
+    public Instant getExtensionTriedAt() { return extensionTriedAt; }
+    public void setExtensionTriedAt(Instant v) { this.extensionTriedAt = v; }
     public boolean isTailored() { return tailoredAt != null; }
     public String getSource() { return source; }
     public void setSource(String source) { this.source = source; }

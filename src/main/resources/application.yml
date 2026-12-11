@@ -149,4 +149,4 @@ jobpilot:
       - stalwartthemius
 
   # Run the search automatically every 6 hours while the app is running
-  search-cron: "0 0 */6 * * *"
+  search-cron: "0 0 */3 * * *"

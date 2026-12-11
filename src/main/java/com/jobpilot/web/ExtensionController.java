@@ -76,6 +76,12 @@ public class ExtensionController {
 
     /** Adds jobs to the run the extension picks up next (keeping any already waiting). */
     public void queue(List<Long> ids) {
+        for (Long id : ids) { // remembered, so the auto-sender doesn't send it again
+            jobs.findById(id).ifPresent(j -> {
+                j.setExtensionTriedAt(Instant.now());
+                jobs.save(j);
+            });
+        }
         pendingRun.updateAndGet(r -> {
             List<Long> all = new java.util.ArrayList<>(r.ids());
             ids.stream().filter(id -> !all.contains(id)).forEach(all::add);
@@ -196,6 +202,12 @@ public class ExtensionController {
         List<Long> ids = request.ids() == null ? List.of() : request.ids().stream().limit(60).toList();
         pendingRun.set(new RunRequest(Math.max(0, Math.min(60, request.count())), ids));
         return pendingRun.get();
+    }
+
+    /** True when no jobs are waiting for the extension to collect. */
+    public boolean nothingWaiting() {
+        RunRequest r = pendingRun.get();
+        return r.count() == 0 && r.ids().isEmpty();
     }
 
     /** The extension collects the waiting run (once). */

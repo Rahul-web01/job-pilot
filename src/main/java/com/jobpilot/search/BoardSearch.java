@@ -21,9 +21,9 @@ import com.jobpilot.profile.Profile;
 public class BoardSearch {
 
     /** How often the job sites get read without being asked. */
-    static final Duration EVERY = Duration.ofHours(4);
+    static final Duration EVERY = Duration.ofHours(2);
     /** At most this many job pages per site per round: an ordinary person's pace, so the sites don't flag your account. */
-    public static final int PAGES_PER_SITE = 40;
+    public static final int PAGES_PER_SITE = 60;
 
     /** What's searched for on each site when your profile doesn't say. */
     static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
