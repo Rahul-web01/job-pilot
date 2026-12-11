@@ -29,6 +29,11 @@ public class BoardSearch {
     static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
             "software developer intern");
 
+    /** LinkedIn's numbers for big Indian cities (its search ignores a typed place and uses your own area otherwise). */
+    static final java.util.Map<String, String> CITY_GEO = java.util.Map.of("hyderabad", "105556991", "bengaluru", "105214831",
+            "bangalore", "105214831", "pune", "114806696", "chennai", "106888327", "noida", "104869687", "gurugram", "106442238",
+            "delhi", "106187582");
+
     public record Search(String board, String url) {
     }
 
@@ -62,6 +67,19 @@ public class BoardSearch {
             out.add(new Search("linkedin", "https://www.linkedin.com/jobs/search/?keywords=" + q
                     + "&location=India&geoId=102713980&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
             out.add(new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs?experience=0&jobAge=7"));
+        }
+        // your focus places first-class: their own searches on each site (LinkedIn knows big Indian cities by number)
+        for (String place : Profile.lines(profile.getFocusPlaces())) {
+            String geo = CITY_GEO.get(place.toLowerCase(Locale.ROOT));
+            for (String w : words) {
+                String q = URLEncoder.encode(w, StandardCharsets.UTF_8);
+                out.add(0, new Search("linkedin", "https://www.linkedin.com/jobs/search/?keywords=" + q + "&location="
+                        + URLEncoder.encode(place + ", India", StandardCharsets.UTF_8) + (geo == null ? "" : "&geoId=" + geo)
+                        + "&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
+                out.add(1, new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs-in-" + slug(place) + "?experience=0&jobAge=7"));
+                String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " " + place + "\",\"dateFetchedPastNDays\":14}";
+                out.add(2, new Search("hiringcafe", "https://hiring.cafe/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
+            }
         }
         // hiring.cafe: jobs gathered from companies' own hiring sites, each linking straight to the company's form
         for (String w : words) {

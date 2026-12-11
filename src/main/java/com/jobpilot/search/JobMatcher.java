@@ -74,6 +74,11 @@ public class JobMatcher {
                 : (int) Math.round(Math.min(1.0, matched.size() / (skills.size() * 0.6)) * 50);
         int locationScore = locationMatches(p.location(), locations) ? 20 : 0;
         int score = 30 + skillScore + locationScore;
+        // the places you most want (e.g. Hyderabad): ahead of everything else, so they're tailored and applied to first
+        List<String> focus = Profile.lines(profile.getFocusPlaces());
+        if (!focus.isEmpty() && p.location() != null && locationMatches(p.location(), focus)) {
+            score += 15;
+        }
 
         Integer fit = experienceFit(p.title(), p.description(), profile);
         if (fit == null) {

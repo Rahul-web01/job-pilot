@@ -86,6 +86,7 @@ public class ProfileService {
         p.setRecruiteeCompanies(normalizeSlugs(form.getRecruiteeCompanies()));
         p.setBreezyCompanies(normalizeSlugs(form.getBreezyCompanies()));
         p.setPinpointCompanies(normalizeSlugs(form.getPinpointCompanies()));
+        p.setFocusPlaces(form.getFocusPlaces() == null ? null : form.getFocusPlaces().strip().toLowerCase(java.util.Locale.ROOT));
         p.setBoardSearches(form.getBoardSearches() == null ? null : form.getBoardSearches().strip());
         p.setRipplingCompanies(normalizeSlugs(form.getRipplingCompanies()));
         p.setWorkdaySites(Profile.join(Profile.lines(form.getWorkdaySites()).stream().map(String::strip)

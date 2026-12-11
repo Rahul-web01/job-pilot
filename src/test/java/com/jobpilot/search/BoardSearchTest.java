@@ -22,4 +22,14 @@ class BoardSearchTest {
         b.want();
         assertThat(b.due(p)).hasSize(first.size());
     }
+
+    @Test
+    void focusPlacesGetTheirOwnSearchesFirst() {
+        Profile p = new Profile();
+        p.setBoardSearches("java developer");
+        p.setFocusPlaces("hyderabad");
+        var all = BoardSearch.searches(p);
+        assertThat(all.get(0).url()).contains("geoId=105556991").contains("Hyderabad".toLowerCase());
+        assertThat(all).extracting(BoardSearch.Search::url).contains("https://www.naukri.com/java-developer-jobs-in-hyderabad?experience=0&jobAge=7");
+    }
 }
