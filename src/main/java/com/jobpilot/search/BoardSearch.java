@@ -78,13 +78,13 @@ public class BoardSearch {
                         + "&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
                 out.add(1, new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs-in-" + slug(place) + "?experience=0&jobAge=7"));
                 String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " " + place + "\",\"dateFetchedPastNDays\":14}";
-                out.add(2, new Search("hiringcafe", "https://hiring.cafe/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
+                out.add(2, new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
             }
         }
         // hiring.cafe: jobs gathered from companies' own hiring sites, each linking straight to the company's form
         for (String w : words) {
             String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " India\",\"dateFetchedPastNDays\":14}";
-            out.add(new Search("hiringcafe", "https://hiring.cafe/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
+            out.add(new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
         }
         // Wellfound lists by role, not by free words
         out.add(new Search("wellfound", "https://wellfound.com/role/l/software-engineer/india"));

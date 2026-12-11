@@ -597,14 +597,14 @@ function readJobList(board) {
   }
   if (board === 'hiringcafe') {
     // hiring.cafe's own job pages (opened later; each has the link to the company's posting)
-    for (const a of document.querySelectorAll('a[href*="hiring.cafe/job"], a[href*="hiring.cafe/viewjob"]')) {
-      const m = String(a.href).match(/hiring\.cafe\/(?:view)?job\/([^/?#]+)/);
+    for (const a of document.querySelectorAll('a[href*="/job/"], a[href*="/viewjob/"], a[href*="/jobs/"]')) {
+      const m = String(a.href).match(/(?:hiring\.cafe|hiringcafe\.com)\/(?:view)?jobs?\/([^/?#]+)/);
       if (m) add(m[1], String(a.href).replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
     }
     // each job links straight to the company's own posting (Greenhouse, Lever, Workday…): that link is the job
     for (const a of document.querySelectorAll('a[href^="http"]')) {
       const href = String(a.href);
-      if (/hiring\.cafe|hiringcafe|employers|cloudflare|google\.|apple\.com|twitter\.|x\.com|linkedin\.com\/(company|in)\/|facebook|instagram|discord|reddit|youtube|mailto:/i.test(href)) continue;
+      if (/hiring\.cafe|hiringcafe|employers|tally\.so|forms|typeform|cloudflare|google\.|apple\.com|twitter\.|x\.com|linkedin\.com\/(company|in)\/|facebook|instagram|discord|reddit|youtube|mailto:/i.test(href)) continue;
       const id = href.replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 180);
       if (id.split('/').length < 2) continue; // a company's home page, not a job
       add(id, href.replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);

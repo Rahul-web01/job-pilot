@@ -203,7 +203,9 @@ async function runTab(tabId, jobId, opts, name) {
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
-    for (let tries = 0; (await formSize(tabId)) < 2 && tries < 4; tries++) {
+    // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
+    const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');
+    for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
       // the page wanted to open (kept for this site across its next page), so the tab can go there itself
@@ -214,7 +216,11 @@ async function runTab(tabId, jobId, opts, name) {
           window.open = function (u, ...rest) { if (u) keep(u); const w = original.call(window, u, ...rest); return w; };
         } });
       } catch (e) { /* page we may not touch */ }
-      const pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      let pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      for (let w = 0; !pressed && w < 3; w++) { // a page still drawing its buttons
+        await sleep(3000);
+        pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      }
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       await log(`${name}: pressed "${pressed}".`);
       await sleep(2500);
@@ -645,6 +651,7 @@ async function readJobSites(plan) {
       tab = await freshTab(tab, url); // a new tab each time: a page's "leave this page?" prompt can't block the next
       await waitForLoad(tab.id, 25000);
       await pause(2500, 4000);
+      if (board === 'hiringcafe') await pause(5000, 7000); // its results load after the page
       await readOne(tab.id, scrollJobList, []);
       const list = await readOne(tab.id, readJobList, [board]);
       if (!list) { await log(`${SITE_NAMES[board]}: couldn't read the results page (${lastReadError}). [${url}]`, 'warn'); continue; }
@@ -675,7 +682,7 @@ async function readJobSites(plan) {
         tab = await freshTab(tab, j.url);
         await waitForLoad(tab.id, 25000);
         await pause(1500, 3000);
-        if (board === 'hiringcafe' && /hiring\.cafe/.test(j.url)) {
+        if (board === 'hiringcafe' && /hiring\.cafe|hiringcafe\.com/.test(j.url)) {
           // hiring.cafe's own page for the job: go on to the company's posting it links to
           const out = await readOne(tab.id, () => {
             const a = [...document.querySelectorAll('a[href^="http"]')].find(x => !/hiring\.cafe|hiringcafe/.test(x.href)
