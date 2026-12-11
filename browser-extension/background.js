@@ -7,7 +7,7 @@ const HEADERS = { 'X-JobPilot': 'extension' };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function api(path, options = {}) {
-  const r = await fetch(API + path, { ...options, headers: { ...HEADERS, ...(options.headers || {}) } });
+  const r = await fetch(API + path, { signal: AbortSignal.timeout(60000), ...options, headers: { ...HEADERS, ...(options.headers || {}) } });
   if (!r.ok) throw new Error(`JobPilot answered ${r.status}`);
   return r;
 }
@@ -61,7 +61,7 @@ async function waitForLoad(tabId, timeout = 20000) {
   const end = Date.now() + timeout;
   await sleep(800);
   while (Date.now() < end) {
-    const t = await chrome.tabs.get(tabId);
+    const t = await Promise.race([chrome.tabs.get(tabId), sleep(5000).then(() => ({ status: 'loading' }))]);
     if (t.status === 'complete') { await sleep(1500); return; }
     await sleep(500);
   }
@@ -80,7 +80,9 @@ async function inPage(tabId, func, args = [], allFrames = true) {
   const out = [];
   for (const frameId of frameIds) {
     try {
-      const [r] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func, args });
+      // a frame that never answers (a frozen background page) must not hang the whole run: 20 s at most
+      const [r] = await Promise.race([chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, func, args }),
+        sleep(20000).then(() => { throw new Error('frame did not answer'); })]);
       if (r) out.push(r);
     } catch (e) { /* a frame we may not touch: skip it */ }
   }
@@ -595,7 +597,15 @@ resumeRun().then(pollRunRequest);
 // ---- reload myself when the extension's files change on disk (so you never have to press reload) -----------
 
 async function reloadIfChanged() {
-  if (running) return;
+  if (running) {
+    // a run with no news for 12 minutes is stuck (a page that froze): reload, and the run picks up where it was
+    const { runLog = [] } = await chrome.storage.local.get('runLog');
+    const last = runLog.length ? runLog[runLog.length - 1].at : Date.now();
+    if (Date.now() - last < 12 * 60 * 1000) return;
+    await log('A page stopped answering for 12 minutes; restarting myself and carrying on.', 'warn');
+    chrome.runtime.reload();
+    return;
+  }
   try {
     const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
     if (onDisk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();

@@ -31,7 +31,9 @@ function readFields() {
     let n = up(el);
     for (let i = 0; i < 6 && n; i++, n = up(n)) {
       // stop once the box holds other fields too: their label isn't this field's
-      if (n.querySelectorAll('input:not([type=hidden]), textarea, select').length > 1) break;
+      // (the typing box of a drawn dropdown sitting over a hidden list is part of the same field, e.g. Pinpoint's Country)
+      if ([...n.querySelectorAll('input:not([type=hidden]), textarea, select')]
+          .filter(f => f === el || !(el.tagName === 'SELECT' && f.closest('[class*="react-select"], [class*="select__"]'))).length > 1) break;
       const lab = n.querySelector('label, legend, [class*=label], [class*=Label], [class*=question], h3, h4');
       if (lab && !lab.contains(el) && clean(lab.innerText)) return clean(lab.innerText);
     }
@@ -186,6 +188,16 @@ async function fillFields(plan, files, opts) {
 
   // Files: photo, cover letter or resume, decided by what the upload box says it wants
   const suggestBoxes = [];
+  const dropdowns = [];
+  const customDropdownFor = sel => {
+    const r = sel.getBoundingClientRect();
+    if (r.width > 2 && r.height > 2) return null; // a normal, visible list
+    for (let n = sel.parentElement, i = 0; n && i < 4; i++, n = n.parentElement) {
+      const input = n.querySelector('input[id*="react-select"], [class*="react-select"] input, [class*="select__input"] input, input[role=combobox]');
+      if (input && input !== sel) return input;
+    }
+    return null;
+  };
   const used = new Set();
   // a "fill the form from your resume" box (SmartRecruiters' Easy Apply) re-fills the form and invents entries it
   // can't complete; when the form has a plain resume box as well, use that one
@@ -269,6 +281,10 @@ async function fillFields(plan, files, opts) {
         const wanted = f.options[hits[0]];
         const opt = [...first.options].find(o => o.text.replace(/\s+/g, ' ').trim() === wanted);
         if (opt) { setValue(first, opt.value); report.filled++; }
+        // a custom dropdown drawn over this hidden list (react-select: Pinpoint's Country): it ignores the hidden list,
+        // so it gets typed into and its option picked, like a person would
+        const box = customDropdownFor(first);
+        if (box) dropdowns.push([box, wanted]);
       } else {
         if (first.value && first.value.trim()) continue; // never overwrite what's already there
         let v = text;
@@ -285,6 +301,32 @@ async function fillFields(plan, files, opts) {
       if (f.required) report.blocking++;
       report.needs.push(short(f.label));
     }
+  }
+  // custom dropdowns: type the answer, then pick the option that matches
+  for (const [input, text] of dropdowns) {
+    try {
+      input.focus();
+      // in a background tab focus() does nothing, so the dropdown is opened the way a mouse press on it does
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('focus'));
+      const control = input.closest('[class*="__control"], [class*="-control"]') || input;
+      control.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      setValue(input, ''); // the box may already hold the text (typed as a plain box): it only reacts to a change
+      await new Promise(r => setTimeout(r, 150));
+      setValue(input, text);
+      await new Promise(r => setTimeout(r, 900));
+      const want = norm(text);
+      const options = deepAll('[class*="option"], [role=option]').filter(o => { const b = o.getBoundingClientRect(); return b.width > 0 && b.height > 0; });
+      const hit = options.find(o => norm(o.innerText) === want) || options.find(o => norm(o.innerText).startsWith(want));
+      if (hit) {
+        hit.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        hit.click();
+      } else {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+      }
+      await new Promise(r => setTimeout(r, 400));
+    } catch (e) { /* leave it */ }
   }
   // pick the matching suggestion for boxes that want one ("Lucknow" -> "Lucknow, Uttar Pradesh, India")
   const sleep = ms => new Promise(r => setTimeout(r, ms));
