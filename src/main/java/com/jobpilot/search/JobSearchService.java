@@ -38,10 +38,12 @@ public class JobSearchService {
     private final ApplicationEventPublisher events;
     private final com.jobpilot.source.CompanyDiscovery discovery;
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final BoardSearch boards;
     private volatile RunSummary lastRun;
 
     public JobSearchService(List<JobSource> sources, JobMatcher matcher, JobRepository jobs, ProfileService profiles,
-            ApplicationEventPublisher events, com.jobpilot.source.CompanyDiscovery discovery) {
+            ApplicationEventPublisher events, com.jobpilot.source.CompanyDiscovery discovery, BoardSearch boards) {
+        this.boards = boards;
         this.events = events;
         this.discovery = discovery;
         this.sources = sources;
@@ -72,7 +74,35 @@ public class JobSearchService {
         runSearch();
     }
 
+    /**
+     * Jobs the extension read on a job site in your own Chrome (LinkedIn, Naukri, Wellfound): the same rules as every
+     * other source (recent, fresher, your places), then saved. Returns the new jobs that score at least {@code minScore}.
+     */
+    public List<Long> addFromBrowser(List<JobPosting> postings, int minScore) {
+        Profile profile = profiles.get();
+        List<Long> good = new java.util.ArrayList<>();
+        for (JobPosting p : postings) {
+            if (profile.tooOld(p.postedAt())) {
+                continue;
+            }
+            var match = matcher.evaluate(p, profile);
+            if (!match.keep() || !save(p, match)) {
+                continue;
+            }
+            if (match.score() >= minScore) {
+                jobs.findByExternalKey(p.externalKey()).ifPresent(j -> {
+                    j.setStatus(JobStatus.SHORTLISTED);
+                    j.setStatusChangedAt(Instant.now());
+                    jobs.save(j);
+                    good.add(j.getId());
+                });
+            }
+        }
+        return good;
+    }
+
     public void runSearch() {
+        boards.want(); // the job sites in your Chrome get searched on the next half-minute check too
         if (!running.compareAndSet(false, true)) {
             log.info("Search already running, skipping");
             return;

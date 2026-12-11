@@ -427,7 +427,12 @@ function clickApply() {
     /^(easy|quick) apply$|^i'?m interested$/i,
     /^apply( now| here| online)?$/i,
   ];
-  const all = deepAll('a, button, [role=button]').filter(visible);
+  // on LinkedIn and Naukri, never their own one-click apply: only the button to the company's own site
+  if (/(^|\.)(linkedin\.com|naukri\.com)$/.test(location.hostname)) {
+    ranked.splice(0, ranked.length, /^continue( to apply)?$/i, /^apply on (the )?company('?s)? (site|website)$/i, ...(/linkedin/.test(location.hostname) ? [/^apply$/i] : []));
+  }
+  const all = deepAll('a, button, [role=button]').filter(visible).filter(el => !/easy apply/i.test(label(el) + ' ' + (el.getAttribute('aria-label') || ''))
+    || !/(linkedin|naukri)\./.test(location.hostname));
   let hit = null;
   for (const re of ranked) { hit = all.find(el => re.test(label(el))); if (hit) break; }
   if (!hit) return null;
@@ -531,4 +536,92 @@ function pressSaveInline() {
   if (!b) return null;
   b.click();
   return label(b);
+}
+
+// ---- job sites read in your own Chrome (LinkedIn, Naukri, Wellfound) -----------------------------------------
+
+/** On a search results page: scrolls the list so more jobs load. */
+async function scrollJobList() {
+  for (let round = 0; round < 6; round++) {
+    for (const el of document.querySelectorAll('*')) {
+      const st = getComputedStyle(el);
+      if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 200) el.scrollTop += 1200;
+    }
+    window.scrollBy(0, 1500);
+    await new Promise(r => setTimeout(r, 900));
+  }
+  return true;
+}
+
+/** On a search results page: the jobs it lists, as {id, url, easy} (easy = a one-click "Easy Apply" job). */
+function readJobList(board) {
+  const out = new Map();
+  const add = (id, url, card) => {
+    if (!id || out.has(id)) return;
+    const t = (card && card.innerText) || '';
+    out.set(id, { id, url, easy: /easy apply/i.test(t), applied: /\bapplied\b/i.test(t) });
+  };
+  if (board === 'linkedin') {
+    for (const el of document.querySelectorAll('[data-job-id], [data-occludable-job-id]')) {
+      const id = el.getAttribute('data-job-id') || el.getAttribute('data-occludable-job-id');
+      if (/^\d+$/.test(id || '')) add(id, `https://www.linkedin.com/jobs/view/${id}/`, el.closest('li') || el);
+    }
+    for (const a of document.querySelectorAll('a[href*="/jobs/view/"]')) {
+      const m = a.href.match(/\/jobs\/view\/(?:[^/?]*-)?(\d{6,})/);
+      if (m) add(m[1], `https://www.linkedin.com/jobs/view/${m[1]}/`, a.closest('li') || a);
+    }
+  } else if (board === 'naukri') {
+    for (const a of document.querySelectorAll('a[href*="job-listings-"]')) {
+      const m = a.href.match(/job-listings-[^?#]*?-(\d{6,})(?:[?#]|$)/);
+      if (m) add(m[1], a.href.split(/[?#]/)[0], a.closest('[class*="srp-jobtuple"], [class*="jobTuple"], article, li') || a);
+    }
+  } else if (board === 'wellfound') {
+    for (const a of document.querySelectorAll('a[href*="/jobs/"]')) {
+      const m = a.href.match(/wellfound\.com\/jobs\/(\d+)(-[^?#]*)?/);
+      if (m) add(m[1], `https://wellfound.com/jobs/${m[1]}${m[2] || ''}`, a.closest('[class*="styles_component"], [data-test*="Startup"], li, article') || a);
+    }
+  }
+  const signIn = /authwall|\/login|\/signup|\/uas\/|checkpoint/i.test(location.href)
+    || (board !== 'naukri' && out.size === 0 && /sign in|log in|join now|sign up/i.test((document.body.innerText || '').slice(0, 3000)));
+  return { jobs: [...out.values()], signIn, url: location.href };
+}
+
+/** On one job's page: what it says, and how you apply (easy = the site's own one-click apply; external = the company's site). */
+function readJobPage(board) {
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const txt = sel => { for (const e of document.querySelectorAll(sel)) { const t = (e.innerText || '').replace(/\s+/g, ' ').trim(); if (t) return t; } return ''; };
+  const labels = [...document.querySelectorAll('button, a, [role=button]')].filter(visible)
+    .map(e => ((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')).replace(/\s+/g, ' ').trim());
+  const body = (document.body.innerText || '');
+  let title = txt('h1');
+  let company = '', place = '', text = '', easy = false, external = false;
+  const closed = /no longer accepting applications|this job is no longer available|job (has )?expired|position (has been )?filled/i.test(body.slice(0, 6000));
+  const applied = labels.some(l => /^applied\b/i.test(l));
+  if (board === 'linkedin') {
+    company = txt('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, [class*="top-card"] a[href*="/company/"]');
+    const line = txt('.job-details-jobs-unified-top-card__primary-description-container, .job-details-jobs-unified-top-card__tertiary-description-container, .topcard__flavor-row');
+    place = line.split('·')[0].trim();
+    text = txt('#job-details, .jobs-description, .description__text, article') || body;
+    easy = labels.some(l => /easy apply/i.test(l));
+    external = !easy && labels.some(l => /^apply\b|on company website/i.test(l));
+    if (!company) { const parts = document.title.replace(/^\(\d+\)\s*/, '').split(' | '); if (parts.length >= 3) company = parts[1]; }
+  } else if (board === 'naukri') {
+    company = txt('[class*="comp-name"] a, [class*="comp-name"]');
+    place = [...document.querySelectorAll('[class*="location"] a')].map(a => a.innerText.trim()).filter(Boolean).join(', ') || txt('[class*="location"]');
+    const exp = txt('[class*="exp"] span, [class*="exp"]');
+    text = (exp ? `Experience: ${exp}\n\n` : '') + (txt('[class*="job-desc"], [class*="dang-inner-html"], section[class*="JDC"]') || body);
+    external = labels.some(l => /apply on company (site|website)/i.test(l));
+    easy = !external && labels.some(l => /^(apply|i am interested)\b/i.test(l));
+  } else if (board === 'wellfound') {
+    company = txt('a[href^="/company/"] h2, a[href*="/company/"]');
+    text = txt('[class*="description"], main') || body;
+    place = (body.match(/(?:Location|Locations?)\s*[:\n]\s*([^\n]{2,80})/i) || [])[1] || (/(remote)/i.test(body.slice(0, 3000)) ? 'Remote' : '');
+    external = labels.some(l => /^apply\b/i.test(l)); // Wellfound's own form, with a written note: not one-click
+  }
+  // "3 days ago", "2 weeks ago", "Just now", "Today", "30+ days ago"
+  let postedDays = null;
+  const pm = body.slice(0, 8000).match(/(\d+)\+?\s*(minute|hour|day|week|month)s?\s+ago/i);
+  if (pm) postedDays = Math.round(Number(pm[1]) * ({ minute: 0, hour: 0, day: 1, week: 7, month: 30 })[pm[2].toLowerCase()]);
+  else if (/posted:?\s*(just now|today|few hours ago)/i.test(body)) postedDays = 0;
+  return { title, company, location: place, text: text.slice(0, 20000), easy, external, closed, applied, postedDays, url: location.href };
 }

@@ -212,6 +212,11 @@
           <textarea name="recruiteeCompanies" rows="3" th:text="${p.recruiteeCompanies}"></textarea>
           <small class="muted">The name in <b>name</b>.recruitee.com. Found automatically too.</small>
         </label>
+        <label>LinkedIn / Naukri / Wellfound searches
+          <textarea name="boardSearches" rows="3" th:text="${p.boardSearches}" placeholder="software engineer fresher&#10;java developer&#10;backend developer&#10;software developer intern"></textarea>
+          <small class="muted">One per line. The extension searches these in your own Chrome every 4 hours (sign in to each site there once).
+            It skips Easy Apply / one-click jobs and applies on the company's own site.</small>
+        </label>
         <label>Pinpoint companies
           <textarea name="pinpointCompanies" rows="2" th:text="${p.pinpointCompanies}"></textarea>
           <small class="muted">The name in <b>name</b>.pinpointhq.com. Found automatically too.</small>

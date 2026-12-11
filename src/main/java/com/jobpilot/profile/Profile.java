@@ -98,6 +98,7 @@ public class Profile {
     @Column(length = 4000) private String recruiteeCompanies;
     @Column(length = 4000) private String breezyCompanies;
     @Column(length = 4000) private String pinpointCompanies;
+    @Column(length = 2000) private String boardSearches;
     @Column(length = 4000) private String ripplingCompanies;
     @Column(length = 4000) private String workdaySites;
     private Boolean amazonJobs;
@@ -299,6 +300,8 @@ public class Profile {
     public void setRecruiteeCompanies(String v) { this.recruiteeCompanies = v; }
     public String getBreezyCompanies() { return breezyCompanies; }
     public void setBreezyCompanies(String v) { this.breezyCompanies = v; }
+    public String getBoardSearches() { return boardSearches; }
+    public void setBoardSearches(String v) { this.boardSearches = v; }
     public String getPinpointCompanies() { return pinpointCompanies; }
     public void setPinpointCompanies(String v) { this.pinpointCompanies = v; }
     public String getRipplingCompanies() { return ripplingCompanies; }

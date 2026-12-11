@@ -577,8 +577,90 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---- runs started from JobPilot (so it works while you're away from the keyboard) ---------------------------
 
+// ---- job sites read in your own Chrome, where you signed in once (LinkedIn, Naukri, Wellfound) ---------------
+
+const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound' };
+const pause = (min, max) => sleep(min + Math.random() * (max - min));
+
+async function readOne(tabId, func, args) {
+  const [r] = await inPage(tabId, func, args, false);
+  return r && r.result;
+}
+
+/**
+ * Opens the search pages in a background tab, at a person's pace, and reads the jobs. One-click "Easy Apply" jobs
+ * are left out; the rest go to JobPilot, which checks them like any job, tailors the good ones and sends them back.
+ */
+async function readJobSites(plan) {
+  running = true;
+  await chrome.storage.local.set({ running: true });
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
+  const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+  ourTabs.add(tab.id);
+  const opened = {}, signedOut = new Set(), stats = {};
+  try {
+    await log(`Reading LinkedIn, Naukri and Wellfound for new jobs (${plan.searches.length} searches, in a background tab).`);
+    for (const { board, url } of plan.searches) {
+      if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
+      const st = stats[board] || (stats[board] = { seen: 0, easy: 0, sent: 0, skipped: 0 });
+      await chrome.tabs.update(tab.id, { url });
+      await waitForLoad(tab.id, 25000);
+      await pause(2500, 4000);
+      await readOne(tab.id, scrollJobList, []);
+      const list = await readOne(tab.id, readJobList, [board]);
+      if (!list) continue;
+      if (list.signIn) {
+        signedOut.add(board);
+        await log(`${SITE_NAMES[board]}: you're not signed in. Sign in to ${SITE_NAMES[board]} once in this Chrome and I'll use it from then on. [${list.url}]`, 'warn');
+        continue;
+      }
+      await log(`${SITE_NAMES[board]}: ${list.jobs.length} jobs on "${decodeURIComponent((url.match(/keywords=([^&]+)/) || url.match(/com\/([^?]+)/) || ['', url])[1]).replace(/\+/g, ' ')}".`);
+      const fresh = list.jobs.filter(j => !j.applied);
+      st.easy += fresh.filter(j => j.easy).length;
+      const candidates = fresh.filter(j => !j.easy);
+      let unknown = [];
+      try {
+        unknown = await (await api('/api/ext/boards/unknown', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(candidates.map(j => ({ board, id: j.id }))) })).json();
+      } catch (e) { continue; }
+      const found = [];
+      for (const j of candidates.filter(c => unknown.includes(c.id))) {
+        if ((opened[board] || 0) >= plan.pagesPerSite) break;
+        opened[board] = (opened[board] || 0) + 1;
+        await pause(4000, 9000); // a person's pace between pages
+        await chrome.tabs.update(tab.id, { url: j.url });
+        await waitForLoad(tab.id, 25000);
+        await pause(1500, 3000);
+        const page = await readOne(tab.id, readJobPage, [board]);
+        st.seen++;
+        if (!page || !page.title || page.closed || page.applied) { st.skipped++; continue; }
+        if (page.easy || !page.external) { st.easy++; continue; }
+        found.push({ board, id: j.id, url: j.url, title: page.title, company: page.company, location: page.location, text: page.text, postedDays: page.postedDays });
+      }
+      if (found.length) {
+        try {
+          const r = await (await api('/api/ext/boards/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(found) })).json();
+          st.sent += r.applying;
+        } catch (e) { /* JobPilot not running */ }
+      }
+    }
+    for (const [board, st] of Object.entries(stats)) {
+      await log(`${SITE_NAMES[board]}: opened ${st.seen} new jobs, ${st.sent} fit you and will be applied to on the company's site; skipped ${st.easy} Easy Apply/one-click and ${st.skipped} closed or already applied.`);
+    }
+  } finally {
+    clearInterval(keepAlive);
+    try { await chrome.tabs.remove(tab.id); } catch (e) { /* closed already */ }
+    running = false;
+    await chrome.storage.local.set({ running: false });
+  }
+}
+
 async function pollRunRequest() {
   if (running) return;
+  try {
+    const plan = await (await api('/api/ext/boards/plan')).json();
+    if (plan.searches && plan.searches.length) { await readJobSites(plan); return; }
+  } catch (e) { /* JobPilot not running, or an older JobPilot */ }
   try {
     const { count, ids } = await (await api('/api/ext/run-request')).json();
     if (count > 0 || (ids && ids.length)) {

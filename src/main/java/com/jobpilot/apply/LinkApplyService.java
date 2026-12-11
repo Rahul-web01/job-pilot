@@ -50,6 +50,13 @@ public class LinkApplyService {
         this.sendToExtension = sendToExtension;
     }
 
+    /** Jobs found by the extension on a job site (LinkedIn, Naukri, Wellfound): tailored, then applied to, one by one. */
+    public void tailorAndSend(List<Long> ids) {
+        if (!ids.isEmpty()) {
+            Thread.ofVirtual().name("board-jobs").start(() -> tailorThenApply(ids));
+        }
+    }
+
     public record Added(List<Job> jobs, List<String> problems) {
     }
 

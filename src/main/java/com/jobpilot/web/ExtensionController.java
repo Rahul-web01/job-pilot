@@ -51,6 +51,8 @@ public class ExtensionController {
     private final com.jobpilot.source.ManatalSource manatal;
     private final com.jobpilot.apply.LinkApplyService links;
     private final com.jobpilot.source.CompanyDiscovery discovery;
+    private final com.jobpilot.search.BoardSearch boards;
+    private final com.jobpilot.search.JobSearchService search;
 
     /** The job whose form you opened last from JobPilot, so the extension knows which job a page belongs to. */
     private volatile Long lastOpened;
@@ -58,7 +60,10 @@ public class ExtensionController {
 
     public ExtensionController(JobRepository jobs, ProfileService profiles, ApplyService apply, PdfService pdfs,
             com.jobpilot.apply.LinkApplyService links, com.jobpilot.source.ManatalSource manatal,
-            com.jobpilot.source.CompanyDiscovery discovery) {
+            com.jobpilot.source.CompanyDiscovery discovery, com.jobpilot.search.BoardSearch boards,
+            com.jobpilot.search.JobSearchService search) {
+        this.boards = boards;
+        this.search = search;
         this.discovery = discovery;
         this.manatal = manatal;
         this.jobs = jobs;
@@ -343,6 +348,52 @@ public class ExtensionController {
     public Map<String, Object> discover(@RequestHeader(value = HEADER, required = false) String header, @RequestBody DiscoverRequest req) {
         check(header);
         return Map.of("added", discovery.learn(req.url()).stream().map(f -> f.board() + ":" + f.company()).toList());
+    }
+
+    // ---- job sites read in your own Chrome (LinkedIn, Naukri, Wellfound) ---------------------------------------
+
+    public record BoardPlan(List<com.jobpilot.search.BoardSearch.Search> searches, int pagesPerSite) {
+    }
+
+    /** The search pages the extension should read now (empty when it isn't time). */
+    @GetMapping("/api/ext/boards/plan")
+    @ResponseBody
+    public BoardPlan boardPlan(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        return new BoardPlan(boards.due(profiles.get()), com.jobpilot.search.BoardSearch.PAGES_PER_SITE);
+    }
+
+    public record BoardRef(String board, String id) {
+    }
+
+    /** Of the jobs on a results page, the ones JobPilot hasn't seen (so known ones aren't opened again). */
+    @PostMapping("/api/ext/boards/unknown")
+    @ResponseBody
+    public List<String> boardUnknown(@RequestHeader(value = HEADER, required = false) String header, @RequestBody List<BoardRef> refs) {
+        check(header);
+        return refs.stream().filter(r -> r.id() != null && jobs.findByExternalKey(r.board() + ":" + r.id()).isEmpty())
+                .map(BoardRef::id).distinct().toList();
+    }
+
+    public record BoardJob(String board, String id, String url, String title, String company, String location, String text,
+            Integer postedDays) {
+    }
+
+    /** Jobs the extension read on a job site: checked like every other job; good ones are tailored and applied to. */
+    @PostMapping("/api/ext/boards/jobs")
+    @ResponseBody
+    public Map<String, Object> boardJobs(@RequestHeader(value = HEADER, required = false) String header, @RequestBody List<BoardJob> found) {
+        check(header);
+        List<com.jobpilot.source.JobPosting> postings = found.stream()
+                .filter(b -> b.id() != null && b.title() != null && b.url() != null && b.url().matches("https://[^ ]+"))
+                .map(b -> new com.jobpilot.source.JobPosting(b.board(), b.id(), b.board(),
+                        b.company() == null || b.company().isBlank() ? "Unknown company" : b.company().strip(), b.title().strip(),
+                        b.location(), b.url(), b.text() == null ? "" : b.text().length() > 20_000 ? b.text().substring(0, 20_000) : b.text(),
+                        b.postedDays() == null ? null : Instant.now().minus(java.time.Duration.ofDays(b.postedDays()))))
+                .toList();
+        List<Long> good = search.addFromBrowser(postings, profiles.get().getAutoMinScore());
+        links.tailorAndSend(good);
+        return Map.of("read", postings.size(), "applying", good.size());
     }
 
     public record NeedsLogin(String url) {

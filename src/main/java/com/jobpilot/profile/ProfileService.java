@@ -86,6 +86,7 @@ public class ProfileService {
         p.setRecruiteeCompanies(normalizeSlugs(form.getRecruiteeCompanies()));
         p.setBreezyCompanies(normalizeSlugs(form.getBreezyCompanies()));
         p.setPinpointCompanies(normalizeSlugs(form.getPinpointCompanies()));
+        p.setBoardSearches(form.getBoardSearches() == null ? null : form.getBoardSearches().strip());
         p.setRipplingCompanies(normalizeSlugs(form.getRipplingCompanies()));
         p.setWorkdaySites(Profile.join(Profile.lines(form.getWorkdaySites()).stream().map(String::strip)
                 .map(x -> x.replaceAll("^https?://", "").replace(".myworkdayjobs.com", "").replaceAll("/(en-US|[a-z]{2}-[A-Z]{2})/", "/"))
