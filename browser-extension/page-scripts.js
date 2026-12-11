@@ -475,7 +475,7 @@ function pressSubmit() {
   const account = /sign ?up|sign ?in|log ?in|register|create (an )?account|subscribe|search|google|linkedin|continue with/i;
   const buttons = [...deepAll('button, input[type=submit], [role=button], [class*=submit i], [data-test*=submit i], [data-testid*=submit i]')]
     .filter(b => visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !account.test(label(b)));
-  const nextRe = /^(next( step)?|continue|save (and|&) continue|review( application)?|proceed|verify|send (new )?code)$/i;
+  const nextRe = /^(next( step)?|continue|save (and|&) (continue|next)|submit profile( (and|&) continue)?|continue to (the )?(next( step)?|review)|review( (and|&) apply| application)?|proceed|verify|send (new )?code)$/i;
   const finalRe = /^(submit( (your |my )?application)?|send( (my )?application)?|apply( now)?|finish|complete( application)?)$/i;
   // the button of the form being filled beats the page's own "Apply now" at the top (Workable has both)
   const inForm = b => !!(b.closest('form') && b.closest('form').querySelector('input:not([type=hidden]), textarea, select'));
