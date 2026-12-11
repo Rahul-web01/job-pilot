@@ -574,7 +574,7 @@ function readJobList(board) {
       const m = (el.getAttribute('data-entity-urn') || el.getAttribute('data-urn') || el.getAttribute('componentkey') || '').match(/jobPosting:(\d{6,})/);
       if (m) add(m[1], `https://www.linkedin.com/jobs/view/${m[1]}/`, el.closest('li') || el);
     }
-    if (!out.size) {
+    if (out.size < 5) { // the list didn't match any known shape: every job id the page mentions
       for (const m of (document.body.innerHTML.match(/(?:jobPosting(?:%3A|:)|currentJobId=|\/jobs\/view\/)(\d{8,})/g) || [])) {
         const id = m.match(/(\d{8,})$/)[1];
         add(id, `https://www.linkedin.com/jobs/view/${id}/`, null);
