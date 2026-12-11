@@ -205,10 +205,29 @@ async function runTab(tabId, jobId, opts, name) {
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     for (let tries = 0; (await formSize(tabId)) < 2 && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
+      // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
+      // the page wanted to open (kept for this site across its next page), so the tab can go there itself
+      try {
+        await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: () => {
+          const keep = u => { try { const url = new URL(u, location.href).href; sessionStorage.setItem('jobpilotOpen', url); document.documentElement.dataset.jobpilotOpen = url; } catch (e) { /* ignore */ } };
+          const original = window.open;
+          window.open = function (u, ...rest) { if (u) keep(u); const w = original.call(window, u, ...rest); return w; };
+        } });
+      } catch (e) { /* page we may not touch */ }
       const pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       await log(`${name}: pressed "${pressed}".`);
       await sleep(2500);
+      // the pop-up was blocked (no new tab): go to the address it wanted, in this tab
+      if (!(await chrome.tabs.query({})).some(t => !before.has(t.id))) {
+        const wanted = await readOne(tabId, () => document.documentElement.dataset.jobpilotOpen || sessionStorage.getItem('jobpilotOpen'), []);
+        if (wanted && /^https?:/.test(wanted)) {
+          await readOne(tabId, () => sessionStorage.removeItem('jobpilotOpen'), []);
+          await chrome.tabs.update(tabId, { url: wanted });
+          await log(`${name}: going to the company's site: ${wanted.slice(0, 120)}`);
+          await waitForLoad(tabId);
+        }
+      }
       // "Apply" often opens the company's own form in a new tab: carry on there
       const opened = (await chrome.tabs.query({})).filter(t => !before.has(t.id) && (t.openerTabId === tabId || t.windowId != null));
       if (opened.length) {
@@ -583,8 +602,21 @@ const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfou
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
 
 async function readOne(tabId, func, args) {
-  const [r] = await inPage(tabId, func, args, false);
-  return r && r.result;
+  try {
+    const [r] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func, args }),
+      sleep(30000).then(() => { throw new Error('the page did not answer in 30 s'); })]);
+    return r && r.result;
+  } catch (e) {
+    lastReadError = e.message;
+    return null;
+  }
+}
+let lastReadError = '';
+
+/** What a page that read as empty looks like, for the log (so the reader can be fixed for it). */
+function pageSummary() {
+  return { url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 300),
+    links: document.querySelectorAll('a').length };
 }
 
 /**
@@ -608,7 +640,11 @@ async function readJobSites(plan) {
       await pause(2500, 4000);
       await readOne(tab.id, scrollJobList, []);
       const list = await readOne(tab.id, readJobList, [board]);
-      if (!list) continue;
+      if (!list) { await log(`${SITE_NAMES[board]}: couldn't read the results page (${lastReadError}). [${url}]`, 'warn'); continue; }
+      if (!list.jobs.length && !list.signIn) {
+        const p = await readOne(tab.id, pageSummary, []);
+        await log(`${SITE_NAMES[board]}: no jobs found on the page. It shows: ${p ? `"${p.title}" ${p.links} links: ${p.text}` : lastReadError} [${p ? p.url : url}]`, 'warn');
+      }
       if (list.signIn) {
         signedOut.add(board);
         await log(`${SITE_NAMES[board]}: you're not signed in. Sign in to ${SITE_NAMES[board]} once in this Chrome and I'll use it from then on. [${list.url}]`, 'warn');
@@ -633,7 +669,14 @@ async function readJobSites(plan) {
         await pause(1500, 3000);
         const page = await readOne(tab.id, readJobPage, [board]);
         st.seen++;
-        if (!page || !page.title || page.closed || page.applied) { st.skipped++; continue; }
+        if (!page || !page.title || page.closed || page.applied) {
+          st.skipped++;
+          if (st.skipped === 1) {
+            const p = await readOne(tab.id, pageSummary, []);
+            await log(`${SITE_NAMES[board]}: skipped a job (${!page ? 'unreadable: ' + lastReadError : !page.title ? 'no title' : page.closed ? 'says closed' : 'already applied'}). It shows: ${p ? `"${p.title}": ${p.text.slice(0, 200)}` : '?'} [${j.url}]`, 'warn');
+          }
+          continue;
+        }
         if (page.easy || !page.external) { st.easy++; continue; }
         found.push({ board, id: j.id, url: j.url, title: page.title, company: page.company, location: page.location, text: page.text, postedDays: page.postedDays });
       }

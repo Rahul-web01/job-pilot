@@ -543,9 +543,8 @@ function pressSaveInline() {
 /** On a search results page: scrolls the list so more jobs load. */
 async function scrollJobList() {
   for (let round = 0; round < 6; round++) {
-    for (const el of document.querySelectorAll('*')) {
-      const st = getComputedStyle(el);
-      if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 200) el.scrollTop += 1200;
+    for (const el of document.querySelectorAll('div, ul, section, main')) {
+      if (el.scrollHeight > el.clientHeight + 200 && el.clientHeight > 200 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) el.scrollTop += 1200;
     }
     window.scrollBy(0, 1500);
     await new Promise(r => setTimeout(r, 900));
@@ -566,18 +565,33 @@ function readJobList(board) {
       const id = el.getAttribute('data-job-id') || el.getAttribute('data-occludable-job-id');
       if (/^\d+$/.test(id || '')) add(id, `https://www.linkedin.com/jobs/view/${id}/`, el.closest('li') || el);
     }
+    // LinkedIn's newer pages link cards as ...?currentJobId=123 and name jobs urn:li:fsd_jobPosting:123 / jobPosting:123
+    for (const a of document.querySelectorAll('a[href*="currentJobId="]')) {
+      const m = String(a.href).match(/currentJobId=(\d{6,})/);
+      if (m) add(m[1], `https://www.linkedin.com/jobs/view/${m[1]}/`, a.closest('li') || a);
+    }
+    for (const el of document.querySelectorAll('[data-entity-urn*="jobPosting"], [data-urn*="jobPosting"], [componentkey*="jobPosting"], [data-view-tracking-scope]')) {
+      const m = (el.getAttribute('data-entity-urn') || el.getAttribute('data-urn') || el.getAttribute('componentkey') || '').match(/jobPosting:(\d{6,})/);
+      if (m) add(m[1], `https://www.linkedin.com/jobs/view/${m[1]}/`, el.closest('li') || el);
+    }
+    if (!out.size) {
+      for (const m of (document.body.innerHTML.match(/(?:jobPosting(?:%3A|:)|currentJobId=|\/jobs\/view\/)(\d{8,})/g) || [])) {
+        const id = m.match(/(\d{8,})$/)[1];
+        add(id, `https://www.linkedin.com/jobs/view/${id}/`, null);
+      }
+    }
     for (const a of document.querySelectorAll('a[href*="/jobs/view/"]')) {
-      const m = a.href.match(/\/jobs\/view\/(?:[^/?]*-)?(\d{6,})/);
+      const m = String(a.href).match(/\/jobs\/view\/(?:[^/?]*-)?(\d{6,})/);
       if (m) add(m[1], `https://www.linkedin.com/jobs/view/${m[1]}/`, a.closest('li') || a);
     }
   } else if (board === 'naukri') {
     for (const a of document.querySelectorAll('a[href*="job-listings-"]')) {
-      const m = a.href.match(/job-listings-[^?#]*?-(\d{6,})(?:[?#]|$)/);
+      const m = String(a.href).match(/job-listings-[^?#]*?-(\d{6,})(?:[?#]|$)/);
       if (m) add(m[1], a.href.split(/[?#]/)[0], a.closest('[class*="srp-jobtuple"], [class*="jobTuple"], article, li') || a);
     }
   } else if (board === 'wellfound') {
     for (const a of document.querySelectorAll('a[href*="/jobs/"]')) {
-      const m = a.href.match(/wellfound\.com\/jobs\/(\d+)(-[^?#]*)?/);
+      const m = String(a.href).match(/wellfound\.com\/jobs\/(\d+)(-[^?#]*)?/);
       if (m) add(m[1], `https://wellfound.com/jobs/${m[1]}${m[2] || ''}`, a.closest('[class*="styles_component"], [data-test*="Startup"], li, article') || a);
     }
   }
@@ -604,9 +618,11 @@ function readJobPage(board) {
     text = txt('#job-details, .jobs-description, .description__text, article') || body;
     easy = labels.some(l => /easy apply/i.test(l));
     external = !easy && labels.some(l => /^apply\b|on company website/i.test(l));
-    if (!company) { const parts = document.title.replace(/^\(\d+\)\s*/, '').split(' | '); if (parts.length >= 3) company = parts[1]; }
+    const parts = document.title.replace(/^\(\d+\)\s*/, '').split(' | ');
+    if (parts.length >= 3) { if (!company) company = parts[1]; if (!title || /^(jobs?|linkedin)$/i.test(title)) title = parts[0]; }
+    if (!place) place = (body.slice(0, 3000).match(/([A-Z][a-zA-Z]+(?:, [A-Z][a-zA-Z ]+)*, India|Remote)/) || [])[1] || '';
   } else if (board === 'naukri') {
-    company = txt('[class*="comp-name"] a, [class*="comp-name"]');
+    company = txt('[class*="comp-name"] a, [class*="comp-name"]').replace(/\s*\d(\.\d)?\s*[\d.,kK]*\s*Reviews?.*$/i, '').trim();
     place = [...document.querySelectorAll('[class*="location"] a')].map(a => a.innerText.trim()).filter(Boolean).join(', ') || txt('[class*="location"]');
     const exp = txt('[class*="exp"] span, [class*="exp"]');
     text = (exp ? `Experience: ${exp}\n\n` : '') + (txt('[class*="job-desc"], [class*="dang-inner-html"], section[class*="JDC"]') || body);

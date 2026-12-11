@@ -363,6 +363,15 @@ public class ExtensionController {
         return new BoardPlan(boards.due(profiles.get()), com.jobpilot.search.BoardSearch.PAGES_PER_SITE);
     }
 
+    /** Read the job sites on the extension's next check (the Search button does this too). */
+    @PostMapping("/api/ext/boards/now")
+    @ResponseBody
+    public Map<String, String> boardsNow(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        boards.want();
+        return Map.of("ok", "yes");
+    }
+
     public record BoardRef(String board, String id) {
     }
 
