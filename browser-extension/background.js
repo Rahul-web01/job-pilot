@@ -628,8 +628,14 @@ let lastReadError = '';
 
 /** What a page that read as empty looks like, for the log (so the reader can be fixed for it). */
 function pageSummary() {
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const buttons = [...document.querySelectorAll('button, [role=button]')].filter(vis).map(b => (b.innerText || b.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  // a job card: the smallest element holding a "… ago" date or an Apply button
+  const card = [...document.querySelectorAll('div, li, article')].filter(vis).filter(e => /\b\d+[hdwm]\b|ago|apply/i.test(e.innerText || '') && (e.innerText || '').length < 600)
+    .sort((a, b) => (a.innerText || '').length - (b.innerText || '').length).find(e => (e.innerText || '').length > 60);
   return { url: location.href, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 300),
-    links: document.querySelectorAll('a').length };
+    links: document.querySelectorAll('a').length, buttons: [...new Set(buttons)].slice(0, 25),
+    card: card ? card.outerHTML.replace(/\s(class|style|d|viewBox|fill|stroke[-a-z]*)="[^"]*"/g, '').replace(/\s+/g, ' ').slice(0, 900) : '' };
 }
 
 /**
@@ -658,6 +664,7 @@ async function readJobSites(plan) {
       if (!list.jobs.length && !list.signIn) {
         const p = await readOne(tab.id, pageSummary, []);
         await log(`${SITE_NAMES[board]}: no jobs found on the page. It shows: ${p ? `"${p.title}" ${p.links} links: ${p.text}` : lastReadError} [${p ? p.url : url}]`, 'warn');
+        if (p) await log(`${SITE_NAMES[board]}: page buttons: ${p.buttons.join(' | ')} || a card: ${p.card}`);
       }
       if (list.signIn) {
         signedOut.add(board);
