@@ -363,6 +363,11 @@ public class ExtensionController {
         return new BoardPlan(boards.due(profiles.get()), com.jobpilot.search.BoardSearch.PAGES_PER_SITE);
     }
 
+    private static String companyOf(String url) {
+        String c = com.jobpilot.apply.LinkApplyService.companyFromAddress(url);
+        return c == null || c.isBlank() ? "Unknown company" : c;
+    }
+
     /** Read the job sites on the extension's next check (the Search button does this too). */
     @PostMapping("/api/ext/boards/now")
     @ResponseBody
@@ -396,7 +401,7 @@ public class ExtensionController {
         List<com.jobpilot.source.JobPosting> postings = found.stream()
                 .filter(b -> b.id() != null && b.title() != null && b.url() != null && b.url().matches("https://[^ ]+"))
                 .map(b -> new com.jobpilot.source.JobPosting(b.board(), b.id(), b.board(),
-                        b.company() == null || b.company().isBlank() ? "Unknown company" : b.company().strip(), b.title().strip(),
+                        b.company() == null || b.company().isBlank() ? companyOf(b.url()) : b.company().strip(), b.title().strip(),
                         b.location(), b.url(), b.text() == null ? "" : b.text().length() > 20_000 ? b.text().substring(0, 20_000) : b.text(),
                         b.postedDays() == null ? null : Instant.now().minus(java.time.Duration.ofDays(b.postedDays()))))
                 .toList();

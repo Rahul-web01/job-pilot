@@ -60,8 +60,13 @@ public class BoardSearch {
             String q = URLEncoder.encode(w, StandardCharsets.UTF_8);
             // entry level + internships, posted in the last week, newest first
             out.add(new Search("linkedin", "https://www.linkedin.com/jobs/search/?keywords=" + q
-                    + "&location=India&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
+                    + "&location=India&geoId=102713980&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
             out.add(new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs?experience=0&jobAge=7"));
+        }
+        // hiring.cafe: jobs gathered from companies' own hiring sites, each linking straight to the company's form
+        for (String w : words) {
+            String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " India\",\"dateFetchedPastNDays\":14}";
+            out.add(new Search("hiringcafe", "https://hiring.cafe/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
         }
         // Wellfound lists by role, not by free words
         out.add(new Search("wellfound", "https://wellfound.com/role/l/software-engineer/india"));

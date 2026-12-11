@@ -190,7 +190,7 @@ public class LinkApplyService {
     }
 
     /** The company in a hiring site's address: labcorp.wd1.myworkdayjobs.com, jobs.lever.co/hevodata, boards.greenhouse.io/acme... */
-    static String companyFromAddress(String link) {
+    public static String companyFromAddress(String link) {
         java.util.regex.Matcher m = Pattern.compile("(?i)^https?://(?:"
                 + "([a-z0-9-]+)\\.wd\\d+\\.myworkdayjobs\\.com"
                 + "|(?:jobs\\.lever\\.co|(?:job-)?boards\\.greenhouse\\.io|jobs\\.ashbyhq\\.com|apply\\.workable\\.com|(?:www\\.)?careers-page\\.com|jobs\\.smartrecruiters\\.com)/([a-z0-9_.-]+)"

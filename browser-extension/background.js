@@ -598,7 +598,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---- job sites read in your own Chrome, where you signed in once (LinkedIn, Naukri, Wellfound) ---------------
 
-const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound' };
+const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe' };
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
 
 async function readOne(tabId, func, args) {
@@ -631,7 +631,7 @@ async function readJobSites(plan) {
   ourTabs.add(tab.id);
   const opened = {}, signedOut = new Set(), stats = {};
   try {
-    await log(`Reading LinkedIn, Naukri and Wellfound for new jobs (${plan.searches.length} searches, in a background tab).`);
+    await log(`Reading LinkedIn, Naukri, Wellfound and hiring.cafe for new jobs (${plan.searches.length} searches, in a background tab).`);
     for (const { board, url } of plan.searches) {
       if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
       const st = stats[board] || (stats[board] = { seen: 0, easy: 0, sent: 0, skipped: 0 });
@@ -650,7 +650,7 @@ async function readJobSites(plan) {
         await log(`${SITE_NAMES[board]}: you're not signed in. Sign in to ${SITE_NAMES[board]} once in this Chrome and I'll use it from then on. [${list.url}]`, 'warn');
         continue;
       }
-      await log(`${SITE_NAMES[board]}: ${list.jobs.length} jobs on "${decodeURIComponent((url.match(/keywords=([^&]+)/) || url.match(/com\/([^?]+)/) || ['', url])[1]).replace(/\+/g, ' ')}".`);
+      await log(`${SITE_NAMES[board]}: ${list.jobs.length} jobs on "${decodeURIComponent((url.match(/keywords=([^&]+)/) || url.match(/searchQuery%22%3A%22([^%]+(?:%20[^%]+)*)/) || url.match(/com\/([^?]+)/) || ['', url])[1]).replace(/\+/g, ' ')}".`);
       const fresh = list.jobs.filter(j => !j.applied);
       st.easy += fresh.filter(j => j.easy).length;
       const candidates = fresh.filter(j => !j.easy);

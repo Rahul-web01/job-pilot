@@ -14,7 +14,7 @@ class BoardSearchTest {
         p.setBoardSearches("java developer\nSDE intern");
         BoardSearch b = new BoardSearch();
         var first = b.due(p);
-        assertThat(first).extracting(BoardSearch.Search::board).containsOnly("linkedin", "naukri", "wellfound");
+        assertThat(first).extracting(BoardSearch.Search::board).containsOnly("linkedin", "naukri", "wellfound", "hiringcafe");
         assertThat(first).extracting(BoardSearch.Search::url)
                 .contains("https://www.naukri.com/sde-intern-jobs?experience=0&jobAge=7")
                 .anyMatch(u -> u.startsWith("https://www.linkedin.com/jobs/search/?keywords=java+developer&location=India"));

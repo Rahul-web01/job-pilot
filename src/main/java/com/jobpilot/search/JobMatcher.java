@@ -103,6 +103,12 @@ public class JobMatcher {
             if (senior || (required != null && required >= 2)) {
                 return null;
             }
+            // a range like Naukri's "0 - 5 years" starts at 0 but is meant for experienced people: fresher only when it
+            // tops out at 2 years (3 when the title itself says fresher / entry level / trainee / intern)
+            Integer upTo = yearsRangeTop(title, description);
+            if (upTo != null && upTo > ((student || junior) ? 3 : 2)) {
+                return null;
+            }
             if (student || junior) {
                 return 25;
             }
@@ -129,6 +135,35 @@ public class JobMatcher {
             fit -= 15;
         }
         return fit;
+    }
+
+    private static final Pattern YEARS_RANGE = Pattern.compile("(?<![\\d.])(\\d{1,2})\\s*(?:years?|yrs?)?\\s*(?:-|–|to)\\s*(\\d{1,2})\\s*\\+?\\s*(?:years?|yrs?)\\b([^.\\n]{0,40})",
+            Pattern.CASE_INSENSITIVE);
+
+    /** The top of the smallest experience range a job gives ("0 - 5 years" → 5), or null if it gives none. */
+    public static Integer yearsRangeTop(String title, String description) {
+        Integer best = null;
+        for (String text : new String[] { title, description }) {
+            if (text == null) {
+                continue;
+            }
+            Matcher m = YEARS_RANGE.matcher(text);
+            while (m.find()) {
+                int from = Integer.parseInt(m.group(1));
+                int to = Integer.parseInt(m.group(2));
+                String before = text.substring(Math.max(0, m.start() - 30), m.start()).toLowerCase(Locale.ROOT);
+                String after = m.group(3).toLowerCase(Locale.ROOT);
+                boolean aboutExperience = text == title || before.contains("experience") || before.contains("exp")
+                        || after.contains("experience") || after.matches("\\s*(of|in|work|relevant|industry).*");
+                if (!aboutExperience || to < from || to > 30) {
+                    continue;
+                }
+                if (best == null || to < best) {
+                    best = to;
+                }
+            }
+        }
+        return best;
     }
 
     /** The experience a job asks for: from its title first ("6 to 10 Years"), else its description. */

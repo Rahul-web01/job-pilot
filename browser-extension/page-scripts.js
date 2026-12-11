@@ -595,6 +595,16 @@ function readJobList(board) {
       if (m) add(m[1], `https://wellfound.com/jobs/${m[1]}${m[2] || ''}`, a.closest('[class*="styles_component"], [data-test*="Startup"], li, article') || a);
     }
   }
+  if (board === 'hiringcafe') {
+    // each job links straight to the company's own posting (Greenhouse, Lever, Workday…): that link is the job
+    for (const a of document.querySelectorAll('a[href^="http"]')) {
+      const href = String(a.href);
+      if (/hiring\.cafe|hiringcafe|cloudflare|google\.|apple\.com|twitter\.|x\.com|linkedin\.com\/(company|in)\/|facebook|instagram|discord|reddit|youtube|mailto:/i.test(href)) continue;
+      const id = href.replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 180);
+      if (id.split('/').length < 2) continue; // a company's home page, not a job
+      add(id, href.replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
+    }
+  }
   const signIn = /authwall|\/login|\/signup|\/uas\/|checkpoint/i.test(location.href)
     || (board !== 'naukri' && out.size === 0 && /sign in|log in|join now|sign up/i.test((document.body.innerText || '').slice(0, 3000)));
   return { jobs: [...out.values()], signIn, url: location.href };
@@ -610,7 +620,9 @@ function readJobPage(board) {
   let title = txt('h1');
   let company = '', place = '', text = '', easy = false, external = false;
   const closed = /no longer accepting applications|this job is no longer available|job (has )?expired|position (has been )?filled/i.test(body.slice(0, 6000));
-  const applied = labels.some(l => /^applied\b/i.test(l));
+  // "Applied" on a button (not the site's own "Applied" menu tab, which is a link)
+  const applied = [...document.querySelectorAll('button, [role=button]')].filter(visible)
+    .some(e => /^applied\b/i.test((e.innerText || '').trim()) && !e.closest('nav, header'));
   if (board === 'linkedin') {
     company = txt('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link, [class*="top-card"] a[href*="/company/"]');
     const line = txt('.job-details-jobs-unified-top-card__primary-description-container, .job-details-jobs-unified-top-card__tertiary-description-container, .topcard__flavor-row');
@@ -633,6 +645,15 @@ function readJobPage(board) {
     text = txt('[class*="description"], main') || body;
     place = (body.match(/(?:Location|Locations?)\s*[:\n]\s*([^\n]{2,80})/i) || [])[1] || (/(remote)/i.test(body.slice(0, 3000)) ? 'Remote' : '');
     external = labels.some(l => /^apply\b/i.test(l)); // Wellfound's own form, with a written note: not one-click
+  }
+  if (board === 'hiringcafe') {
+    // the company's own posting page (any hiring site)
+    if (!title) title = document.title.split(/ [|\-–] /)[0].trim();
+    title = title.replace(/^(job application for|apply for)\s+/i, '').replace(/\s+at\s+[^@]+$/i, '').trim();
+    text = txt('main, article, [class*="description"], #content') || body;
+    place = (body.slice(0, 4000).match(/(?:Location|Locations?)\s*[:\n]\s*([^\n]{2,80})/i) || [])[1]
+      || (body.slice(0, 4000).match(/([A-Z][a-zA-Z]+(?:, [A-Z][a-zA-Z ]+)*, India|Remote[^\n]{0,30})/) || [])[1] || '';
+    external = true;
   }
   // "3 days ago", "2 weeks ago", "Just now", "Today", "30+ days ago"
   let postedDays = null;
