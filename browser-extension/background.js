@@ -601,6 +601,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe' };
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
 
+async function freshTab(old, url) {
+  const t = await chrome.tabs.create({ url, active: false, index: old ? old.index : undefined });
+  ourTabs.add(t.id);
+  if (old) { try { await chrome.tabs.remove(old.id); } catch (e) { /* gone */ } }
+  return t;
+}
+
 async function readOne(tabId, func, args) {
   try {
     const [r] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func, args }),
@@ -627,7 +634,7 @@ async function readJobSites(plan) {
   running = true;
   await chrome.storage.local.set({ running: true });
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
-  const tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+  let tab = await chrome.tabs.create({ url: 'about:blank', active: false });
   ourTabs.add(tab.id);
   const opened = {}, signedOut = new Set(), stats = {};
   try {
@@ -635,7 +642,7 @@ async function readJobSites(plan) {
     for (const { board, url } of plan.searches) {
       if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
       const st = stats[board] || (stats[board] = { seen: 0, easy: 0, sent: 0, skipped: 0 });
-      await chrome.tabs.update(tab.id, { url });
+      tab = await freshTab(tab, url); // a new tab each time: a page's "leave this page?" prompt can't block the next
       await waitForLoad(tab.id, 25000);
       await pause(2500, 4000);
       await readOne(tab.id, scrollJobList, []);
@@ -651,6 +658,7 @@ async function readJobSites(plan) {
         continue;
       }
       await log(`${SITE_NAMES[board]}: ${list.jobs.length} jobs on "${decodeURIComponent((url.match(/keywords=([^&]+)/) || url.match(/searchQuery%22%3A%22([^%]+(?:%20[^%]+)*)/) || url.match(/com\/([^?]+)/) || ['', url])[1]).replace(/\+/g, ' ')}".`);
+      if (list.jobs.length < 3 && list.links) await log(`${SITE_NAMES[board]}: links on the page: ${list.links.join(' | ').slice(0, 900)}`);
       const fresh = list.jobs.filter(j => !j.applied);
       st.easy += fresh.filter(j => j.easy).length;
       const candidates = fresh.filter(j => !j.easy);
@@ -664,9 +672,22 @@ async function readJobSites(plan) {
         if ((opened[board] || 0) >= plan.pagesPerSite) break;
         opened[board] = (opened[board] || 0) + 1;
         await pause(4000, 9000); // a person's pace between pages
-        await chrome.tabs.update(tab.id, { url: j.url });
+        tab = await freshTab(tab, j.url);
         await waitForLoad(tab.id, 25000);
         await pause(1500, 3000);
+        if (board === 'hiringcafe' && /hiring\.cafe/.test(j.url)) {
+          // hiring.cafe's own page for the job: go on to the company's posting it links to
+          const out = await readOne(tab.id, () => {
+            const a = [...document.querySelectorAll('a[href^="http"]')].find(x => !/hiring\.cafe|hiringcafe/.test(x.href)
+              && /apply|view (the )?job|original|posting/i.test((x.innerText || '') + ' ' + (x.getAttribute('aria-label') || '')));
+            return a ? a.href : null;
+          }, []);
+          if (!out) { st.skipped++; continue; }
+          j.url = out.replace(/[?#].*$/, '') === out ? out : out;
+          tab = await freshTab(tab, out);
+          await waitForLoad(tab.id, 25000);
+          await pause(1500, 3000);
+        }
         const page = await readOne(tab.id, readJobPage, [board]);
         st.seen++;
         if (!page || !page.title || page.closed || page.applied) {

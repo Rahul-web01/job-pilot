@@ -596,10 +596,15 @@ function readJobList(board) {
     }
   }
   if (board === 'hiringcafe') {
+    // hiring.cafe's own job pages (opened later; each has the link to the company's posting)
+    for (const a of document.querySelectorAll('a[href*="hiring.cafe/job"], a[href*="hiring.cafe/viewjob"]')) {
+      const m = String(a.href).match(/hiring\.cafe\/(?:view)?job\/([^/?#]+)/);
+      if (m) add(m[1], String(a.href).replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
+    }
     // each job links straight to the company's own posting (Greenhouse, Lever, Workday…): that link is the job
     for (const a of document.querySelectorAll('a[href^="http"]')) {
       const href = String(a.href);
-      if (/hiring\.cafe|hiringcafe|cloudflare|google\.|apple\.com|twitter\.|x\.com|linkedin\.com\/(company|in)\/|facebook|instagram|discord|reddit|youtube|mailto:/i.test(href)) continue;
+      if (/hiring\.cafe|hiringcafe|employers|cloudflare|google\.|apple\.com|twitter\.|x\.com|linkedin\.com\/(company|in)\/|facebook|instagram|discord|reddit|youtube|mailto:/i.test(href)) continue;
       const id = href.replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '').slice(0, 180);
       if (id.split('/').length < 2) continue; // a company's home page, not a job
       add(id, href.replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
@@ -607,7 +612,9 @@ function readJobList(board) {
   }
   const signIn = /authwall|\/login|\/signup|\/uas\/|checkpoint/i.test(location.href)
     || (board !== 'naukri' && out.size === 0 && /sign in|log in|join now|sign up/i.test((document.body.innerText || '').slice(0, 3000)));
-  return { jobs: [...out.values()], signIn, url: location.href };
+  // a sample of the page's links, for the log when a list reads thin (so the reader can be fixed for that site)
+  const links = [...new Set([...document.querySelectorAll('a[href]')].map(a => String(a.href).replace(/[?#].*$/, '')))].slice(0, 40);
+  return { jobs: [...out.values()], signIn, url: location.href, links };
 }
 
 /** On one job's page: what it says, and how you apply (easy = the site's own one-click apply; external = the company's site). */
