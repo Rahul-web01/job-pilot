@@ -468,6 +468,29 @@ async function applyQueue(count, opts, ids) {
     tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
 }
 
+/** True when the internet works (a phone hotspot can drop for a while). */
+async function online() {
+  try { await fetch('https://www.google.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; }
+  catch (e) { return false; }
+}
+
+/** Waits (up to an hour) for the internet to come back, so jobs aren't written off while offline. */
+async function waitForInternet() {
+  if (await online()) return true;
+  await log('The internet is down. Waiting for it to come back before going on.', 'warn');
+  for (let i = 0; i < 120; i++) {
+    await sleep(30000);
+    if (await online()) { await log('The internet is back. Carrying on.', 'ok'); return true; }
+  }
+  return false;
+}
+
+/** Chrome's own "This site can't be reached" page instead of the site. */
+async function errorPage(tabId) {
+  try { await chrome.scripting.executeScript({ target: { tabId }, func: () => 1 }); return false; }
+  catch (e) { return /error page/i.test(e.message || ''); }
+}
+
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
 async function runQueue(run) {
   if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
@@ -485,6 +508,7 @@ async function runQueue(run) {
     while (run.next < run.jobs.length) {
       const j = run.jobs[run.next];
       let result = 'needs-you';
+      await waitForInternet();
       try {
         // SmartRecruiters keeps a half-done draft (with entries it invented from an earlier resume) in the browser:
         // start clean. Only its saved form data, never its cookies.
@@ -503,6 +527,15 @@ async function runQueue(run) {
           run.tally['needs-you'] = (run.tally['needs-you'] || 0) + 1;
           run.next++;
           await chrome.storage.local.set({ activeRun: run });
+          continue;
+        }
+        if ((result === 'needs-you' || result === 'filled') && (!(await online()) || await errorPage(lastTab)) && (j.netRetries || 0) < 3) {
+          // the page never loaded (internet dropped): not this job's fault, try it again once the internet is back
+          j.netRetries = (j.netRetries || 0) + 1;
+          await log(`${j.company}: the page didn't load (internet problem). I'll try it again.`, 'warn');
+          for (const id of new Set([tab.id, lastTab])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } }
+          await chrome.storage.local.set({ activeRun: run });
+          await waitForInternet();
           continue;
         }
         if (result === 'needs-you' || result === 'filled') {
@@ -728,6 +761,7 @@ async function readJobSites(plan) {
     for (const { board, url } of plan.searches) {
       if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
       const st = stats[board] || (stats[board] = { seen: 0, easy: 0, sent: 0, skipped: 0 });
+      await waitForInternet();
       tab = await freshTab(tab, url); // a new tab each time: a page's "leave this page?" prompt can't block the next
       await waitForLoad(tab.id, 25000);
       await pause(2500, 4000);
