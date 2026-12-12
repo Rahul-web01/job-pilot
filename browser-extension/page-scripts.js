@@ -203,8 +203,10 @@ async function fillFields(plan, files, opts) {
   // can't complete; when the form has a plain resume box as well, use that one
   const autofillBox = el => { for (let n = el, i = 0; n && i < 7; i++, n = n.parentElement || (n.getRootNode() && n.getRootNode().host)) {
     if (/easy apply|autocomplete your application|autofill (your|the) application|apply with indeed/i.test((n.innerText || '').slice(0, 300))) return true; } return false; };
-  const fileInputs = plan.filter(p => p.kind === 'file').map(p => byKey(p.key)).filter(Boolean);
-  const skipAutofill = fileInputs.some(e => !autofillBox(e));
+  const photoBox = (p, el) => /photo|picture|headshot|avatar|profile image/.test(p.label || '')
+    || (/image|jpe?g|png/.test(el.accept || '') && !/pdf|doc/.test(el.accept || ''));
+  // skip the autofill box only when another box can take the resume (a photo box can't)
+  const skipAutofill = plan.filter(p => p.kind === 'file').some(p => { const e = byKey(p.key); return e && !autofillBox(e) && !photoBox(p, e); });
   for (const f of plan.filter(p => p.kind === 'file')) {
     const el = byKey(f.key);
     if (!el || (el.files && el.files.length)) continue;
@@ -693,4 +695,20 @@ function readJobPage(board) {
   if (pm) postedDays = Math.round(Number(pm[1]) * ({ minute: 0, hour: 0, day: 1, week: 7, month: 30 })[pm[2].toLowerCase()]);
   else if (/posted:?\s*(just now|today|few hours ago)/i.test(body)) postedDays = 0;
   return { title, company, location: place, text: text.slice(0, 20000), easy, external, closed, applied, postedDays, url: location.href };
+}
+
+
+/** A cookie banner covering the page (Workable's blocks its Apply button): decline the optional cookies. */
+function dismissCookies() {
+  const re = /^(decline all|reject all|decline|reject|reject optional cookies|decline optional cookies|only necessary|necessary only|use necessary cookies only|only essential|essential only|reject non-essential)$/i;
+  for (const b of document.querySelectorAll('button, [role=button], a')) {
+    const t = (b.innerText || '').trim();
+    if (!re.test(t) || !b.getBoundingClientRect().width) continue;
+    for (let n = b.parentElement, i = 0; n && i < 6; i++, n = n.parentElement) {
+      const txt = n.innerText || '';
+      if (txt.length > 3000) break;
+      if (/cookie/i.test(txt)) { b.click(); return t; }
+    }
+  }
+  return null;
 }

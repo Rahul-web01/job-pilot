@@ -209,7 +209,7 @@ async function runTab(tabId, jobId, opts, name) {
     };
     let s = await state(tabId, false);
     // a page that is still building itself (or about to show a bot check): give it a few seconds
-    for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && s.textLen < 200; i++) { await sleep(2000); s = await state(tabId, false); }
+    for (let i = 0; i < 6 && !s.challenge && s.fields < 2 && (s.textLen < 200 || i < 3); i++) { await sleep(2000); s = await state(tabId, false); }
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
     // already sent earlier (Wellfound shows "Applied" on the job): record it
@@ -233,6 +233,7 @@ async function runTab(tabId, jobId, opts, name) {
         } });
       } catch (e) { /* page we may not touch */ }
       let pressed = null;
+      try { const c = (await inPage(tabId, dismissCookies, [], false)).map(r => r.result).find(Boolean); if (c) { await log(`${name}: pressed "${c}" on the cookie notice.`); await sleep(1000); } } catch (e) { /* none */ }
       // Wellfound opens its form only on a real click: made through Chrome's debugging interface (a bar shows briefly)
       if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) pressed = await realClickApply(tabId);
       if (!pressed) pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
@@ -242,7 +243,8 @@ async function runTab(tabId, jobId, opts, name) {
       }
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       await log(`${name}: pressed "${pressed}".`);
-      await sleep(2500);
+      // a form that slides in takes a few seconds: wait for it before pressing again (a second press can close it)
+      for (let k = 0; k < 4; k++) { await sleep(2000); if ((await formSize(tabId)) >= 2) break; }
       if (/real click/.test(pressed) && await readOne(tabId, () => [...document.querySelectorAll('textarea')].some(t => t.getBoundingClientRect().width > 0), [])) break;
       // the pop-up was blocked (no new tab): go to the address it wanted, in this tab
       if (!(await chrome.tabs.query({})).some(t => !before.has(t.id))) {
