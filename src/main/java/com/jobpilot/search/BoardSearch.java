@@ -46,14 +46,30 @@ public class BoardSearch {
         wanted = true;
     }
 
-    /** The search pages to read now, or none when it isn't time yet. Asking hands them out (once). */
+    /** Searches of the current round not handed out yet. */
+    private final java.util.ArrayDeque<Search> pending = new java.util.ArrayDeque<>();
+
+    /** Searches handed out per check: small, so applying to jobs never waits long behind a whole round. */
+    static final int CHUNK = 6;
+
+    /**
+     * The next few search pages to read, or none when it isn't time yet. A round is handed out a few searches at
+     * a time; asking hands them out (once).
+     */
     public synchronized List<Search> due(Profile profile) {
-        if (!wanted && last.plus(EVERY).isAfter(Instant.now())) {
-            return List.of();
+        if (pending.isEmpty()) {
+            if (!wanted && last.plus(EVERY).isAfter(Instant.now())) {
+                return List.of();
+            }
+            wanted = false;
+            last = Instant.now();
+            pending.addAll(searches(profile));
         }
-        wanted = false;
-        last = Instant.now();
-        return searches(profile);
+        List<Search> out = new ArrayList<>();
+        while (!pending.isEmpty() && out.size() < CHUNK) {
+            out.add(pending.poll());
+        }
+        return out;
     }
 
     static List<Search> searches(Profile profile) {

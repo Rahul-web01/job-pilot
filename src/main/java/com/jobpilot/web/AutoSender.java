@@ -42,7 +42,7 @@ public class AutoSender {
         this.extension = extension;
     }
 
-    @Scheduled(initialDelay = 120_000, fixedDelay = 180_000)
+    @Scheduled(initialDelay = 60_000, fixedDelay = 45_000)
     public void sendMore() {
         try {
             if (!extension.nothingWaiting()) {

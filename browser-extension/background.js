@@ -845,18 +845,20 @@ async function readJobSites(plan) {
 
 async function pollRunRequest() {
   if (running) return;
-  try {
-    const plan = await (await api('/api/ext/boards/plan')).json();
-    if (plan.searches && plan.searches.length) { await readJobSites(plan); return; }
-  } catch (e) { /* JobPilot not running, or an older JobPilot */ }
+  // jobs to apply to come first; the job-site searches are handed out in small chunks in between
   try {
     const { count, ids } = await (await api('/api/ext/run-request')).json();
     if (count > 0 || (ids && ids.length)) {
       const l = await lookup('');
       await chrome.storage.local.set({ runLog: [] });
       applyQueue(count, { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto, background: true }, ids);
+      return;
     }
   } catch (e) { /* JobPilot not running */ }
+  try {
+    const plan = await (await api('/api/ext/boards/plan')).json();
+    if (plan.searches && plan.searches.length) await readJobSites(plan);
+  } catch (e) { /* JobPilot not running, or an older JobPilot */ }
 }
 
 chrome.alarms.create('jobpilot-poll', { periodInMinutes: 0.5 });
