@@ -23,11 +23,12 @@ public class BoardSearch {
     /** How often the job sites get read without being asked. */
     static final Duration EVERY = Duration.ofHours(2);
     /** At most this many job pages per site per round: an ordinary person's pace, so the sites don't flag your account. */
-    public static final int PAGES_PER_SITE = 60;
+    public static final int PAGES_PER_SITE = 150;
 
     /** What's searched for on each site when your profile doesn't say. */
     static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
-            "software developer intern");
+            "software developer intern", "full stack developer fresher", "associate software engineer", "graduate engineer trainee",
+            "python developer fresher", "react developer fresher", "software engineer trainee");
 
     /** LinkedIn's numbers for big Indian cities (its search ignores a typed place and uses your own area otherwise). */
     static final java.util.Map<String, String> CITY_GEO = java.util.Map.of("hyderabad", "105556991", "bengaluru", "105214831",
