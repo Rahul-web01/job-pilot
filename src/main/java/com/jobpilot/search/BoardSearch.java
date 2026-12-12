@@ -28,7 +28,8 @@ public class BoardSearch {
     /** What's searched for on each site when your profile doesn't say. */
     static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
             "software developer intern", "full stack developer fresher", "associate software engineer", "graduate engineer trainee",
-            "python developer fresher", "react developer fresher", "software engineer trainee");
+            "python developer fresher", "react developer fresher", "software engineer trainee", "systems engineer fresher",
+            "programmer analyst trainee", "sdet fresher", "spring boot developer fresher", "data engineer fresher");
 
     /** LinkedIn's numbers for big Indian cities (its search ignores a typed place and uses your own area otherwise). */
     static final java.util.Map<String, String> CITY_GEO = java.util.Map.of("hyderabad", "105556991", "bengaluru", "105214831",
