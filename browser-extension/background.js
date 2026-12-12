@@ -775,6 +775,8 @@ async function readJobSites(plan) {
         const p = await readOne(tab.id, pageSummary, []);
         await log(`${SITE_NAMES[board]}: no jobs found on the page. It shows: ${p ? `"${p.title}" ${p.links} links: ${p.text}` : lastReadError} [${p ? p.url : url}]`, 'warn');
         if (p) await log(`${SITE_NAMES[board]}: page buttons: ${p.buttons.join(' | ')} || a card: ${p.card}`);
+        // the site is down or blocking for now ("We'll be back"): don't spend the rest of this round on it
+        if (p && /we.?ll be back|temporarily unavailable|access denied|too many requests/i.test(p.text)) { signedOut.add(board); await log(`${SITE_NAMES[board]}: the site isn't answering right now; skipping it this round.`, 'warn'); }
       }
       if (list.signIn) {
         signedOut.add(board);
@@ -789,16 +791,16 @@ async function readJobSites(plan) {
       let unknown = [];
       try {
         unknown = await (await api('/api/ext/boards/unknown', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(candidates.map(j => ({ board, id: j.id }))) })).json();
+          body: JSON.stringify(candidates.map(j => ({ board, id: j.id, title: j.title || null }))) })).json();
       } catch (e) { continue; }
       const found = [];
       for (const j of candidates.filter(c => unknown.includes(c.id))) {
         if ((opened[board] || 0) >= plan.pagesPerSite) break;
         opened[board] = (opened[board] || 0) + 1;
-        await pause(4000, 9000); // a person's pace between pages
+        await pause(2000, 4000); // a person's pace between pages
         tab = await freshTab(tab, j.url);
         await waitForLoad(tab.id, 25000);
-        await pause(1500, 3000);
+        await pause(1000, 2000);
         if (board === 'hiringcafe' && /hiring\.cafe|hiringcafe\.com/.test(j.url)) {
           // hiring.cafe's own page for the job: go on to the company's posting it links to
           const out = await readOne(tab.id, () => {

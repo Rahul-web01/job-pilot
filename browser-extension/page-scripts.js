@@ -585,7 +585,8 @@ function readJobList(board) {
   const add = (id, url, card) => {
     if (!id || out.has(id)) return;
     const t = (card && card.innerText) || '';
-    out.set(id, { id, url, easy: /easy apply/i.test(t), applied: /\bapplied\b/i.test(t) });
+    const title = (t.split('\n').map(x => x.trim()).find(x => x.length > 3) || '').slice(0, 150);
+    out.set(id, { id, url, title, easy: /easy apply/i.test(t), applied: /\bapplied\b/i.test(t) });
   };
   if (board === 'linkedin') {
     for (const el of document.querySelectorAll('[data-job-id], [data-occludable-job-id]')) {

@@ -389,7 +389,7 @@ public class ExtensionController {
         return Map.of("ok", "yes");
     }
 
-    public record BoardRef(String board, String id) {
+    public record BoardRef(String board, String id, String title) {
     }
 
     /** Of the jobs on a results page, the ones JobPilot hasn't seen (so known ones aren't opened again). */
@@ -397,7 +397,11 @@ public class ExtensionController {
     @ResponseBody
     public List<String> boardUnknown(@RequestHeader(value = HEADER, required = false) String header, @RequestBody List<BoardRef> refs) {
         check(header);
+        var profile = profiles.get();
+        // only jobs not seen before, and (when the list shows a title) only titles that could fit you: opening each
+        // job page is the slow part of reading a job site
         return refs.stream().filter(r -> r.id() != null && jobs.findByExternalKey(r.board() + ":" + r.id()).isEmpty())
+                .filter(r -> r.title() == null || r.title().isBlank() || com.jobpilot.search.JobMatcher.worthOpening(r.title(), profile))
                 .map(BoardRef::id).distinct().toList();
     }
 

@@ -346,6 +346,13 @@ public class JobMatcher {
      * The title must contain one of your role titles. Level words (intern, graduate, junior…) only count
      * together with a role title, so a Java intern search doesn't pick up design or finance internships.
      */
+    /** A job title from a search list that could fit you: one of your titles, none of your excluded words, not senior. */
+    public static boolean worthOpening(String title, Profile profile) {
+        String t = lower(title);
+        return titleMatches(t, Profile.lines(profile.getTargetTitles())) && !containsAny(t, Profile.lines(profile.getExcludeTitleWords()))
+                && !SENIOR.matcher(nz(title)).find();
+    }
+
     static boolean titleMatches(String title, List<String> targets) {
         List<String> roles = targets.stream().filter(t -> !LEVEL_WORDS.contains(lower(t).strip())).toList();
         if (roles.isEmpty()) {
