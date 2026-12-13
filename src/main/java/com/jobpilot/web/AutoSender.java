@@ -19,7 +19,7 @@ import com.jobpilot.profile.ProfileService;
 
 /**
  * Keeps the Chrome extension applying, with nobody at the keyboard: every few minutes, when the extension has
- * nothing waiting, it gets the next tailored jobs that it hasn't tried yet (best first, your focus places first).
+ * nothing waiting, it gets the next jobs it hasn't tried yet (tailored ones first; the rest go with your original resume) (best first, your focus places first).
  * Each job is handed over once; jobs it couldn't finish keep their reason on the job.
  */
 @Service
@@ -64,11 +64,13 @@ public class AutoSender {
         return java.util.stream.Stream.concat(
                 jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.TAILORED).stream(),
                 jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.SHORTLISTED).stream())
-                .filter(j -> j.getTailorState() == TaskState.DONE && j.getExtensionTriedAt() == null)
+                .filter(j -> j.getTailorState() != TaskState.RUNNING && j.getExtensionTriedAt() == null)
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
-                .sorted(java.util.Comparator.comparing((Job j) -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
+                // tailored jobs go first; the rest use your original resume rather than waiting hours for the local AI
+                .sorted(java.util.Comparator.comparing((Job j) -> j.getTailorState() != TaskState.DONE)
+                        .thenComparing(j -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
                 .limit(BATCH)
                 .map(Job::getId)
                 .toList();
