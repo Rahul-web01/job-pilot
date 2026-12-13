@@ -113,7 +113,7 @@ public class ExtensionController {
             @RequestParam(defaultValue = "") String url) {
         check(header);
         List<Job> ready = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
-                .stream().filter(j -> j.getTailorState() == TaskState.DONE)
+                .stream().filter(j -> j.getTailorState() != TaskState.RUNNING) // untailored jobs go with your original resume
                 .filter(j -> !alreadyApplied(j, applied()))
                 .filter(j -> !profiles.get().tooOld(j.getPostedAt()))
                 .filter(j -> "link".equals(j.getSource())

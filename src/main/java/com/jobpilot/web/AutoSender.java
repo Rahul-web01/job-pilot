@@ -68,6 +68,9 @@ public class AutoSender {
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
+                // the same check the extension's job list makes: a job it can't see would be marked tried for nothing
+                .filter(j -> "link".equals(j.getSource())
+                        || com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) != null)
                 // tailored jobs go first; the rest use your original resume rather than waiting hours for the local AI
                 .sorted(java.util.Comparator.comparing((Job j) -> j.getTailorState() != TaskState.DONE)
                         .thenComparing(j -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
