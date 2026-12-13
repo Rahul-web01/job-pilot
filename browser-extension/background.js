@@ -498,7 +498,7 @@ async function errorPage(tabId) {
 }
 
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
-const PARALLEL_TABS = 3;
+const PARALLEL_TABS = 6;
 /** Which tab each job ended up in (a form can open in a new tab). */
 const lastTabOf = new Map();
 let givenUpChain = Promise.resolve();

@@ -26,7 +26,7 @@ import com.jobpilot.profile.ProfileService;
 public class AutoSender {
 
     private static final Logger log = LoggerFactory.getLogger(AutoSender.class);
-    static final int BATCH = 8;
+    static final int BATCH = 18;
     /** Kinds of work you don't do (the same list the old apply script used). */
     private static final Pattern NOT_YOURS = Pattern.compile(
             "\\.net|dotnet|c#|php|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|senior|lead|architect|manager",
