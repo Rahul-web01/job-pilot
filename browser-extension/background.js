@@ -188,6 +188,7 @@ chrome.tabs.onCreated.addListener(tab => {
 
 async function runTab(tabId, jobId, opts, name) {
   lastTab = tabId;
+  lastTabOf.set(jobId, tabId);
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
     if (!opts.background) await chrome.tabs.update(tabId, { active: true });
@@ -257,12 +258,15 @@ async function runTab(tabId, jobId, opts, name) {
         }
       }
       // "Apply" often opens the company's own form in a new tab: carry on there
-      const opened = (await chrome.tabs.query({})).filter(t => !before.has(t.id) && (t.openerTabId === tabId || t.windowId != null));
+      const fresh = (await chrome.tabs.query({})).filter(t => !before.has(t.id));
+      const mine = fresh.filter(t => t.openerTabId === tabId);
+      const opened = mine.length ? mine : fresh.filter(t => !ourTabs.has(t.id) && t.openerTabId == null);
       if (opened.length) {
         const next = opened[opened.length - 1];
         await setTabJob(next.id, jobId);
         tabId = next.id;
         lastTab = tabId;
+        lastTabOf.set(jobId, tabId);
         ourTabs.add(tabId);
         if (opts.background) await keepYourTabInFront(); else await chrome.tabs.update(tabId, { active: true });
         await log(`${name}: the form opened in a new tab, carrying on there.`);
@@ -494,6 +498,58 @@ async function errorPage(tabId) {
 }
 
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
+const PARALLEL_TABS = 3;
+/** Which tab each job ended up in (a form can open in a new tab). */
+const lastTabOf = new Map();
+let givenUpChain = Promise.resolve();
+function giveUp(id) {
+  givenUpChain = givenUpChain.then(async () => {
+    const { givenUp = {} } = await chrome.storage.local.get('givenUp');
+    givenUp[id] = chrome.runtime.getManifest().version;
+    await chrome.storage.local.set({ givenUp });
+  });
+  return givenUpChain;
+}
+
+/** One job in its own tab. Returns the result, or 'retry' when the internet dropped. */
+async function doJob(run, j) {
+  let result = 'needs-you';
+  await waitForInternet();
+  try {
+    try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
+    const tab = await chrome.tabs.create({ url: j.applyUrl, active: !run.opts.background });
+    ourTabs.add(tab.id);
+    await setTabJob(tab.id, j.id);
+    result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
+    const last = lastTabOf.get(j.id) ?? tab.id;
+    lastTabOf.delete(j.id);
+    const close = async () => { for (const id of new Set([tab.id, last])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } } };
+    if (result === 'login') {
+      // sites where you have (or will make) your own account: the tab stays open for you to sign in
+      await giveUp(j.id);
+      try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(last)).url }) }); } catch (e) { /* ignore */ }
+      await log(`${j.company}: needs you to sign in or create an account. I left that tab open: sign in there, then press "Do this tab".`, 'warn');
+      return 'needs-you';
+    }
+    if ((result === 'needs-you' || result === 'filled') && (!(await online()) || await errorPage(last)) && (j.netRetries || 0) < 3) {
+      j.netRetries = (j.netRetries || 0) + 1;
+      await log(`${j.company}: the page didn't load (internet problem). I'll try it again.`, 'warn');
+      await close();
+      await waitForInternet();
+      return 'retry';
+    }
+    if (result === 'needs-you' || result === 'filled') {
+      await snap(last, j.company);
+      await giveUp(j.id);
+      await log(`${j.company}: can't be finished without you, so I closed it and moved on.`);
+    }
+    if (!(result !== 'applied' && result !== 'skipped' && run.opts.closeUnfinished === false)) await close();
+  } catch (e) {
+    await log(`${j.company}: stopped: ${e.message}`, 'bad');
+  }
+  return result;
+}
+
 async function runQueue(run) {
   if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
   running = true;
@@ -507,58 +563,23 @@ async function runQueue(run) {
   // Chrome stops an extension that looks idle: keep it busy for the whole run, not just while a form is open
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
-    while (run.next < run.jobs.length) {
-      const j = run.jobs[run.next];
-      let result = 'needs-you';
-      await waitForInternet();
-      try {
-        // SmartRecruiters keeps a half-done draft (with entries it invented from an earlier resume) in the browser:
-        // start clean. Only its saved form data, never its cookies.
-        try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
-        const tab = await chrome.tabs.create({ url: j.applyUrl, active: !run.opts.background });
-        ourTabs.add(tab.id);
-        await setTabJob(tab.id, j.id);
-        result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
-        if (result === 'login') {
-          // sites where you have (or will make) your own account: the tab stays open for you to sign in
-          const { givenUp = {} } = await chrome.storage.local.get('givenUp');
-          givenUp[j.id] = chrome.runtime.getManifest().version;
-          await chrome.storage.local.set({ givenUp });
-          try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(lastTab)).url }) }); } catch (e) { /* ignore */ }
-          await log(`${j.company}: needs you to sign in or create an account. I left that tab open: sign in there, then press "Do this tab".`, 'warn');
-          run.tally['needs-you'] = (run.tally['needs-you'] || 0) + 1;
-          run.next++;
-          await chrome.storage.local.set({ activeRun: run });
-          continue;
-        }
-        if ((result === 'needs-you' || result === 'filled') && (!(await online()) || await errorPage(lastTab)) && (j.netRetries || 0) < 3) {
-          // the page never loaded (internet dropped): not this job's fault, try it again once the internet is back
-          j.netRetries = (j.netRetries || 0) + 1;
-          await log(`${j.company}: the page didn't load (internet problem). I'll try it again.`, 'warn');
-          for (const id of new Set([tab.id, lastTab])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } }
-          await chrome.storage.local.set({ activeRun: run });
-          await waitForInternet();
-          continue;
-        }
-        if (result === 'needs-you' || result === 'filled') {
-          await snap(lastTab, j.company);
-          // you asked for no half-done forms: close it, and don't try this job again until the extension changes
-          const { givenUp = {} } = await chrome.storage.local.get('givenUp');
-          givenUp[j.id] = chrome.runtime.getManifest().version;
-          await chrome.storage.local.set({ givenUp });
-          await log(`${j.company}: can't be finished without you, so I closed it and moved on.`);
-        }
-        if (result !== 'applied' && result !== 'skipped' && run.opts.closeUnfinished === false) { /* keep the tab */ }
-        else {
-          for (const id of new Set([tab.id, lastTab])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } }
-        }
-      } catch (e) {
-        await log(`${j.company}: stopped: ${e.message}`, 'bad');
+    // several job tabs at once: each worker takes the next job until none are left
+    let nextIdx = run.next;
+    const done = new Set();
+    const worker = async () => {
+      for (;;) {
+        const i = nextIdx++;
+        if (i >= run.jobs.length) return;
+        const j = run.jobs[i];
+        let result;
+        do { result = await doJob(run, j); } while (result === 'retry');
+        run.tally[result] = (run.tally[result] || 0) + 1;
+        done.add(i);
+        while (done.has(run.next)) run.next++;
+        await chrome.storage.local.set({ activeRun: run });
       }
-      run.tally[result] = (run.tally[result] || 0) + 1;
-      run.next++;
-      await chrome.storage.local.set({ activeRun: run });
-    }
+    };
+    await Promise.all(Array.from({ length: PARALLEL_TABS }, (_, k) => sleep(k * 4000).then(worker)));
     const t = run.tally;
     await log(`Done: ${t.applied} submitted, ${t.skipped} skipped (Bangalore/Mumbai), ${t['needs-you'] + t.filled} skipped because they need a person (CAPTCHA, robot check, emailed code or a question only you can answer).`, t.applied ? 'ok' : 'warn');
     await chrome.storage.local.remove('activeRun');
