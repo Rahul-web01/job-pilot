@@ -75,9 +75,10 @@ public class OutreachController {
         model.addAttribute("busy", all.stream().anyMatch(e -> e.getStatus() == OutreachStatus.DRAFTING));
         model.addAttribute("emailsLeft", sweep.left());
         java.util.Set<Long> emailed = all.stream().map(OutreachEmail::getJobId).collect(Collectors.toSet());
-        model.addAttribute("readyToEmail", jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(com.jobpilot.job.JobStatus.APPLIED)).stream()
+        model.addAttribute("readyToEmail", jobs.findByStatusInOrderByStatusChangedAtDesc(OutreachService.EMAILABLE).stream()
                 .filter(j -> !emailed.contains(j.getId()))
-                .filter(j -> !contactRepo.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).isEmpty())
+                .filter(j -> contactRepo.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
+                        .anyMatch(c -> !com.jobpilot.outreach.Domains.jobSiteAddress(c.getEmail())))
                 .toList());
         return "outreach";
     }
@@ -109,9 +110,14 @@ public class OutreachController {
     @PostMapping("/outreach/send-all")
     public String sendAll(RedirectAttributes flash) {
         int n = outreach.sendAll();
-        flash.addFlashAttribute(n == 0 ? "error" : "message", n == 0
-                ? "Nothing sent: no drafts, today's limit reached, Gmail not set up on the Profile tab, or a send is already running."
-                : "Sending " + n + " emails, 4 seconds apart. Refresh to watch them move to Sent.");
+        Profile p = profiles.get();
+        String why = n > 0 ? "Sending " + n + " emails, 4 seconds apart. Refresh to watch them move to Sent."
+                : n < 0 ? "Emails are already being sent. Refresh in a minute to see them move to Sent."
+                : !p.canSendEmail() ? "Add your Gmail address and App Password on the Profile tab first."
+                : outreach.sentToday() >= p.getDailySendLimitOrDefault() ? "Today's limit of " + p.getDailySendLimitOrDefault()
+                        + " is reached. Raise it on the Profile tab or send the rest tomorrow."
+                : "No drafts to send. Press \"Draft emails for all of these\" first.";
+        flash.addFlashAttribute(n > 0 || n < 0 ? "message" : "error", why);
         return "redirect:/outreach";
     }
 

@@ -57,6 +57,9 @@ public class OutreachService {
     /** Creates a draft for a contact and lets the local AI write it in the background. */
     public OutreachEmail startDraft(long contactId) {
         Contact c = contacts.findById(contactId).orElseThrow();
+        if (Domains.jobSiteAddress(c.getEmail())) {
+            throw new IllegalStateException(c.getEmail() + " belongs to a job site, not the hiring company.");
+        }
         Job job = jobs.findById(c.getJobId()).orElseThrow();
         Profile p = profiles.get();
         OutreachEmail e = new OutreachEmail();
@@ -139,6 +142,13 @@ public class OutreachService {
         if (e.getStatus() != OutreachStatus.DRAFT && e.getStatus() != OutreachStatus.FAILED) {
             throw new IllegalStateException("This email was already sent.");
         }
+        if (Domains.jobSiteAddress(e.getToEmail())) {
+            throw new IllegalStateException(e.getToEmail() + " belongs to a job site, not the hiring company. Not sent.");
+        }
+        if (e.getFollowUpOfId() == null && emails.findAllByOrderByIdDesc().stream().anyMatch(x -> x.getStatus() == OutreachStatus.SENT
+                && x.getFollowUpOfId() == null && x.getToEmail().equalsIgnoreCase(e.getToEmail()))) {
+            throw new IllegalStateException("You already emailed " + e.getToEmail() + ". Not sent twice.");
+        }
         Profile p = profiles.get();
         if (!p.canSendEmail()) {
             throw new IllegalStateException("Add your Gmail address and App Password on the Profile tab first.");
@@ -219,15 +229,27 @@ public class OutreachService {
         return out;
     }
 
+    /** Jobs worth an email: applied ones, and shortlisted/tailored ones (the email is your application there). */
+    public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED);
+
     /** Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
     public int draftAll() {
         java.util.Set<Long> done = new java.util.HashSet<>();
-        emails.findAll().forEach(x -> done.add(x.getJobId()));
+        java.util.Set<String> addressed = new java.util.HashSet<>();
+        emails.findAll().forEach(x -> {
+            done.add(x.getJobId());
+            addressed.add(x.getToEmail().toLowerCase(Locale.ROOT));
+        });
         int n = 0;
-        for (Job j : jobs.findByStatusInOrderByStatusChangedAtDesc(java.util.List.of(JobStatus.APPLIED))) {
+        for (Job j : jobs.findByStatusInOrderByStatusChangedAtDesc(EMAILABLE)) {
             if (done.contains(j.getId())) continue;
-            var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream().findFirst();
+            // the best real company address not written to before (one email per company, not one per job)
+            var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
+                    .filter(c -> !Domains.jobSiteAddress(c.getEmail()))
+                    .filter(c -> !addressed.contains(c.getEmail().toLowerCase(Locale.ROOT)))
+                    .findFirst();
             if (best.isPresent()) {
+                addressed.add(best.get().getEmail().toLowerCase(Locale.ROOT));
                 startDraft(best.get().getId());
                 n++;
             }
@@ -248,6 +270,9 @@ public class OutreachService {
                 .map(OutreachEmail::getId)
                 .limit(Math.max(0, p.getDailySendLimitOrDefault() - sentToday()))
                 .toList();
+        if (sending.get()) {
+            return -1;
+        }
         if (ids.isEmpty() || !p.canSendEmail() || !sending.compareAndSet(false, true)) {
             return 0;
         }
@@ -261,7 +286,7 @@ public class OutreachService {
                         return;
                     } catch (Exception ex) {
                         log.warn("Sending email {} failed: {}", id, ex.getMessage());
-                        if (String.valueOf(ex.getMessage()).contains("limit")) return;
+                        if (String.valueOf(ex.getMessage()).contains("today's limit")) return;
                     }
                 }
             } finally {

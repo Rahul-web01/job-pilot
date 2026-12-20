@@ -66,6 +66,9 @@ public class EmailFinderService {
     public String find(long jobId) {
         Job job = jobs.findById(jobId).orElseThrow();
         String domain = job.getCompanyDomain();
+        if (domain != null && Domains.isJobBoard(domain)) { // saved earlier from the job site's address: not the company's
+            domain = null;
+        }
         if (domain == null) {
             domain = Domains.guess(job);
             if (domain != null) {
@@ -200,6 +203,9 @@ public class EmailFinderService {
     }
 
     private static void add(Map<String, Found> found, Found f) {
+        if (Domains.jobSiteAddress(f.email())) {
+            return; // careers@linkedin.com and the like: never the hiring company
+        }
         Found old = found.get(f.email());
         if (old == null || old.confidence() < f.confidence()) {
             found.put(f.email(), f);

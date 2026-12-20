@@ -21,7 +21,7 @@ import com.jobpilot.job.JobStatus;
 public class EmailSweep {
 
     private static final Logger log = LoggerFactory.getLogger(EmailSweep.class);
-    static final int PER_ROUND = 3;
+    static final int PER_ROUND = 5;
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
@@ -34,13 +34,13 @@ public class EmailSweep {
 
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
-        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW)).stream()
+        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.TAILORED, JobStatus.SHORTLISTED)).stream()
                 .filter(j -> j.getContactsCheckedAt() == null)
                 .limit(max)
                 .toList();
     }
 
-    @Scheduled(initialDelay = 120_000, fixedDelay = 120_000)
+    @Scheduled(initialDelay = 90_000, fixedDelay = 60_000)
     public void round() {
         run(PER_ROUND);
     }

@@ -33,12 +33,15 @@ public final class Domains {
         if (fromUrl != null && !isJobBoard(fromUrl) && hasMx(fromUrl)) {
             return fromUrl;
         }
-        String base = slug(job.getBoard() != null ? job.getBoard() : job.getCompany());
+        // a job's "board" is often the job site itself (linkedin, naukri…): then only the company name counts
+        String board = slug(job.getBoard());
+        boolean boardIsSite = board == null || JOB_BOARDS.stream().anyMatch(b -> b.startsWith(board + "."));
+        String base = slug(boardIsSite ? job.getCompany() : job.getBoard());
         if (base == null) {
             return null;
         }
         for (String tld : List.of(".com", ".in", ".io", ".co", ".ai")) {
-            if (hasMx(base + tld)) {
+            if (!isJobBoard(base + tld) && hasMx(base + tld)) {
                 return base + tld;
             }
         }
@@ -80,6 +83,15 @@ public final class Domains {
 
     static boolean isJobBoard(String domain) {
         return JOB_BOARDS.contains(domain);
+    }
+
+    /** An address at a job site (careers@linkedin.com): never the hiring company, never emailed. */
+    public static boolean jobSiteAddress(String email) {
+        if (email == null || !email.contains("@")) {
+            return true;
+        }
+        String d = registrable(email.substring(email.indexOf('@') + 1).strip().toLowerCase(Locale.ROOT));
+        return d == null || isJobBoard(d);
     }
 
     /** Lowercase letters and digits only: "Razorpay Software" → "razorpaysoftware". */

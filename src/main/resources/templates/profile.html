@@ -258,7 +258,7 @@
                  th:placeholder="${p.smtpPassword != null} ? 'Saved. Type a new one to replace it' : '16 letters from Google'">
         </label>
         <label>Max emails per day
-          <input type="number" name="dailySendLimit" min="1" max="100" th:value="${p.dailySendLimitOrDefault}">
+          <input type="number" name="dailySendLimit" min="1" max="300" th:value="${p.dailySendLimitOrDefault}">
           <small class="muted">Keep it low (about 20). Lots of cold email gets accounts flagged as spam.</small>
         </label>
       </div>
