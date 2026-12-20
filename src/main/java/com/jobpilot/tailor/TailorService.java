@@ -75,10 +75,17 @@ public class TailorService {
         Job job = jobs.findById(jobId).orElseThrow();
         Profile profile = profiles.get();
         try {
-            String context = context(job, profile);
-            String summary = ollama.generate(profile, context + SUMMARY_TASK, 200);
-            String letter = writeLetter(job, profile, context);
-            job.setTailoredSummary(firstSentences(stripPreamble(summary), 4));
+            String summary;
+            String letter;
+            if (profile.isAiWriting()) {
+                String context = context(job, profile);
+                summary = firstSentences(stripPreamble(ollama.generate(profile, context + SUMMARY_TASK, 200)), 4);
+                letter = writeLetter(job, profile, context);
+            } else {
+                summary = fastSummary(job, profile);
+                letter = fastLetter(job, profile);
+            }
+            job.setTailoredSummary(summary);
             job.setCoverLetter(letter);
             job.setTailoredAt(Instant.now());
             pdfs.writeAll(job, profile);
@@ -222,8 +229,75 @@ public class TailorService {
         return opening + why + (who.isEmpty() ? "" : " " + who);
     }
 
+    /** Your skills that this job asks for (in your order), else your first few skills. */
+    public static List<String> matchedSkills(Job job, Profile profile, int max) {
+        String jd = (nz(job.getTitle()) + " " + nz(job.getDescription())).toLowerCase(Locale.ROOT);
+        List<String> skills = Profile.lines(profile.getSkills());
+        List<String> hit = skills.stream()
+                .filter(s -> java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(s.toLowerCase(Locale.ROOT)) + "(?![a-z0-9])").matcher(jd).find())
+                .limit(max).toList();
+        List<String> out = hit.size() >= 2 ? hit : skills.stream().limit(max).toList();
+        // written the way your resume writes them ("Spring Boot", "MySQL"), not as typed in the skills list
+        String resume = nz(profile.getResumeText());
+        String low = resume.toLowerCase(Locale.ROOT);
+        return out.stream().map(sk -> {
+            int i = low.indexOf(sk.toLowerCase(Locale.ROOT));
+            return i >= 0 ? resume.substring(i, i + sk.length()) : sk;
+        }).toList();
+    }
+
+    private static String list(List<String> items) {
+        if (items.size() <= 1) {
+            return String.join("", items);
+        }
+        return String.join(", ", items.subList(0, items.size() - 1)) + " and " + items.get(items.size() - 1);
+    }
+
+    /** Resume summary without the AI: your own summary line plus the skills this job asks for. */
+    static String fastSummary(Job job, Profile profile) {
+        String who = whoLine(profile.getResumeText()).replaceFirst("^I'm an? ", "");
+        String first = who.isEmpty() ? "Software developer" : Character.toUpperCase(who.charAt(0)) + who.substring(1);
+        if (!first.endsWith(".")) {
+            first += ".";
+        }
+        List<String> skills = matchedSkills(job, profile, 5);
+        String second = skills.isEmpty() ? "" : " Hands-on with " + list(skills) + ".";
+        String role = nz(job.getTitle()).strip();
+        String third = role.isEmpty() ? "" : " Looking to contribute as " + (role.length() > 70 ? "a developer" : role)
+                + (nz(job.getCompany()).isBlank() ? "" : " at " + job.getCompany().strip()) + ".";
+        return first + second + third;
+    }
+
+    /** Cover letter without the AI: your 2 best-matching resume entries, in plain first-person paragraphs. */
+    String fastLetter(Job job, Profile profile) {
+        List<ResumeEntries.Entry> picked = ResumeEntries.pick(
+                ResumeEntries.parse(profile.getResumeText()), nz(job.getTitle()) + " " + nz(job.getDescription()));
+        String company = nz(job.getCompany()).strip();
+        StringBuilder out = new StringBuilder("Dear Hiring Team,\n\n")
+                .append("I'm applying for the ").append(nz(job.getTitle()).strip()).append(" role")
+                .append(company.isEmpty() ? "" : " at " + company).append(".");
+        String who = whoLine(profile.getResumeText());
+        if (!who.isEmpty()) {
+            out.append(' ').append(who.endsWith(".") ? who : who + ".");
+        }
+        // only skills the job post really names: never claim "the role asks for" a skill it doesn't
+        String jd = (nz(job.getTitle()) + " " + nz(job.getDescription())).toLowerCase(Locale.ROOT);
+        List<String> skills = matchedSkills(job, profile, 4).stream().filter(sk -> jd.contains(sk.toLowerCase(Locale.ROOT))).toList();
+        if (skills.size() >= 2) {
+            out.append(" The role asks for ").append(list(skills)).append(", which I use in my own projects.");
+        }
+        for (ResumeEntries.Entry e : picked) {
+            out.append("\n\n").append(plainParagraph(e));
+        }
+        String link = workLink(profile);
+        out.append("\n\nI'd welcome a short conversation about how I can help").append(company.isEmpty() ? " your team" : " the " + company + " team")
+                .append(". ").append(link.equals("the attached resume") ? "My resume is attached." : "You can see my work at " + link + ".")
+                .append("\n\nBest regards,\n").append(profile.getFullName());
+        return out.toString();
+    }
+
     /** "Final-year B.Tech CSE student with ..." from the resume summary, as "I'm a final-year ...". */
-    static String whoLine(String resume) {
+    public static String whoLine(String resume) {
         if (resume == null) {
             return "";
         }

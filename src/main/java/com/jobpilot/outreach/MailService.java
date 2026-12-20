@@ -34,16 +34,16 @@ public class MailService {
     }
 
     /** Sends one email and returns its Message-ID (used to thread a follow-up). */
-    public String send(Profile from, String to, String toName, String subject, String body, Attachment attachment,
+    public String send(Profile from, String to, String toName, String subject, String body, java.util.List<Attachment> attachments,
             String inReplyTo) throws Exception {
         JavaMailSenderImpl sender = sender(from);
         MimeMessage msg = sender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(msg, attachment != null, "UTF-8");
+        MimeMessageHelper helper = new MimeMessageHelper(msg, !attachments.isEmpty(), "UTF-8");
         helper.setFrom(new InternetAddress(from.getSmtpEmail(), from.getFullName().isBlank() ? null : from.getFullName(), "UTF-8"));
         helper.setTo(toName == null || toName.isBlank() ? new InternetAddress(to) : new InternetAddress(to, toName, "UTF-8"));
         helper.setSubject(subject);
         helper.setText(body, false);
-        if (attachment != null) {
+        for (Attachment attachment : attachments) {
             helper.addAttachment(attachment.fileName(), new FileSystemResource(attachment.path()), "application/pdf");
         }
         if (inReplyTo != null) {

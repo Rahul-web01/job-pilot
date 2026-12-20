@@ -106,6 +106,7 @@ public class ProfileService {
         p.setPaidPlacesMinLpa(form.getPaidPlacesMinLpa());
         p.setOllamaUrl(blankTo(clean(form.getOllamaUrl()), props.ollama().url()));
         p.setOllamaModel(blankTo(clean(form.getOllamaModel()), props.ollama().model()));
+        p.setAiWriting(Boolean.TRUE.equals(form.getAiWriting()));
         if (form.getResumeText() != null) {
             p.setResumeText(form.getResumeText().strip());
         }

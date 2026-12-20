@@ -273,6 +273,9 @@
           <datalist id="models"><option th:each="m : ${ollamaModels}" th:value="${m}"></option></datalist>
           <small class="muted">Bigger models (e.g. llama3.1:8b, qwen2.5:7b) write better but run slower.</small>
         </label>
+        <label class="wide"><input type="checkbox" name="aiWriting" value="true" th:checked="${p.aiWriting}">
+          Let the local AI write the summary and cover letter <small class="muted">(slow: several minutes per job on a laptop).
+          Off: built instantly from your own resume lines, matched to each job.</small></label>
       </div>
     </section>
 

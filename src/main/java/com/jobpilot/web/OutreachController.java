@@ -98,6 +98,23 @@ public class OutreachController {
         return "redirect:/jobs/" + id + "#outreach";
     }
 
+    @PostMapping("/outreach/draft-all")
+    public String draftAll(RedirectAttributes flash) {
+        int n = outreach.draftAll();
+        flash.addFlashAttribute("message", n == 0 ? "No applied job has a found email without a draft."
+                : "Drafted " + n + " emails, each with the job's tailored resume and cover letter attached. Read them below, then send.");
+        return "redirect:/outreach";
+    }
+
+    @PostMapping("/outreach/send-all")
+    public String sendAll(RedirectAttributes flash) {
+        int n = outreach.sendAll();
+        flash.addFlashAttribute(n == 0 ? "error" : "message", n == 0
+                ? "Nothing sent: no drafts, today's limit reached, Gmail not set up on the Profile tab, or a send is already running."
+                : "Sending " + n + " emails, 4 seconds apart. Refresh to watch them move to Sent.");
+        return "redirect:/outreach";
+    }
+
     @PostMapping("/outreach/find-all")
     public String findAll(RedirectAttributes flash) {
         int n = sweep.startNow(40);

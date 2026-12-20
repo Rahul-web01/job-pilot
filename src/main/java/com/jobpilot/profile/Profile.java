@@ -131,6 +131,8 @@ public class Profile {
     // ---- Free local AI (Ollama) ----
     private String ollamaUrl;
     private String ollamaModel;
+    /** True: the local AI writes the summary and cover letter (minutes per job). False/empty: built instantly from your resume. */
+    private Boolean aiWriting;
 
     /** Splits a one-per-line (or comma separated) field into trimmed, non-empty items. */
     public static List<String> lines(String value) {
@@ -260,6 +262,9 @@ public class Profile {
     public void setNationality(String v) { this.nationality = v; }
     public String getOpenQuestions() { return openQuestions; }
     public void setOpenQuestions(String v) { this.openQuestions = v; }
+    public boolean isAiWriting() { return Boolean.TRUE.equals(aiWriting); }
+    public Boolean getAiWriting() { return aiWriting; }
+    public void setAiWriting(Boolean v) { this.aiWriting = v; }
     public String getCustomAnswers() { return customAnswers; }
     public void setCustomAnswers(String v) { this.customAnswers = v; }
     public String getExperienceLevel() { return experienceLevel; }

@@ -36,9 +36,9 @@ class MailServiceTest {
         MailService mail = new MailService("localhost", ServerSetupTest.SMTP.getPort(), false);
 
         String id = mail.send(p, "careers@acme.test", "Priya", "Application: Java Developer – Test Candidate",
-                "Hi Priya,\n\nBody", new MailService.Attachment(pdf, "Test-Candidate-Resume-Acme.pdf"), null);
+                "Hi Priya,\n\nBody", java.util.List.of(new MailService.Attachment(pdf, "Test-Candidate-Resume-Acme.pdf")), null);
         mail.send(p, "careers@acme.test", "Priya", "Re: Application: Java Developer – Test Candidate",
-                "Following up", null, id);
+                "Following up", java.util.List.of(), id);
 
         MimeMessage[] got = greenMail.getReceivedMessages();
         assertThat(got).hasSize(2);

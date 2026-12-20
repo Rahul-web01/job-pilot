@@ -77,6 +77,13 @@ public class OutreachService {
         Job job = jobs.findById(e.getJobId()).orElseThrow();
         Contact c = contacts.findById(e.getContactId()).orElse(null);
         Profile p = profiles.get();
+        if (!p.isAiWriting()) { // instant: no waiting for the local AI
+            e.setBody(compose(c, job, p, templateMiddle(job, p)));
+            e.setStatus(OutreachStatus.DRAFT);
+            e.setError(null);
+            emails.save(e);
+            return;
+        }
         try {
             String middle = ollama.generate(p, prompt(job, c, p), 260);
             e.setBody(compose(c, job, p, cleanMiddle(middle)));
@@ -148,7 +155,7 @@ public class OutreachService {
         }
         try {
             String messageId = mail.send(p, e.getToEmail(), e.getToName(), e.getSubject(), e.getBody(),
-                    e.isAttachResume() ? resumeAttachment(job, p) : null, inReplyTo);
+                    e.isAttachResume() ? attachments(job, p) : java.util.List.of(), inReplyTo);
             e.setMessageId(messageId);
             e.setSentAt(Instant.now());
             e.setStatus(OutreachStatus.SENT);
@@ -192,6 +199,76 @@ public class OutreachService {
     private Path resume(Job job, Profile p) {
         Path tailored = pdfs.file(job, PdfService.RESUME);
         return tailored != null ? tailored : profiles.originalResumePdf();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.jobpilot.tailor.TailorService tailor;
+
+    /** This job's tailored resume and cover letter (tailored now if it wasn't yet: instant unless the AI writes). */
+    private java.util.List<MailService.Attachment> attachments(Job job, Profile p) {
+        if (job.getTailorState() != com.jobpilot.job.TaskState.DONE && !p.isAiWriting() && tailor.problem(p) == null) {
+            tailor.tailorNow(job.getId());
+            job = jobs.findById(job.getId()).orElse(job);
+        }
+        java.util.List<MailService.Attachment> out = new java.util.ArrayList<>();
+        MailService.Attachment r = resumeAttachment(job, p);
+        if (r != null) out.add(r);
+        Path letter = pdfs.file(job, PdfService.COVER_LETTER);
+        if (letter != null) out.add(new MailService.Attachment(letter, PdfService.niceName(p, job, "Cover Letter")));
+        return out;
+    }
+
+    /** Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
+    public int draftAll() {
+        java.util.Set<Long> done = new java.util.HashSet<>();
+        emails.findAll().forEach(x -> done.add(x.getJobId()));
+        int n = 0;
+        for (Job j : jobs.findByStatusInOrderByStatusChangedAtDesc(java.util.List.of(JobStatus.APPLIED))) {
+            if (done.contains(j.getId())) continue;
+            var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream().findFirst();
+            if (best.isPresent()) {
+                startDraft(best.get().getId());
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean sending = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Sends every draft you've reviewed, a few seconds apart, up to today's limit, in the background.
+     * Returns how many will go out now.
+     */
+    public int sendAll() {
+        Profile p = profiles.get();
+        java.util.List<Long> ids = emails.findAllByOrderByIdDesc().stream()
+                .filter(x -> x.getStatus() == OutreachStatus.DRAFT)
+                .map(OutreachEmail::getId)
+                .limit(Math.max(0, p.getDailySendLimitOrDefault() - sentToday()))
+                .toList();
+        if (ids.isEmpty() || !p.canSendEmail() || !sending.compareAndSet(false, true)) {
+            return 0;
+        }
+        Thread.ofVirtual().name("send-all").start(() -> {
+            try {
+                for (Long id : ids) {
+                    try {
+                        send(id);
+                        Thread.sleep(4000); // a short gap: a burst of cold email gets Gmail accounts flagged
+                    } catch (InterruptedException ie) {
+                        return;
+                    } catch (Exception ex) {
+                        log.warn("Sending email {} failed: {}", id, ex.getMessage());
+                        if (String.valueOf(ex.getMessage()).contains("limit")) return;
+                    }
+                }
+            } finally {
+                sending.set(false);
+            }
+        });
+        return ids.size();
     }
 
     private MailService.Attachment resumeAttachment(Job job, Profile p) {
@@ -263,9 +340,15 @@ public class OutreachService {
     }
 
     private static String templateMiddle(Job job, Profile p) {
-        return "I'm interested in the " + job.getTitle() + " role at " + job.getCompany()
-                + " and wanted to reach out directly.\n\nI've attached my resume. Would you be open to considering it, "
-                + "or passing it on to the hiring manager?";
+        String who = com.jobpilot.tailor.TailorService.whoLine(p.getResumeText());
+        String jd = (job.getTitle() + " " + job.getDescription()).toLowerCase(Locale.ROOT);
+        List<String> skills = com.jobpilot.tailor.TailorService.matchedSkills(job, p, 4).stream()
+                .filter(s -> jd.contains(s.toLowerCase(Locale.ROOT))).toList();
+        return "I applied for the " + job.getTitle() + " role at " + job.getCompany() + " and wanted to reach out directly."
+                + (who.isEmpty() ? "" : " " + (who.endsWith(".") ? who : who + "."))
+                + (skills.size() >= 2 ? " The role asks for " + String.join(", ", skills) + ", which I've used in my own projects." : "")
+                + "\n\nI've attached my resume and a cover letter. Would you be open to considering me, "
+                + "or passing them on to the hiring manager?";
     }
 
     private static String friendly(Exception ex) {
