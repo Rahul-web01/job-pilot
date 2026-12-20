@@ -85,7 +85,7 @@ public class ExtensionController {
         pendingRun.updateAndGet(r -> {
             List<Long> all = new java.util.ArrayList<>(r.ids());
             ids.stream().filter(id -> !all.contains(id)).forEach(all::add);
-            return new RunRequest(r.count(), all.stream().limit(60).toList());
+            return new RunRequest(r.count(), all); // no cap here: the extension collects 60 at a time
         });
     }
 
@@ -215,7 +215,13 @@ public class ExtensionController {
     @ResponseBody
     public RunRequest takeRun(@RequestHeader(value = HEADER, required = false) String header) {
         check(header);
-        return pendingRun.getAndSet(new RunRequest(0, List.of()));
+        // at most 60 per run: the rest stay waiting for the next collection instead of being dropped
+        RunRequest[] taken = new RunRequest[1];
+        pendingRun.updateAndGet(r -> {
+            taken[0] = new RunRequest(r.count(), r.ids().stream().limit(60).toList());
+            return new RunRequest(0, r.ids().stream().skip(60).toList());
+        });
+        return taken[0];
     }
 
     public record LogLine(String line) {

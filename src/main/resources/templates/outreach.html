@@ -8,6 +8,16 @@
 
 <main class="detail wide">
   <h1>Outreach</h1>
+  <form method="post" action="/outreach/find-all" class="stack">
+    <p class="muted">JobPilot looks for hiring emails at every company you applied to (3 every 2 minutes, by itself).
+      <span th:text="${emailsLeft}">0</span> companies are left to search. Nothing is sent without you.</p>
+    <button type="submit">Find emails for all applied jobs now</button>
+  </form>
+  <section class="panel" th:if="${!readyToEmail.isEmpty()}">
+    <h2>Emails found, not written yet <span class="count" th:text="${readyToEmail.size()}">0</span></h2>
+    <p class="muted">Open a job and press Draft next to an address. You check every email before it's sent.</p>
+    <ul><li th:each="j : ${readyToEmail}"><a th:href="@{/jobs/{id}(id=${j.id})} + '#outreach'" th:text="${j.company + ' · ' + j.title}">job</a></li></ul>
+  </section>
   <ol class="howto">
     <li>Open a job, scroll to <strong>Email HR or the hiring manager</strong> and press <strong>Find emails</strong>.</li>
     <li>Press <strong>Write email</strong> next to a contact. The local AI drafts it with your resume attached.</li>

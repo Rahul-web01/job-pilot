@@ -60,15 +60,21 @@ public class ApplyController {
     /** "Apply to these links": paste application links; each is read, tailored and sent to the Autofill extension. */
     @org.springframework.web.bind.annotation.PostMapping("/apply/links")
     public String applyToLinks(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String links,
-            org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+            @org.springframework.web.bind.annotation.RequestParam(value = "file", required = false) org.springframework.web.multipart.MultipartFile file,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes flash) throws java.io.IOException {
+        // a .txt / .csv / exported sheet of links works too: every http(s) link in it is used
+        if (file != null && !file.isEmpty()) {
+            links = links + "\n" + new String(file.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
         var added = this.links.add(links);
         if (added.jobs().isEmpty() && added.problems().isEmpty()) {
             flash.addFlashAttribute("error", "Paste at least one link that starts with http:// or https://.");
         } else {
             if (!added.jobs().isEmpty()) {
                 flash.addFlashAttribute("message", "Added " + added.jobs().size() + (added.jobs().size() == 1 ? " job" : " jobs")
-                        + ". JobPilot tailors each one and then the Autofill extension fills and submits it in Chrome "
-                        + "(keep Chrome open). Forms that need you (a CAPTCHA, a login, a code) are skipped.");
+                        + ". JobPilot reads them 8 at a time and the extension fills and submits them in Chrome, 6 tabs at once "
+                        + "(keep Chrome open). Forms that need you (a CAPTCHA, a login, a code) are skipped; questions only "
+                        + "you can answer appear on the Profile page.");
             }
             if (!added.problems().isEmpty()) {
                 flash.addFlashAttribute("error", String.join(" ", added.problems()));

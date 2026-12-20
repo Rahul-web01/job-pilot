@@ -51,6 +51,11 @@ public class OutreachController {
     }
 
     /** The Outreach tab: every draft and sent email, with follow-ups that are due. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.outreach.EmailSweep sweep;
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.outreach.ContactRepository contactRepo;
+
     @GetMapping("/outreach")
     public String list(Model model) {
         Profile p = profiles.get();
@@ -68,6 +73,12 @@ public class OutreachController {
         model.addAttribute("limit", p.getDailySendLimitOrDefault());
         model.addAttribute("canSend", p.canSendEmail());
         model.addAttribute("busy", all.stream().anyMatch(e -> e.getStatus() == OutreachStatus.DRAFTING));
+        model.addAttribute("emailsLeft", sweep.left());
+        java.util.Set<Long> emailed = all.stream().map(OutreachEmail::getJobId).collect(Collectors.toSet());
+        model.addAttribute("readyToEmail", jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(com.jobpilot.job.JobStatus.APPLIED)).stream()
+                .filter(j -> !emailed.contains(j.getId()))
+                .filter(j -> !contactRepo.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).isEmpty())
+                .toList());
         return "outreach";
     }
 
@@ -85,6 +96,15 @@ public class OutreachController {
             }
         }
         return "redirect:/jobs/" + id + "#outreach";
+    }
+
+    @PostMapping("/outreach/find-all")
+    public String findAll(RedirectAttributes flash) {
+        int n = sweep.startNow(40);
+        flash.addFlashAttribute("message", n == 0 ? "Every applied job has been searched for emails already."
+                : "Looking for hiring emails at " + n + " companies you applied to. Refresh in a few minutes; "
+                        + "found addresses appear on each job's page, ready for you to draft an email.");
+        return "redirect:/outreach";
     }
 
     @PostMapping("/jobs/{id}/find-contacts")

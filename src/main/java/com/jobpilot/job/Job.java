@@ -96,6 +96,8 @@ public class Job {
     private Instant extensionTriedAt;
     /** The extension stopped at questions only you can answer; retried once you answer them on the Profile page. */
     private Boolean waitingAnswers;
+    /** When the email finder last looked for this company's hiring contacts. */
+    private Instant contactsCheckedAt;
 
     // ---- Answers to copy (for applying in your own browser) ----
     @Enumerated(EnumType.STRING)
@@ -138,6 +140,8 @@ public class Job {
     public void setApplyState(TaskState v) { this.applyState = v; }
     public String getApplyMessage() { return applyMessage; }
     public void setApplyMessage(String v) { this.applyMessage = v; }
+    public Instant getContactsCheckedAt() { return contactsCheckedAt; }
+    public void setContactsCheckedAt(Instant v) { this.contactsCheckedAt = v; }
     public boolean isWaitingAnswers() { return Boolean.TRUE.equals(waitingAnswers); }
     public void setWaitingAnswers(Boolean v) { this.waitingAnswers = v; }
     public Instant getExtensionTriedAt() { return extensionTriedAt; }

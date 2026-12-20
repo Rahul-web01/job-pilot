@@ -19,9 +19,10 @@
 
   <section class="panel">
     <h2>Apply to links</h2>
-    <p class="muted">Paste links to job pages or application forms, one per line (up to 20). JobPilot reads each one, tailors your
-      resume and cover letter, and the Autofill extension fills and submits it in Chrome. Keep Chrome open.</p>
-    <form method="post" action="/apply/links" class="stack">
+    <p class="muted">Paste links to job pages or application forms, one per line (up to 300), or upload a .txt or .csv file of links. The extension fills and submits
+      them in Chrome, 6 at a time. Keep Chrome open.</p>
+    <form method="post" action="/apply/links" class="stack" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".txt,.csv,.tsv,text/plain,text/csv">
       <textarea name="links" rows="4" placeholder="https://www.careers-page.com/company/job/ABC123/apply"></textarea>
       <button type="submit">Apply to these</button>
     </form>

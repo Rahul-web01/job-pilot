@@ -32,7 +32,9 @@ public class LinkApplyService {
 
     private static final Logger log = LoggerFactory.getLogger(LinkApplyService.class);
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+");
-    static final int MAX_LINKS = 20;
+    static final int MAX_LINKS = 300;
+    /** Pages read at the same time when many links are added at once. */
+    static final int READ_AT_ONCE = 8;
 
     private final JobRepository jobs;
     private final TailorService tailor;
@@ -40,7 +42,11 @@ public class LinkApplyService {
     /** Hands finished jobs to the extension (set by the web layer, which owns the extension's run queue). */
     private volatile Consumer<List<Long>> sendToExtension = ids -> { };
 
-    public LinkApplyService(JobRepository jobs, TailorService tailor, com.jobpilot.source.CompanyDiscovery discovery) {
+    private final com.jobpilot.profile.ProfileService profiles;
+
+    public LinkApplyService(JobRepository jobs, TailorService tailor, com.jobpilot.source.CompanyDiscovery discovery,
+            com.jobpilot.profile.ProfileService profiles) {
+        this.profiles = profiles;
         this.discovery = discovery;
         this.jobs = jobs;
         this.tailor = tailor;
@@ -70,35 +76,86 @@ public class LinkApplyService {
         return new ArrayList<>(out);
     }
 
-    /** Saves the links as jobs (reading each page) and starts tailoring and applying in the background. */
+    /**
+     * Saves the links as jobs and sends them to the extension. Pages are read 8 at a time in the background, so even
+     * 300 links return at once; a page that can't be read is still added (the extension reads it in Chrome).
+     */
     public Added add(String text) {
-        List<Job> added = new ArrayList<>();
+        List<String> all = links(text);
         List<String> problems = new ArrayList<>();
-        for (String link : links(text)) {
-            try {
-                discovery.learn(link);
-                Job job = jobs.findByExternalKey("link:" + link).orElse(null);
-                if (job != null && job.getStatus() == JobStatus.APPLIED) {
-                    problems.add(link + ": you already applied to this one.");
-                    continue;
-                }
-                if (job == null) {
-                    job = fromPage(link, fetch(link));
-                } else {
-                    job.setStatus(JobStatus.SHORTLISTED);
-                    job.setStatusChangedAt(Instant.now());
-                }
-                added.add(jobs.save(job));
-            } catch (Exception e) {
-                log.warn("Couldn't read {}: {}", link, e.getMessage());
-                problems.add(link + ": couldn't open it (" + e.getMessage() + ").");
+        List<String> todo = new ArrayList<>();
+        for (String link : all) {
+            Job known = jobs.findByExternalKey("link:" + link).orElse(null);
+            if (known != null && known.getStatus() == JobStatus.APPLIED) {
+                problems.add(link + ": you already applied to this one.");
+            } else {
+                todo.add(link);
             }
         }
-        if (!added.isEmpty()) {
-            List<Long> ids = added.stream().map(Job::getId).toList();
-            Thread.ofVirtual().name("apply-links").start(() -> tailorThenApply(ids));
+        List<Job> placeholders = new ArrayList<>();
+        for (String link : todo) {
+            Job j = new Job();
+            j.setExternalKey("link:" + link);
+            j.setUrl(link);
+            placeholders.add(j);
         }
-        return new Added(added, problems);
+        if (!todo.isEmpty()) {
+            Thread.ofVirtual().name("apply-links").start(() -> readAll(todo));
+        }
+        return new Added(placeholders, problems);
+    }
+
+    private void readAll(List<String> todo) {
+        java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(READ_AT_ONCE);
+        List<Long> ids = java.util.Collections.synchronizedList(new ArrayList<>());
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (String link : todo) {
+                pool.submit(() -> {
+                    gate.acquireUninterruptibly();
+                    try {
+                        Long id = saveOne(link);
+                        if (id != null) ids.add(id);
+                    } finally {
+                        gate.release();
+                    }
+                });
+            }
+        }
+        tailorThenApply(new ArrayList<>(ids));
+    }
+
+    private synchronized Long saveJob(Job job) {
+        return jobs.save(job).getId();
+    }
+
+    private Long saveOne(String link) {
+        try {
+            discovery.learn(link);
+        } catch (Exception e) {
+            // only a hint for later searches
+        }
+        try {
+            Job job = jobs.findByExternalKey("link:" + link).orElse(null);
+            if (job == null) {
+                Document page;
+                try {
+                    page = fetch(link);
+                } catch (Exception e) {
+                    // blocked for scripts (or slow): the extension opens it in Chrome like a person would
+                    log.info("Couldn't read {} ({}); adding it anyway", link, e.getMessage());
+                    page = Jsoup.parse("<html><head></head><body></body></html>", link);
+                }
+                job = fromPage(link, page);
+            } else {
+                job.setStatus(JobStatus.SHORTLISTED);
+                job.setStatusChangedAt(Instant.now());
+                job.setExtensionTriedAt(null);
+            }
+            return saveJob(job);
+        } catch (Exception e) {
+            log.warn("Couldn't add {}: {}", link, e.getMessage());
+            return null;
+        }
     }
 
     /**
@@ -120,20 +177,33 @@ public class LinkApplyService {
     }
 
     /** One at a time: tailor (unless already done), then hand it to the extension right away. */
+    /**
+     * With auto-tailoring on, each job is tailored first (and sent even if tailoring fails); with it off, all jobs go
+     * to the extension at once with your original resume.
+     */
     private void tailorThenApply(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        if (!profiles.get().isAutoTailor()) {
+            for (int i = 0; i < ids.size(); i += 60) {
+                sendToExtension.accept(ids.subList(i, Math.min(ids.size(), i + 60)));
+            }
+            return;
+        }
         for (Long id : ids) {
             try {
                 Job job = jobs.findById(id).orElse(null);
                 if (job == null) {
                     continue;
                 }
-                boolean ready = job.getTailorState() == TaskState.DONE || tailor.tailorNow(id);
-                if (ready) {
-                    sendToExtension.accept(List.of(id));
+                if (job.getTailorState() != TaskState.DONE) {
+                    tailor.tailorNow(id);
                 }
             } catch (Exception e) {
                 log.warn("Tailoring the linked job {} failed: {}", id, e.getMessage());
             }
+            sendToExtension.accept(List.of(id));
         }
     }
 
