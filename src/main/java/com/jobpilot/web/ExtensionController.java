@@ -430,6 +430,23 @@ public class ExtensionController {
     }
 
     /** The extension reached a sign-in / sign-up page for this job: noted on the job so you know where to sign in. */
+    public record Questions(List<String> questions) { }
+
+    /** A form stopped at questions only you can answer: list them on the Profile page, retry the job once answered. */
+    @PostMapping("/api/ext/jobs/{id}/questions")
+    @ResponseBody
+    public Map<String, String> questions(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
+            @RequestBody Questions req) {
+        check(header);
+        Job job = find(id);
+        if (req.questions() != null && !req.questions().isEmpty()) {
+            profiles.addOpenQuestions(req.questions());
+            job.setWaitingAnswers(true);
+            jobs.save(job);
+        }
+        return Map.of("ok", "true");
+    }
+
     @PostMapping("/api/ext/jobs/{id}/needs-login")
     @ResponseBody
     public Map<String, String> needsLogin(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,

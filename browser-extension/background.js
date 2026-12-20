@@ -323,6 +323,8 @@ async function runTab(tabId, jobId, opts, name) {
       }
       if (r.blocking) {
         await log(`${name}: not submitted. Needs you: ${[...new Set(r.needs)].join('; ')}`, 'warn');
+        // list them on the Profile page: answer once there and this job (and others asking the same) is tried again
+        try { await api(`/api/ext/jobs/${jobId}/questions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ questions: [...new Set(r.needs)] }) }); } catch (e) { /* older JobPilot */ }
         return 'needs-you';
       }
       const before = await state(tabId, false);
@@ -878,12 +880,17 @@ async function pollRunRequest() {
       return;
     }
   } catch (e) { /* JobPilot not running */ }
+  // one search round at a time (the 30-second alarm used to start a second one, or reload me in the middle of it)
+  if (readingSince && Date.now() - readingSince < 40 * 60 * 1000) return;
+  readingSince = Date.now();
   try {
     const plan = await (await api('/api/ext/boards/plan')).json();
     if (plan.searches && plan.searches.length) await readJobSites(plan);
   } catch (e) { /* JobPilot not running, or an older JobPilot */ }
+  finally { readingSince = 0; }
 }
 
+let readingSince = 0;
 chrome.alarms.create('jobpilot-poll', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') resumeRun().then(pollRunRequest); });
 chrome.runtime.onStartup.addListener(pollRunRequest);
@@ -901,6 +908,7 @@ async function reloadIfChanged() {
     chrome.runtime.reload();
     return;
   }
+  if (readingSince) return; // finish the search round first
   try {
     const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
     if (onDisk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();

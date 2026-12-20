@@ -68,6 +68,9 @@ public class Profile {
     private String nationality;
     @Column(length = 4000)
     private String customAnswers;
+    /** Form questions the extension couldn't answer, one per line, for you to answer once. */
+    @Column(length = 8000)
+    private String openQuestions;
 
     // ---- Experience level and Autopilot (Autopilot tab) ----
     /** FRESHER or EXPERIENCED; empty = not set (no experience filtering). */
@@ -255,6 +258,8 @@ public class Profile {
     public void setDateOfBirth(String v) { this.dateOfBirth = v; }
     public String getNationality() { return nationality; }
     public void setNationality(String v) { this.nationality = v; }
+    public String getOpenQuestions() { return openQuestions; }
+    public void setOpenQuestions(String v) { this.openQuestions = v; }
     public String getCustomAnswers() { return customAnswers; }
     public void setCustomAnswers(String v) { this.customAnswers = v; }
     public String getExperienceLevel() { return experienceLevel; }

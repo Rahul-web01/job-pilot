@@ -125,6 +125,11 @@
           <small class="muted">Optional. Leave nationality and date of birth empty and Auto-fill leaves those questions for you.</small></label>
         <label class="wide">Open-source projects / portfolio links
           <textarea name="openSourceLinks" rows="5" th:text="${p.openSourceLinks}"></textarea></label>
+        <div class="wide" th:if="${!openQuestions.isEmpty()}">
+          <strong>Questions forms asked that JobPilot can't answer yet</strong>
+          <small class="muted">Add a line for each below, e.g. <code>your age = 24</code>, then Save. Jobs that stopped at them are tried again.</small>
+          <ul><li th:each="q : ${openQuestions}" th:text="${q}"></li></ul>
+        </div>
         <label class="wide">Your own answers <span class="muted">(one per line: words from the question = your answer)</span>
           <textarea name="customAnswers" rows="5" th:text="${p.customAnswers}"
                     placeholder="hackerrank = https://www.hackerrank.com/profile/you&#10;leetcode = 600+ problems solved&#10;relocate to bangalore = Yes"></textarea></label>

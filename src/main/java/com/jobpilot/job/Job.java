@@ -94,6 +94,8 @@ public class Job {
 
     /** When this job was last handed to the Chrome extension to apply (so it isn't sent again and again). */
     private Instant extensionTriedAt;
+    /** The extension stopped at questions only you can answer; retried once you answer them on the Profile page. */
+    private Boolean waitingAnswers;
 
     // ---- Answers to copy (for applying in your own browser) ----
     @Enumerated(EnumType.STRING)
@@ -136,6 +138,8 @@ public class Job {
     public void setApplyState(TaskState v) { this.applyState = v; }
     public String getApplyMessage() { return applyMessage; }
     public void setApplyMessage(String v) { this.applyMessage = v; }
+    public boolean isWaitingAnswers() { return Boolean.TRUE.equals(waitingAnswers); }
+    public void setWaitingAnswers(Boolean v) { this.waitingAnswers = v; }
     public Instant getExtensionTriedAt() { return extensionTriedAt; }
     public void setExtensionTriedAt(Instant v) { this.extensionTriedAt = v; }
     public boolean isTailored() { return tailoredAt != null; }

@@ -10,6 +10,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import com.jobpilot.apply.ApplyService;
+import com.jobpilot.job.Job;
 import com.jobpilot.profile.Profile;
 import com.jobpilot.profile.ProfileService;
 import com.jobpilot.search.JobSearchService;
@@ -22,7 +23,10 @@ public class ProfileController {
     private final JobSearchService search;
     private final OllamaClient ollama;
 
-    public ProfileController(ProfileService profiles, JobSearchService search, OllamaClient ollama) {
+    private final com.jobpilot.job.JobRepository jobs;
+
+    public ProfileController(ProfileService profiles, JobSearchService search, OllamaClient ollama, com.jobpilot.job.JobRepository jobs) {
+        this.jobs = jobs;
         this.profiles = profiles;
         this.search = search;
         this.ollama = ollama;
@@ -33,6 +37,7 @@ public class ProfileController {
         Profile p = profiles.get();
         model.addAttribute("tab", "profile");
         model.addAttribute("p", p);
+        model.addAttribute("openQuestions", Profile.lines(p.getOpenQuestions()));
         model.addAttribute("hasOriginalPdf", profiles.originalResumePdf() != null);
         model.addAttribute("hasPhoto", profiles.photo() != null);
         model.addAttribute("chrome", ApplyService.chromeInstalled());
@@ -53,6 +58,19 @@ public class ProfileController {
             RedirectAttributes flash) {
         profiles.save(form);
         String msg = "Profile saved.";
+        int retry = 0;
+        {
+            // jobs that stopped at a question go back to the extension: answered ones now fill, the rest stop again
+            for (Job j : jobs.findAll()) {
+                if (j.isWaitingAnswers()) {
+                    j.setWaitingAnswers(false);
+                    j.setExtensionTriedAt(null);
+                    jobs.save(j);
+                    retry++;
+                }
+            }
+        }
+        if (retry > 0) msg += " " + retry + " job" + (retry == 1 ? "" : "s") + " that stopped at a question will be tried again.";
         if (rescore) {
             int[] r = search.rescoreAll();
             msg += " Re-scored " + r[0] + " jobs with your new niche" + (r[1] > 0 ? " and moved " + r[1] + " that no longer match to Skipped." : ".");

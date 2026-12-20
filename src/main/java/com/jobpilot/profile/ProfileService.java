@@ -70,6 +70,7 @@ public class ProfileService {
         p.setNationality(clean(form.getNationality()));
         p.setOpenSourceLinks(form.getOpenSourceLinks() == null ? null : form.getOpenSourceLinks().replace("\r", "").strip());
         p.setCustomAnswers(form.getCustomAnswers() == null ? null : form.getCustomAnswers().replace("\r", "").strip());
+        p.setOpenQuestions(String.join("\n", stillOpen(p)));
         p.setOfferDeadlines(clean(form.getOfferDeadlines()));
         p.setTargetTitles(normalizeList(form.getTargetTitles()));
         p.setSkills(normalizeList(form.getSkills()));
@@ -297,5 +298,35 @@ public class ProfileService {
 
     private static String blankTo(String v, String fallback) {
         return v == null || v.isBlank() ? fallback : v;
+    }
+
+    /** Adds questions a form asked that nothing in your profile answers (each once). */
+    @Transactional
+    public void addOpenQuestions(java.util.Collection<String> questions) {
+        Profile p = get();
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>(Profile.lines(p.getOpenQuestions()));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        all.forEach(q -> seen.add(q.toLowerCase()));
+        for (String q : questions) {
+            String c = q == null ? "" : q.replaceAll("[*\\s]+", " ").replaceAll("[:?\\s]+$", "").strip();
+            if (c.length() > 150) c = c.substring(0, 150);
+            if (c.length() >= 3 && seen.add(c.toLowerCase())) all.add(c);
+        }
+        p.setOpenQuestions(String.join("\n", all.stream().limit(150).toList()));
+        p.setOpenQuestions(String.join("\n", stillOpen(p)));
+        repo.save(p);
+    }
+
+    /** Open questions that none of your own answers ("words = answer") covers yet. */
+    static java.util.List<String> stillOpen(Profile p) {
+        java.util.List<String[]> keys = new java.util.ArrayList<>();
+        for (String line : Profile.lines(p.getCustomAnswers())) {
+            int eq = line.indexOf('=');
+            if (eq > 0 && !line.substring(eq + 1).isBlank()) keys.add(line.substring(0, eq).toLowerCase().strip().split("\\s+"));
+        }
+        return Profile.lines(p.getOpenQuestions()).stream().filter(q -> {
+            String l = q.toLowerCase();
+            return keys.stream().noneMatch(k -> java.util.Arrays.stream(k).allMatch(l::contains));
+        }).toList();
     }
 }
