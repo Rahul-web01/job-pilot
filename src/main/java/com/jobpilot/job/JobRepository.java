@@ -12,6 +12,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     Optional<Job> findByExternalKey(String externalKey);
 
+    List<Job> findByCompanyDomain(String companyDomain);
+
     List<Job> findByStatusOrderByScoreDescFoundAtDesc(JobStatus status);
 
     List<Job> findByStatusInOrderByStatusChangedAtDesc(List<JobStatus> statuses);

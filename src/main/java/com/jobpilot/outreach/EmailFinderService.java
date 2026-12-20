@@ -38,7 +38,11 @@ public class EmailFinderService {
 
     static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
     private static final List<String> PAGES = List.of("", "/careers", "/jobs", "/contact", "/contact-us", "/about",
-            "/about-us", "/company", "/team");
+            "/about-us", "/company", "/team", "/join-us", "/work-with-us", "/hiring", "/life", "/culture", "/people",
+            "/careers/", "/contact/", "/support", "/imprint", "/privacy-policy", "/terms");
+    /** Homepage links worth following for an address (same site only). */
+    private static final Pattern WORTH_FOLLOWING = Pattern.compile("career|job|join|hiring|contact|about|team|people|work-with|talent",
+            Pattern.CASE_INSENSITIVE);
     private static final List<String> HR_WORDS = List.of("hr", "career", "recruit", "talent", "job", "hiring",
             "people", "hire", "resume", "cv");
     private static final List<String> SKIP_WORDS = List.of("noreply", "no-reply", "donotreply", "privacy", "legal",
@@ -89,30 +93,85 @@ public class EmailFinderService {
                     : "Found " + found.size() + " in the job post. Add the company website to search it too.";
         }
 
-        // 2. The company's own public pages
-        int pages = 0;
-        Set<String> disallowed = robotsDisallowed(domain);
+        // 2. The same company found for another job: reuse those addresses instead of reading its site again
+        final String site = domain;
+        Map<String, Found> known = new LinkedHashMap<>();
+        for (Job other : jobs.findByCompanyDomain(site)) {
+            if (other.getId().equals(jobId) || other.getContactsCheckedAt() == null) continue;
+            for (Contact c : contacts.findByJobIdOrderByConfidenceDescIdAsc(other.getId())) {
+                if (c.getSource() != ContactSource.MANUAL) {
+                    add(known, new Found(c.getEmail(), c.getSource(), c.getConfidence(), c.getFoundAt()));
+                }
+            }
+        }
+        if (!known.isEmpty()) {
+            known.forEach((k, v) -> add(found, v));
+            save(jobId, found);
+            return "Reused " + known.size() + " address" + (known.size() == 1 ? "" : "es") + " already found for " + site + ".";
+        }
+
+        // 3. All public pages at once: the company site (fixed pages + career/contact links on its homepage),
+        //    the job's own page, and the company's public GitHub profile
+        Set<String> disallowed = robotsDisallowed(site);
+        String home = fetch("https://" + site);
+        String base = "https://" + site;
+        if (home == null) {
+            home = fetch("https://www." + site);
+            base = "https://www." + site;
+        }
+        Set<String> urls = new LinkedHashSet<>();
         for (String path : PAGES) {
-            if (isDisallowed(path.isEmpty() ? "/" : path, disallowed)) {
-                continue;
+            if (!path.isEmpty() && !isDisallowed(path, disallowed)) urls.add(base + path);
+        }
+        if (home != null) {
+            var m = Pattern.compile("href=[\"']([^\"'#]+)[\"']").matcher(home);
+            while (m.find() && urls.size() < PAGES.size() + 12) {
+                String href = m.group(1);
+                if (!WORTH_FOLLOWING.matcher(href).find()) continue;
+                try {
+                    URI u = URI.create(base + "/").resolve(href.strip());
+                    if (u.getHost() != null && (u.getHost().equals(site) || u.getHost().endsWith("." + site))
+                            && !isDisallowed(u.getPath() == null ? "/" : u.getPath(), disallowed)) {
+                        urls.add(u.toString());
+                    }
+                } catch (Exception e) {
+                    // not a usable link
+                }
             }
-            String html = fetch("https://" + domain + path);
-            if (html == null) {
-                html = fetch("https://www." + domain + path);
+        }
+        Map<String, String> pagesRead = new java.util.concurrent.ConcurrentHashMap<>();
+        if (home != null) pagesRead.put(base + "/", home);
+        String jobPage = job.getUrl();
+        try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            for (String u : urls) {
+                pool.submit(() -> { String h = fetch(u); if (h != null) pagesRead.put(u, h); });
             }
-            if (html == null) {
-                continue;
+            if (jobPage != null && jobPage.startsWith("http")) {
+                pool.submit(() -> { String h = fetch(jobPage); if (h != null) pagesRead.put("job page", h); });
             }
-            pages++;
-            for (String e : extractFromHtml(html)) {
-                if (e.endsWith("@" + domain) || e.endsWith("." + domain)) {
+            String org = Domains.slug(job.getCompany());
+            if (org != null) {
+                pool.submit(() -> { String h = fetch("https://api.github.com/orgs/" + org); if (h != null) pagesRead.put("GitHub", h); });
+            }
+        }
+        int pages = 0;
+        for (var page : pagesRead.entrySet()) {
+            boolean own = !page.getKey().equals("job page") && !page.getKey().equals("GitHub");
+            if (own) pages++;
+            for (String e : extractFromHtml(page.getValue())) {
+                // the company's own pages: only its own addresses; the job page and GitHub: any real company address
+                boolean ours = e.endsWith("@" + site) || e.endsWith("." + site);
+                // GitHub may be another company with the same name: only its address at this site counts;
+                // the job page may list a separate hiring inbox, so an HR-looking address there counts too
+                boolean keep = own || page.getKey().equals("GitHub") ? ours : ours || (looksLikeHr(e) && !Domains.jobSiteAddress(e));
+                if (keep) {
                     add(found, new Found(e, ContactSource.WEBSITE, rank(e, ContactSource.WEBSITE),
-                            domain + (path.isEmpty() ? "/" : path)));
+                            own ? page.getKey().replaceFirst("^https?://", "") : page.getKey()));
                 }
             }
         }
 
-        // 3. Common inboxes, only as clearly-marked guesses
+        // 4. Common inboxes, only as clearly-marked guesses
         boolean hasHrInbox = found.keySet().stream().anyMatch(EmailFinderService::looksLikeHr);
         int guessed = 0;
         if (!hasHrInbox && Domains.hasMx(domain)) {
@@ -326,7 +385,7 @@ public class EmailFinderService {
     private String fetch(String url) {
         try {
             var req = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(8))
+                    .timeout(Duration.ofSeconds(6))
                     .header("User-Agent", "Mozilla/5.0 (JobPilot personal job search)")
                     .header("Accept", "text/html,text/plain")
                     .GET().build();

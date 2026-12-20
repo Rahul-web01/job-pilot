@@ -21,7 +21,9 @@ import com.jobpilot.job.JobStatus;
 public class EmailSweep {
 
     private static final Logger log = LoggerFactory.getLogger(EmailSweep.class);
-    static final int PER_ROUND = 5;
+    static final int PER_ROUND = 10;
+    /** Companies scraped at the same time (each reads its pages in parallel too). */
+    static final int AT_ONCE = 24;
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
@@ -64,7 +66,7 @@ public class EmailSweep {
         }
         try {
             // 4 companies at a time: each one reads a few public pages
-            java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(4);
+            java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(AT_ONCE);
             try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 for (Job j : waiting(max)) {
                     pool.submit(() -> {
