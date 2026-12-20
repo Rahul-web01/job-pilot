@@ -123,10 +123,10 @@ public class OutreachController {
 
     @PostMapping("/outreach/find-all")
     public String findAll(RedirectAttributes flash) {
-        int n = sweep.startNow(40);
-        flash.addFlashAttribute("message", n == 0 ? "Every applied job has been searched for emails already."
-                : "Looking for hiring emails at " + n + " companies you applied to. Refresh in a few minutes; "
-                        + "found addresses appear on each job's page, ready for you to draft an email.");
+        int n = sweep.startNow(100_000);
+        flash.addFlashAttribute("message", n == 0 ? "Every applied and shortlisted company has been searched for emails already."
+                : "Scraping emails at " + n + " companies, 4 at a time. Refresh to watch \"Emails found\" grow, then press "
+                        + "\"Draft emails for all found\".");
         return "redirect:/outreach";
     }
 

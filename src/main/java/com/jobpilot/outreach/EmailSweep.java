@@ -42,13 +42,17 @@ public class EmailSweep {
 
     @Scheduled(initialDelay = 90_000, fixedDelay = 60_000)
     public void round() {
-        run(PER_ROUND);
+        run(Math.max(PER_ROUND, wanted)); // a "Scrape Email" press that came while a round was busy is done here
     }
+
+    /** How many companies a "Scrape Email" press asked for (0 when none is waiting). */
+    private volatile int wanted;
 
     /** "Find emails for all applied jobs": up to {@code max} now, in the background. Returns how many will be looked at. */
     public int startNow(int max) {
         int n = waiting(max).size();
         if (n > 0) {
+            wanted = max;
             Thread.ofVirtual().name("email-sweep").start(() -> run(max));
         }
         return n;
@@ -59,17 +63,28 @@ public class EmailSweep {
             return;
         }
         try {
-            for (Job j : waiting(max)) {
-                try {
-                    String result = finder.find(j.getId());
-                    log.info("Emails for {}: {}", j.getCompany(), result);
-                } catch (Exception e) {
-                    log.warn("Email finder failed for {}: {}", j.getCompany(), e.getMessage());
+            // 4 companies at a time: each one reads a few public pages
+            java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(4);
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                for (Job j : waiting(max)) {
+                    pool.submit(() -> {
+                        gate.acquireUninterruptibly();
+                        try {
+                            log.info("Emails for {}: {}", j.getCompany(), finder.find(j.getId()));
+                        } catch (Exception e) {
+                            log.warn("Email finder failed for {}: {}", j.getCompany(), e.getMessage());
+                        } finally {
+                            gate.release();
+                        }
+                        jobs.findById(j.getId()).ifPresent(fresh -> {
+                            fresh.setContactsCheckedAt(Instant.now());
+                            jobs.save(fresh);
+                        });
+                    });
                 }
-                jobs.findById(j.getId()).ifPresent(fresh -> {
-                    fresh.setContactsCheckedAt(Instant.now());
-                    jobs.save(fresh);
-                });
+            }
+            if (max >= wanted) {
+                wanted = 0;
             }
         } finally {
             busy.set(false);

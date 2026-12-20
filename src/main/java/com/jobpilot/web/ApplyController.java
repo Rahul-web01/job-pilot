@@ -57,6 +57,20 @@ public class ApplyController {
         this.outreach = outreach;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AutoSender sender;
+
+    /** "Apply all": every found / shortlisted / tailored job that fits, tailored and sent to the extension. */
+    @org.springframework.web.bind.annotation.PostMapping("/apply/all")
+    public String applyAll(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        int n = sender.applyAll();
+        flash.addFlashAttribute(n > 0 || n < 0 ? "message" : "error", n > 0
+                ? "Applying to " + n + " jobs: each gets a tailored resume and cover letter, and the extension submits them in "
+                        + "Chrome, 6 at a time. Keep Chrome open. Forms that need you are skipped; their questions go to the Profile page."
+                : n < 0 ? "Apply all is already running." : "No jobs left to apply to: every fitting job was tried already.");
+        return "redirect:/apply";
+    }
+
     /** "Apply to these links": paste application links; each is read, tailored and sent to the Autofill extension. */
     @org.springframework.web.bind.annotation.PostMapping("/apply/links")
     public String applyToLinks(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "") String links,

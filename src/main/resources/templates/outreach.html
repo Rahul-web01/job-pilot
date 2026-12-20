@@ -8,11 +8,17 @@
 
 <main class="detail wide">
   <h1>Outreach</h1>
-  <form method="post" action="/outreach/find-all" class="stack">
-    <p class="muted">JobPilot looks for hiring emails at every company you applied to or shortlisted (5 a minute, by itself; job-site addresses like careers@linkedin.com are never used).
-      <span th:text="${emailsLeft}">0</span> companies are left to search. Nothing is sent without you.</p>
-    <button type="submit">Find emails for all applied jobs now</button>
-  </form>
+  <section class="panel">
+    <p class="muted">Scrape Email looks for hiring emails at every company you applied to or shortlisted
+      (<span th:text="${emailsLeft}">0</span> left; it also runs by itself, 5 a minute). Job-site addresses like careers@linkedin.com are never used.</p>
+    <div class="row">
+      <form method="post" action="/outreach/find-all"><button type="submit">Scrape Email</button></form>
+      <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all found</button></form>
+      <form method="post" action="/outreach/send-all"><button type="submit"
+        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter? Read them first.')|">Send all the emails at once</button></form>
+    </div>
+    <p class="muted" th:text="${sentToday} + ' of ' + ${limit} + ' sent today. Emails go 4 seconds apart; each address gets one email.'"></p>
+  </section>
   <section class="panel" th:if="${!readyToEmail.isEmpty()}">
     <h2>Emails found, not written yet <span class="count" th:text="${readyToEmail.size()}">0</span></h2>
     <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all of these</button></form>
@@ -47,10 +53,7 @@
 
   <section class="panel">
     <h2>Drafts <span class="count" th:text="${drafts.size()}">0</span></h2>
-    <form method="post" action="/outreach/send-all" th:if="${!drafts.isEmpty()}">
-      <button type="submit" onclick="return confirm('Send all drafts below? Read them first.')">Send all drafts I've read</button>
-      <small class="muted">Up to today's limit, 4 seconds apart, with each job's tailored resume and cover letter.</small>
-    </form>
+
     <p class="muted" th:if="${drafts.isEmpty()}">No drafts. Open a job on the <a href="/">Board</a> or <a href="/apply">Apply</a> tab to start one.</p>
     <th:block th:each="m : ${drafts}">
       <p class="meta"><a th:href="@{/jobs/{id}(id=${m.jobId})}" th:text="${jobsById[m.jobId]?.title} + ' at ' + ${jobsById[m.jobId]?.company}">job</a></p>

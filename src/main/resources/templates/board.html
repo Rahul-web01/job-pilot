@@ -20,6 +20,9 @@
     <button type="submit" class="ghost">Filter</button>
     <a th:if="${filtered}" href="/" class="clear">Clear</a>
   </form>
+  <form method="post" action="/apply/all">
+    <button type="submit" onclick="return confirm('Apply to every found and shortlisted job that fits you, with a tailored resume and cover letter?')">Apply all</button>
+  </form>
   <form method="post" action="/search">
     <button type="submit" th:disabled="${running}" th:text="${running} ? 'Searching…' : 'Search jobs now'">Search jobs now</button>
   </form>

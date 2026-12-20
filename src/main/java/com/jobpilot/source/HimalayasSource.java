@@ -41,9 +41,11 @@ public class HimalayasSource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         String country = profile.getCountry() == null || profile.getCountry().isBlank() ? "India" : profile.getCountry();
         Map<String, JobPosting> out = new LinkedHashMap<>();
+        titles:
         for (String title : Profile.lines(profile.getTargetTitles())) {
             for (int page = 1; page <= MAX_PAGES; page++) {
                 try {
+                    Thread.sleep(1500); // the free API allows only a few requests a minute
                     JsonNode root = http.get().uri(SEARCH, title, country, page).retrieve().body(JsonNode.class);
                     List<JobPosting> found = root == null ? List.of() : parse(root);
                     found.forEach(p -> out.putIfAbsent(p.sourceId(), p));
@@ -52,6 +54,13 @@ public class HimalayasSource implements JobSource {
                     }
                 } catch (Exception e) {
                     log.warn("Himalayas search '{}' failed: {}", title, e.getMessage());
+                    if (String.valueOf(e.getMessage()).startsWith("429")) {
+                        break titles; // rate limit: keep what we have, try again next search
+                    }
+                    if (e instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                        break titles;
+                    }
                     break;
                 }
             }

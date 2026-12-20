@@ -59,11 +59,70 @@ public class AutoSender {
     }
 
     List<Long> nextJobs(Profile p) {
+        return candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED), BATCH);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.tailor.TailorService tailor;
+    private final java.util.concurrent.atomic.AtomicBoolean applyingAll = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * "Apply all": every found, shortlisted and tailored job that still fits you (fresher level, places, age) and
+     * wasn't tried yet. Each is tailored (instant) and handed to the extension in batches, so applying starts at once.
+     * Returns how many jobs, or -1 when an Apply all is already running.
+     */
+    public int applyAll() {
+        Profile p = profiles.get();
+        List<Long> ids = candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.FOUND), 2000);
+        if (!applyingAll.compareAndSet(false, true)) {
+            return -1;
+        }
+        if (ids.isEmpty()) {
+            applyingAll.set(false);
+            return 0;
+        }
+        Thread.ofVirtual().name("apply-all").start(() -> {
+            try {
+                boolean canTailor = !p.isAiWriting() && tailor.problem(p) == null;
+                List<Long> batch = new java.util.ArrayList<>();
+                for (Long id : ids) {
+                    jobs.findById(id).ifPresent(j -> {
+                        if (j.getStatus() == JobStatus.FOUND) {
+                            j.setStatus(JobStatus.SHORTLISTED);
+                            j.setStatusChangedAt(Instant.now());
+                            jobs.save(j);
+                        }
+                    });
+                    try {
+                        if (canTailor && jobs.findById(id).map(j -> j.getTailorState() != TaskState.DONE).orElse(false)) {
+                            tailor.tailorNow(id);
+                        }
+                    } catch (Exception e) {
+                        log.warn("Tailoring {} for Apply all failed: {}", id, e.getMessage());
+                    }
+                    batch.add(id);
+                    if (batch.size() == BATCH) {
+                        extension.queue(List.copyOf(batch));
+                        batch.clear();
+                    }
+                }
+                if (!batch.isEmpty()) {
+                    extension.queue(List.copyOf(batch));
+                }
+            } finally {
+                applyingAll.set(false);
+            }
+        });
+        return ids.size();
+    }
+
+    List<Long> candidates(Profile p, List<JobStatus> statuses, int limit) {
         List<String> focus = Profile.lines(p.getFocusPlaces());
+        List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
-        return java.util.stream.Stream.concat(
-                jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.TAILORED).stream(),
-                jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.SHORTLISTED).stream())
+        return statuses.stream().flatMap(s -> jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream())
+                .filter(j -> j.getStatus() != JobStatus.FOUND || j.getScore() > 0) // 0 = didn't match your niche at all
+                .filter(j -> skip.isEmpty() || j.getLocation() == null || !com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), skip))
                 .filter(j -> j.getTailorState() != TaskState.RUNNING && j.getExtensionTriedAt() == null)
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
@@ -74,7 +133,7 @@ public class AutoSender {
                 // tailored jobs go first; the rest use your original resume rather than waiting hours for the local AI
                 .sorted(java.util.Comparator.comparing((Job j) -> j.getTailorState() != TaskState.DONE)
                         .thenComparing(j -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
-                .limit(BATCH)
+                .limit(limit)
                 .map(Job::getId)
                 .toList();
     }

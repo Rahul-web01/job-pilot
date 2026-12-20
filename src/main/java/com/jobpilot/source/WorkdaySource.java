@@ -73,6 +73,9 @@ public class WorkdaySource implements JobSource {
                     }
                 } catch (Exception e) {
                     log.warn("Workday {} search '{}' failed: {}", site, q, e.getMessage());
+                    if (String.valueOf(e.getMessage()).startsWith("422") || String.valueOf(e.getMessage()).startsWith("404")) {
+                        break; // this site refuses the public search: its other searches would fail the same way
+                    }
                 }
             }
             int details = 0;
