@@ -59,7 +59,10 @@ public class PdfService {
         boolean tailored = profile.isTailoredResume() && profile.getResumeText() != null && !profile.getResumeText().isBlank();
         String text = tailored ? ResumeEntries.reorderProjects(profile.getResumeText(), job.getTitle() + " " + job.getDescription())
                 : profile.getResumeText();
-        ctx.setVariable("body", body(text, profile, tailored && !Profile.lines(profile.getSkills()).isEmpty()));
+        List<Line> lines = body(text, profile, tailored, (job.getTitle() + " " + job.getDescription()).toLowerCase(Locale.ROOT));
+        ctx.setVariable("body", lines);
+        // the flat skills list only when your resume has no skills section of its own
+        ctx.setVariable("ownSkills", lines.stream().anyMatch(l -> l.heading() && l.text().toLowerCase(Locale.ROOT).contains("skill")));
         ctx.setVariable("coverParagraphs", paragraphs(job.getCoverLetter()));
         ctx.setVariable("today", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)));
         // tailored: built from your resume text for this job; otherwise your own PDF goes out unchanged
@@ -114,18 +117,45 @@ public class PdfService {
     }
 
     /** One rendered line of the resume body: a section heading or a normal line. */
-    public record Line(String text, boolean heading, boolean title, boolean bullet) {
+    public record Line(String text, boolean heading, boolean title, boolean bullet, String right, String label) {
         public Line(String text, boolean heading) {
-            this(text, heading, false, false);
+            this(text, heading, false, false, null, null);
+        }
+
+        public Line(String text, boolean heading, boolean title, boolean bullet) {
+            this(text, heading, title, bullet, null, null);
         }
     }
 
+    /** "Java Intern | Acme | Jul 2026 – Aug 2026" → left "Java Intern | Acme", dates on the right (the usual resume layout). */
+    static Line titleLine(String text) {
+        String[] parts = text.split("\\s+\\|\\s+");
+        if (parts.length >= 2 && parts[parts.length - 1].matches(".*\\b(19|20)\\d{2}\\b.*") && parts[parts.length - 1].length() <= 40) {
+            return new Line(String.join(" | ", java.util.Arrays.copyOf(parts, parts.length - 1)), false, true, false,
+                    parts[parts.length - 1], null);
+        }
+        return new Line(text, false, true, false, null, null);
+    }
+
+    /** "Backend: Spring Boot, Kafka, MySQL" with the skills this job names moved to the front of the line. */
+    static Line skillLine(String text, String jobLower) {
+        int colon = text.indexOf(':');
+        if (colon <= 0 || colon > 40) {
+            return new Line(text, false);
+        }
+        List<String> items = java.util.Arrays.stream(text.substring(colon + 1).split(",")).map(String::strip).filter(x -> !x.isEmpty()).toList();
+        List<String> sorted = new ArrayList<>(items);
+        sorted.sort(java.util.Comparator.comparingInt(x -> jobLower.contains(x.toLowerCase(Locale.ROOT)) ? 0 : 1));
+        return new Line(String.join(", ", sorted), false, false, false, null, text.substring(0, colon + 1));
+    }
+
+    private static final String HEADING_WORDS = "(work |professional |relevant |technical |key |core |academic |personal )?(experience|employment( history)?|projects?|"
+            + "education|skills|certifications?|achievements|awards|internships?|publications|languages|interests|hobbies|activities|"
+            + "extra-?curricular( activities)?|positions of responsibility|leadership|volunteering|courses|coursework|summary|profile|"
+            + "objective|career objective|about me|honou?rs)";
+    /** "Experience", "TECHNICAL SKILLS", and pairs like "Certifications and Achievements" or "Awards & Honours". */
     private static final java.util.regex.Pattern HEADING = java.util.regex.Pattern.compile(
-            "(?i)^(work |professional |relevant )?(experience|employment( history)?|projects?|personal projects|academic projects|"
-                    + "education|skills|technical skills|key skills|core skills|certifications?|achievements|awards|"
-                    + "internships?|publications|languages|interests|hobbies|activities|extra-?curricular( activities)?|"
-                    + "positions of responsibility|leadership|volunteering|courses|coursework|summary|profile|objective|"
-                    + "career objective|professional summary|about me)\\s*:?$");
+            "(?i)^" + HEADING_WORDS + "(\\s*(and|&|/|,)\\s*" + HEADING_WORDS + ")?\\s*:?$");
 
     /**
      * Your resume text, without its own name/contact header (the PDF has its own), with
@@ -141,6 +171,10 @@ public class PdfService {
      * lines your PDF's text wrapped are joined back; entry titles ("Java Intern | Acme | 2026") and bullets are marked.
      */
     static List<Line> body(String text, Profile p, boolean tailored) {
+        return body(text, p, tailored, "");
+    }
+
+    static List<Line> body(String text, Profile p, boolean tailored, String jobLower) {
         List<Line> out = new ArrayList<>();
         if (text == null) {
             return out;
@@ -161,6 +195,8 @@ public class PdfService {
         }
         boolean skipping = false;
         boolean entries = false;
+        boolean skills = false;
+        boolean listed = false;
         for (; i < lines.size(); i++) {
             String l = lines.get(i);
             if (l.isEmpty()) {
@@ -169,8 +205,11 @@ public class PdfService {
             boolean heading = HEADING.matcher(l).matches();
             if (heading) {
                 String h = l.toLowerCase(Locale.ROOT);
-                skipping = tailored && (h.contains("summary") || h.contains("profile") || h.contains("objective")
-                        || h.contains("about me") || h.contains("skills"));
+                // your own summary is replaced by the one written for this job; your skills section stays (grouped
+                // by category, as recruiters and ATS expect) with this job's skills first on each line
+                skipping = tailored && (h.contains("summary") || h.contains("profile") || h.contains("objective") || h.contains("about me"));
+                skills = h.contains("skills");
+                listed = h.contains("certif") || h.contains("achiev") || h.contains("award") || h.contains("honor") || h.contains("honour");
                 entries = h.contains("experience") || h.contains("project") || h.contains("internship") || h.contains("employment");
                 if (!skipping) out.add(new Line(l, true));
                 continue;
@@ -180,18 +219,24 @@ public class PdfService {
             }
             boolean bulletMark = l.matches("^[•\\-–◦▪*·]\\s*.*");
             String clean = l.replaceFirst("^[•\\-–◦▪*·]\\s*", "");
-            boolean title = tailored && !bulletMark && (clean.contains(" | ") || ResumeEntries.DATES_ONLY.matcher(clean).find() && clean.length() < 110)
+            boolean title = tailored && !bulletMark && !listed && (clean.contains(" | ") || ResumeEntries.DATES_ONLY.matcher(clean).find() && clean.length() < 110)
                     && clean.length() < 140 && !clean.endsWith(".");
             if (tailored && !out.isEmpty() && !bulletMark && !title) {
                 Line prev = out.get(out.size() - 1);
                 // the PDF's text broke a long line: join it to the line before
-                boolean link = prev.text().endsWith(":") && clean.matches("(?i)^(https?://)?[a-z0-9.-]+\\.[a-z]{2,}(/\\S*)?$");
-                if (!prev.heading() && !prev.title() && (link || prev.text().length() > 60 && !prev.text().matches(".*[.:;!?)]$"))) {
-                    out.set(out.size() - 1, new Line(prev.text() + " " + clean, false, false, prev.bullet()));
+                boolean link = !skills && prev.text().endsWith(":") && clean.matches("(?i)^(https?://)?[a-z0-9.-]+\\.[a-z]{2,}(/\\S*)?$");
+                if (!skills && !prev.heading() && !prev.title() && (link || prev.text().length() > 60 && !prev.text().matches(".*[.:;!?)]$"))) {
+                    out.set(out.size() - 1, new Line(prev.text() + " " + clean, false, false, prev.bullet(), prev.right(), prev.label()));
                     continue;
                 }
             }
-            out.add(new Line(clean, false, title, tailored && entries && !title));
+            if (tailored && skills && !bulletMark) {
+                out.add(skillLine(clean, jobLower));
+            } else if (title) {
+                out.add(titleLine(clean));
+            } else {
+                out.add(new Line(clean, false, false, tailored && (entries || listed)));
+            }
         }
         return out;
     }

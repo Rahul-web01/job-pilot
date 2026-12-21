@@ -142,9 +142,10 @@ final class ResumeEntries {
     static String heading(String line) {
         String squashed = line.replace(" ", "").replace(":", "");
         boolean spacedCaps = line.matches("([A-Z&] ?){4,}") || line.matches("[A-Z][A-Z &]{3,30}:?");
-        boolean named = squashed.matches("(?i)(work|professional|relevant)?(experience|employment(history)?|internships?|"
-                + "projects?|personalprojects|academicprojects|education|skills|technicalskills|certifications?|"
-                + "achievements|awards|summary|profile|objective|publications|languages|interests)");
+        String one = "(work|professional|relevant|technical|key|core|personal|academic)?(experience|employment(history)?|internships?|"
+                + "projects?|education|skills|certifications?|achievements|awards|honou?rs|summary|profile|objective|publications|"
+                + "languages|interests|activities|leadership|courses|coursework)";
+        boolean named = squashed.matches("(?i)" + one + "((and|&|/|,)" + one + ")?");
         return spacedCaps || named ? squashed.toUpperCase(Locale.ROOT) : null;
     }
 

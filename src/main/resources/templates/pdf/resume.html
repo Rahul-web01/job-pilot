@@ -3,28 +3,31 @@
 <head>
 <meta charset="utf-8"/>
 <style>
-  @page { size: A4; margin: 16mm 16mm 16mm 16mm; }
-  body { font-family: Helvetica, Arial, sans-serif; font-size: 10.5pt; color: #1b1b1b; line-height: 1.35; }
-  h1 { font-size: 20pt; margin: 0 0 2px 0; }
-  .contact { color: #444; font-size: 9.5pt; margin-bottom: 10px; }
-  h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: .5px; color: #1f4e8c;
-       border-bottom: 1px solid #c9d3e0; padding-bottom: 2px; margin: 12px 0 5px 0; }
-  p { margin: 0 0 4px 0; }
-  .skills span { display: inline-block; margin: 0 6px 3px 0; }
-  .line.title { font-weight: bold; margin-top: 6px; }
-  .line.bullet { padding-left: 12px; text-indent: -9px; }
+  /* Standard one-column resume: black text, clear headings, dates on the right. Reads well for people and ATS. */
+  @page { size: A4; margin: 11mm 13mm 11mm 13mm; }
+  body { font-family: "Times New Roman", Times, serif; font-size: 10pt; color: #000; line-height: 1.22; }
+  h1 { font-size: 19pt; text-align: center; margin: 0 0 2px 0; letter-spacing: .5px; }
+  .contact { text-align: center; font-size: 9.5pt; margin-bottom: 8px; }
+  h2 { font-size: 11pt; text-transform: uppercase; letter-spacing: .6px; color: #000;
+       border-bottom: 0.8px solid #000; padding-bottom: 1px; margin: 7px 0 3px 0; page-break-after: avoid; }
+  p { margin: 0 0 3px 0; }
   .line { margin: 0 0 1px 0; }
-  h2 { page-break-after: avoid; }
+  .line.title { font-weight: bold; margin-top: 3px; }
+  .line.title .right { float: right; font-weight: normal; font-style: italic; }
+  .line.bullet { padding-left: 12px; text-indent: -9px; }
+  .line .label { font-weight: bold; }
+  .skills span { display: inline-block; margin: 0 6px 2px 0; }
 </style>
 </head>
 <body>
   <h1 th:text="${p.fullName}">Name</h1>
   <div class="contact">
     <span th:if="${p.email}" th:text="${p.email}">email</span>
-    <span th:if="${p.city}" th:text="' · ' + ${p.city}">city</span>
-    <span th:if="${p.linkedinUrl}" th:text="' · ' + ${p.linkedinUrl}">linkedin</span>
-    <span th:if="${p.githubUrl}" th:text="' · ' + ${p.githubUrl}">github</span>
-    <span th:if="${p.portfolioUrl}" th:text="' · ' + ${p.portfolioUrl}">site</span>
+    <span th:if="${p.phone}" th:text="' | ' + ${p.phone}">phone</span>
+    <span th:if="${p.city}" th:text="' | ' + ${p.city}">city</span>
+    <span th:if="${p.linkedinUrl}" th:text="' | ' + ${#strings.replace(#strings.replace(p.linkedinUrl,'https://',''),'www.','')}">linkedin</span>
+    <span th:if="${p.githubUrl}" th:text="' | ' + ${#strings.replace(p.githubUrl,'https://','')}">github</span>
+    <span th:if="${p.portfolioUrl}" th:text="' | ' + ${#strings.replace(p.portfolioUrl,'https://','')}">site</span>
   </div>
 
   <th:block th:if="${job.tailoredSummary}">
@@ -32,14 +35,14 @@
     <p th:text="${job.tailoredSummary}">Summary</p>
   </th:block>
 
-  <h2>Key skills</h2>
-  <p class="skills"><span th:each="s, it : ${skills}" th:text="${s} + (${it.last} ? '' : ' ·')">skill</span></p>
+  <h2 th:unless="${ownSkills}">Technical skills</h2>
+  <p class="skills" th:unless="${ownSkills}"><span th:each="s, it : ${skills}" th:text="${s} + (${it.last} ? '' : ' ·')">skill</span></p>
 
   <th:block th:each="l : ${body}">
     <h2 th:if="${l.heading}" th:text="${l.text}">Experience</h2>
-    <p class="line title" th:if="${l.title}" th:text="${l.text}">Java Intern | Acme</p>
+    <p class="line title" th:if="${l.title}"><span class="right" th:if="${l.right}" th:text="${l.right}">2026</span><span th:text="${l.text}">Java Intern | Acme</span></p>
     <p class="line bullet" th:if="${!l.heading and !l.title and l.bullet}" th:text="'• ' + ${l.text}">bullet</p>
-    <p class="line" th:if="${!l.heading and !l.title and !l.bullet}" th:text="${l.text}">line</p>
+    <p class="line" th:if="${!l.heading and !l.title and !l.bullet}"><span class="label" th:if="${l.label}" th:text="${l.label} + ' '">Backend:</span><span th:text="${l.text}">line</span></p>
   </th:block>
 </body>
 </html>
