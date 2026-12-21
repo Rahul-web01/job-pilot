@@ -384,10 +384,43 @@ public class ApplyService {
         jobs.save(job);
     }
 
+    /** "Why do you want to join us?", "Tell us about yourself", "Cover letter"… */
+    private static final java.util.regex.Pattern WHY_YOU = java.util.regex.Pattern.compile(
+            "(?i)why (do you want|are you interested|would you like|us\\b|this (role|company|position)|should we|join)|cover letter|"
+            + "tell us (about yourself|why)|about yourself|motivation|what interests you|why are you a (good )?fit|"
+            + "note to the hiring|anything else (you'd like|we should)|additional information|introduce yourself|summary of (your )?profile");
+
+    /**
+     * Instant answer from this job's tailored cover letter / summary (no AI wait), for the common open questions.
+     * Null when the question isn't one of those.
+     */
+    static String fromLetter(String question, String kind, Job job) {
+        if (question == null || !WHY_YOU.matcher(question).find()) {
+            return null;
+        }
+        String letter = nz(job.getCoverLetter());
+        java.util.List<String> paras = java.util.Arrays.stream(letter.split("\\n\\s*\\n")).map(String::strip)
+                .filter(x -> !x.isEmpty() && !x.startsWith("Dear ") && !x.startsWith("Best regards")).toList();
+        if (paras.isEmpty()) {
+            return nz(job.getTailoredSummary()).isBlank() ? null : job.getTailoredSummary().strip();
+        }
+        if (question.toLowerCase(java.util.Locale.ROOT).contains("cover letter")) {
+            return letter.strip();
+        }
+        // the opening (role, who you are, the skills it asks for) and the best-matching entry
+        String answer = paras.get(0) + (paras.size() > 1 && "textarea".equals(kind) ? " " + paras.get(1) : "");
+        return answer.length() > 1500 ? answer.substring(0, 1500) : answer;
+    }
+
     /** Short first-person answer to an open question, from the resume only. Null if the AI can't answer honestly. */
     private String aiAnswer(String question, String kind, Job job, Profile p) {
+        String quick = fromLetter(question, kind, job);
+        if (quick != null) {
+            return quick;
+        }
         try {
-            String answer = ollama.generate(p, """
+            // at most a minute: a form must not wait for minutes on one question (it goes to your Profile page instead)
+            String answer = ollama.generateQuick(p, """
                     JOB: %s at %s
                     JOB DESCRIPTION (start):
                     %s

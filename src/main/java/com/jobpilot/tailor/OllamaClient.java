@@ -18,6 +18,8 @@ import tools.jackson.databind.JsonNode;
 public class OllamaClient {
 
     private final RestClient http;
+    /** For form questions: a form can't wait minutes for one answer. */
+    private final RestClient quick;
 
     public OllamaClient() {
         var factory = new SimpleClientHttpRequestFactory();
@@ -25,6 +27,10 @@ public class OllamaClient {
         // Local models on a laptop CPU can take a few minutes
         factory.setReadTimeout(Duration.ofMinutes(6));
         this.http = RestClient.builder().requestFactory(factory).build();
+        var fast = new SimpleClientHttpRequestFactory();
+        fast.setConnectTimeout(Duration.ofSeconds(5));
+        fast.setReadTimeout(Duration.ofSeconds(60));
+        this.quick = RestClient.builder().requestFactory(fast).build();
     }
 
     /** Lists installed model names, or throws if Ollama is not running. */
@@ -50,6 +56,29 @@ public class OllamaClient {
                         "num_predict", maxTokens,
                         "repeat_penalty", 1.15));
         JsonNode res = http.post()
+                .uri(profile.getOllamaUrl() + "/api/generate")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class);
+        if (res == null || res.path("response").isMissingNode() || res.path("response").asString().isBlank()) {
+            throw new IllegalStateException("Empty answer from Ollama");
+        }
+        return res.path("response").asString();
+    }
+
+    /** Like {@link #generate}, but gives up after 60 seconds. */
+    public String generateQuick(Profile profile, String prompt, int maxTokens) {
+        Map<String, Object> body = Map.of(
+                "model", profile.getOllamaModel(),
+                "prompt", prompt,
+                "stream", false,
+                "options", Map.of(
+                        "temperature", 0.4,
+                        "num_ctx", 4096,
+                        "num_predict", maxTokens,
+                        "repeat_penalty", 1.15));
+        JsonNode res = quick.post()
                 .uri(profile.getOllamaUrl() + "/api/generate")
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -262,8 +263,51 @@ public class TailorService {
     }
 
     /** Resume summary without the AI: your own summary line plus the skills this job asks for. */
+    /**
+     * Your own headline titles ("Software Engineer | Java Backend Developer | Full Stack Developer"): in the "who you
+     * are" line, the one you wrote is swapped for the one of yours that fits this job best (never a title you don't have).
+     */
+    static String fitTitle(String who, Job job, String resume) {
+        List<String> titles = new ArrayList<>();
+        for (String line : nz(resume).split("\\R")) {
+            if (ResumeEntries.heading(line.strip()) != null) break;
+            if (line.contains("|") && !line.contains("@")) {
+                for (String t : line.split("\\|")) {
+                    if (t.strip().matches("(?i).*(engineer|developer|programmer|analyst).*") && t.strip().length() < 45) titles.add(t.strip());
+                }
+            }
+        }
+        String jobLow = (nz(job.getTitle()) + " " + cut(nz(job.getDescription()), 1500)).toLowerCase(Locale.ROOT);
+        String best = null;
+        int bestScore = 0;
+        for (String t : titles) {
+            int score = 0;
+            for (String w : t.toLowerCase(Locale.ROOT).split("\\s+")) {
+                if (w.length() < 3 || w.matches("developer|engineer|software")) continue;
+                Pattern word = Pattern.compile("(?<![a-z])" + Pattern.quote(w) + "(?![a-z])"); // "java" is not in "javascript"
+                if (word.matcher(nz(job.getTitle()).toLowerCase(Locale.ROOT)).find()) score += 3;
+                else if (word.matcher(jobLow).find()) score += 1;
+            }
+            // frontend / web roles: "full stack" fits them better than a backend title
+            if (t.toLowerCase(Locale.ROOT).contains("full stack")
+                    && nz(job.getTitle()).toLowerCase(Locale.ROOT).matches(".*\\b(front ?-?end|react|angular|vue|ui|web|mern|mean|next\\.?js)\\b.*")) {
+                score += 4;
+            }
+            if (score > bestScore) { bestScore = score; best = t; }
+        }
+        if (best == null) return who;
+        for (String t : titles) {
+            int i = who.toLowerCase(Locale.ROOT).indexOf(t.toLowerCase(Locale.ROOT));
+            if (i >= 0 && !t.equalsIgnoreCase(best)) {
+                return who.substring(0, i) + best.toLowerCase(Locale.ROOT).replaceAll("\\b(java|python|react|node|sql|aws)\\b", "$1")
+                        .replace("java", "Java").replace("python", "Python").replace("react", "React") + who.substring(i + t.length());
+            }
+        }
+        return who;
+    }
+
     static String fastSummary(Job job, Profile profile) {
-        String who = whoLine(profile.getResumeText()).replaceFirst("^I'm an? ", "");
+        String who = fitTitle(whoLine(profile.getResumeText()), job, profile.getResumeText()).replaceFirst("^I'm an? ", "");
         String first = who.isEmpty() ? "Software developer" : Character.toUpperCase(who.charAt(0)) + who.substring(1);
         if (!first.endsWith(".")) {
             first += ".";
@@ -284,7 +328,7 @@ public class TailorService {
         StringBuilder out = new StringBuilder("Dear Hiring Team,\n\n")
                 .append("I'm applying for the ").append(nz(job.getTitle()).strip()).append(" role")
                 .append(company.isEmpty() ? "" : " at " + company).append(".");
-        String who = whoLine(profile.getResumeText());
+        String who = fitTitle(whoLine(profile.getResumeText()), job, profile.getResumeText());
         if (!who.isEmpty()) {
             out.append(' ').append(who.endsWith(".") ? who : who + ".");
         }
