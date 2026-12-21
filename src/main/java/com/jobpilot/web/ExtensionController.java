@@ -74,6 +74,24 @@ public class ExtensionController {
         links.onReady(this::queue);
     }
 
+    /**
+     * The queue lives in memory: after a restart, jobs queued in the last 2 days that never got a result (applied,
+     * skipped, needs login, questions) are put back, instead of staying "tried" without ever being opened.
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void restoreQueue() {
+        Instant since = Instant.now().minus(java.time.Duration.ofDays(2));
+        List<Long> lost = java.util.stream.Stream.of(com.jobpilot.job.JobStatus.TAILORED, com.jobpilot.job.JobStatus.SHORTLISTED)
+                .flatMap(st -> jobs.findByStatusOrderByScoreDescFoundAtDesc(st).stream())
+                .filter(j -> j.getExtensionTriedAt() != null && j.getExtensionTriedAt().isAfter(since))
+                .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
+                .map(com.jobpilot.job.Job::getId).toList();
+        if (!lost.isEmpty()) {
+            pendingRun.set(new RunRequest(0, lost));
+            org.slf4j.LoggerFactory.getLogger(ExtensionController.class).info("Put {} unfinished jobs back in the apply queue", lost.size());
+        }
+    }
+
     /** One job you chose: goes to the front of the queue, so the extension opens it next. */
     public void queueFirst(Long id) {
         jobs.findById(id).ifPresent(j -> {
