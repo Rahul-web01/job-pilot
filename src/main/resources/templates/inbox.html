@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Inbox · JobPilot')}"></head>
+<body>
+<header th:replace="~{fragments :: nav}"></header>
+<th:block th:replace="~{fragments :: flash}"></th:block>
+
+<main class="detail wide">
+  <h1>Inbox</h1>
+  <section class="panel">
+    <p class="muted">JobPilot reads your Gmail (read-only, every 10 minutes) for replies from companies you applied to or emailed.
+      Other emails are never stored. Each reply is sorted, the job's status is updated, and a reply is drafted:
+      <strong>nothing is sent until you press Send.</strong></p>
+    <div class="row">
+      <form method="post" action="/inbox/check"><button type="submit">Check inbox now</button></form>
+      <span class="muted" th:text="${lastResult}"></span>
+    </div>
+    <p>
+      <th:block th:each="k : ${kinds}" th:if="${counts.containsKey(k)}">
+        <span class="badge" th:text="${k.label + ': ' + counts.get(k)}">Interview: 1</span>
+      </th:block>
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>To answer <span class="count" th:text="${toAnswer.size()}">0</span></h2>
+    <p class="muted" th:if="${toAnswer.isEmpty()}">No replies waiting for you.</p>
+    <article class="panel" th:each="r : ${toAnswer}">
+      <p>
+        <span class="badge" th:text="${r.kind.label}">Interview</span>
+        <strong th:text="${r.fromName != null ? r.fromName + ' <' + r.fromEmail + '>' : r.fromEmail}">HR</strong>
+        <span class="muted" th:text="${#temporals.format(r.receivedAt.atZone(T(java.time.ZoneId).systemDefault()), 'dd MMM HH:mm')}"></span>
+        <th:block th:with="j=${jobsById.get(r.jobId)}" th:if="${j != null}">
+          · <a th:href="@{/jobs/{id}(id=${j.id})}" th:text="${j.title + ' at ' + j.company}">job</a>
+          <span class="muted" th:text="'(' + ${j.status.label} + ')'"></span>
+        </th:block>
+      </p>
+      <p><strong th:text="${r.subject}">Subject</strong></p>
+      <details><summary>Their email</summary><pre style="white-space:pre-wrap" th:text="${r.body}"></pre></details>
+      <form method="post" th:action="@{/inbox/{id}/send(id=${r.id})}" class="stack">
+        <textarea name="draft" rows="9" th:text="${r.draft}"></textarea>
+        <p class="bad" th:if="${r.error}" th:text="${r.error}"></p>
+        <div class="row">
+          <button type="submit" onclick="return confirm('Send this reply?')">Send</button>
+          <button type="submit" th:formaction="@{/inbox/{id}/save(id=${r.id})}">Save draft</button>
+          <button type="submit" th:formaction="@{/inbox/{id}/done(id=${r.id})}">No reply needed</button>
+        </div>
+      </form>
+      <form method="post" th:action="@{/inbox/{id}/kind(id=${r.id})}" class="row">
+        <small class="muted">Wrong type?</small>
+        <select name="kind"><option th:each="k : ${kinds}" th:value="${k}" th:text="${k.label}" th:selected="${k == r.kind}"></option></select>
+        <button type="submit">Change</button>
+      </form>
+    </article>
+  </section>
+
+  <section class="panel">
+    <h2>All replies <span class="count" th:text="${history.size()}">0</span></h2>
+    <table>
+      <tr><th>When</th><th>Type</th><th>From</th><th>Job</th><th>Subject</th><th></th></tr>
+      <tr th:each="r : ${history}" th:with="j=${jobsById.get(r.jobId)}">
+        <td th:text="${#temporals.format(r.receivedAt.atZone(T(java.time.ZoneId).systemDefault()), 'dd MMM')}"></td>
+        <td><span class="badge" th:text="${r.kind.label}"></span></td>
+        <td th:text="${r.fromEmail}"></td>
+        <td><a th:if="${j != null}" th:href="@{/jobs/{id}(id=${j.id})}" th:text="${j.company}"></a></td>
+        <td><details><summary th:text="${r.subject}"></summary><pre style="white-space:pre-wrap" th:text="${r.body}"></pre></details></td>
+        <td th:text="${r.state.name() == 'SENT' ? 'Replied' : ''}"></td>
+      </tr>
+    </table>
+  </section>
+</main>
+</body>
+</html>

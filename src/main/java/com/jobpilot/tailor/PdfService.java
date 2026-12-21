@@ -56,10 +56,14 @@ public class PdfService {
         ctx.setVariable("p", profile);
         ctx.setVariable("job", job);
         ctx.setVariable("skills", orderedSkills(job, profile));
-        ctx.setVariable("body", body(profile.getResumeText(), profile));
+        boolean tailored = profile.isTailoredResume() && profile.getResumeText() != null && !profile.getResumeText().isBlank();
+        String text = tailored ? ResumeEntries.reorderProjects(profile.getResumeText(), job.getTitle() + " " + job.getDescription())
+                : profile.getResumeText();
+        ctx.setVariable("body", body(text, profile, tailored && !Profile.lines(profile.getSkills()).isEmpty()));
         ctx.setVariable("coverParagraphs", paragraphs(job.getCoverLetter()));
         ctx.setVariable("today", java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)));
-        writeResume(templates.process("pdf/resume", ctx), profiles.originalResumePdf(), dir(job).resolve(RESUME));
+        // tailored: built from your resume text for this job; otherwise your own PDF goes out unchanged
+        writeResume(templates.process("pdf/resume", ctx), tailored ? null : profiles.originalResumePdf(), dir(job).resolve(RESUME));
         render(templates.process("pdf/cover-letter", ctx), dir(job).resolve(COVER_LETTER));
     }
 
@@ -125,6 +129,11 @@ public class PdfService {
      * section headings detected so they can be styled.
      */
     static List<Line> body(String text, Profile p) {
+        return body(text, p, false);
+    }
+
+    /** With {@code tailored}, your own summary and skills sections are left out: the PDF shows the tailored ones on top. */
+    static List<Line> body(String text, Profile p, boolean tailored) {
         List<Line> out = new ArrayList<>();
         if (text == null) {
             return out;
@@ -135,12 +144,22 @@ public class PdfService {
         while (i < lines.size() && i < 6 && isHeaderLine(lines.get(i), p)) {
             i++;
         }
+        boolean skipping = false;
         for (; i < lines.size(); i++) {
             String l = lines.get(i);
             if (l.isEmpty()) {
                 continue;
             }
-            out.add(new Line(l, HEADING.matcher(l).matches()));
+            boolean heading = HEADING.matcher(l).matches();
+            if (heading) {
+                String h = l.toLowerCase(Locale.ROOT);
+                skipping = tailored && (h.contains("summary") || h.contains("profile") || h.contains("objective")
+                        || h.contains("about me") || h.contains("skills"));
+            }
+            if (skipping) {
+                continue;
+            }
+            out.add(new Line(l, heading));
         }
         return out;
     }

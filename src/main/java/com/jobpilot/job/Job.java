@@ -98,6 +98,8 @@ public class Job {
     private Boolean waitingAnswers;
     /** When the email finder last looked for this company's hiring contacts. */
     private Instant contactsCheckedAt;
+    /** When the application form was submitted. Emailing HR is counted separately. */
+    private Instant formAppliedAt;
 
     // ---- Answers to copy (for applying in your own browser) ----
     @Enumerated(EnumType.STRING)
@@ -140,6 +142,8 @@ public class Job {
     public void setApplyState(TaskState v) { this.applyState = v; }
     public String getApplyMessage() { return applyMessage; }
     public void setApplyMessage(String v) { this.applyMessage = v; }
+    public Instant getFormAppliedAt() { return formAppliedAt; }
+    public void setFormAppliedAt(Instant v) { this.formAppliedAt = v; }
     public Instant getContactsCheckedAt() { return contactsCheckedAt; }
     public void setContactsCheckedAt(Instant v) { this.contactsCheckedAt = v; }
     public boolean isWaitingAnswers() { return Boolean.TRUE.equals(waitingAnswers); }
@@ -170,7 +174,12 @@ public class Job {
     public String getMatchedSkills() { return matchedSkills; }
     public void setMatchedSkills(String matchedSkills) { this.matchedSkills = matchedSkills; }
     public JobStatus getStatus() { return status; }
-    public void setStatus(JobStatus status) { this.status = status; }
+    public void setStatus(JobStatus status) {
+        this.status = status;
+        if (status == JobStatus.APPLIED && formAppliedAt == null) {
+            formAppliedAt = Instant.now(); // the application form was submitted (counted apart from emails to HR)
+        }
+    }
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
 }

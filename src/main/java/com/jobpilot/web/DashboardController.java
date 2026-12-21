@@ -35,6 +35,9 @@ public class DashboardController {
         this.search = search;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.outreach.OutreachEmailRepository outreachEmails;
+
     @GetMapping("/")
     public String board(@RequestParam(defaultValue = "0") int minScore,
             @RequestParam(defaultValue = "") String q,
@@ -54,7 +57,11 @@ public class DashboardController {
                 columns.put(s, jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream().filter(filter).toList());
             }
         }
-        long applied = countAny(JobStatus.APPLIED, JobStatus.EMAILED, JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED);
+        long applied = jobs.countByFormAppliedAtIsNotNull(); // forms submitted only
+        long emailedJobs = outreachEmails.findAllByOrderByIdDesc().stream()
+                .filter(e -> e.getStatus() == com.jobpilot.outreach.OutreachStatus.SENT || e.getStatus() == com.jobpilot.outreach.OutreachStatus.REPLIED)
+                .map(com.jobpilot.outreach.OutreachEmail::getJobId).distinct().count();
+        model.addAttribute("emailedJobs", emailedJobs);
         long interviews = countAny(JobStatus.INTERVIEW, JobStatus.OFFER);
 
         model.addAttribute("tab", "board");

@@ -253,6 +253,14 @@ public class TailorService {
         return String.join(", ", items.subList(0, items.size() - 1)) + " and " + items.get(items.size() - 1);
     }
 
+    /** "mykaarma" → "Mykaarma"; names that already have capitals stay as written. */
+    static String niceCompany(String company) {
+        String c = nz(company).strip();
+        return c.isEmpty() || !c.equals(c.toLowerCase(Locale.ROOT)) ? c
+                : java.util.Arrays.stream(c.split("\\s+")).map(w -> w.isEmpty() ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1))
+                        .collect(java.util.stream.Collectors.joining(" "));
+    }
+
     /** Resume summary without the AI: your own summary line plus the skills this job asks for. */
     static String fastSummary(Job job, Profile profile) {
         String who = whoLine(profile.getResumeText()).replaceFirst("^I'm an? ", "");
@@ -264,7 +272,7 @@ public class TailorService {
         String second = skills.isEmpty() ? "" : " Hands-on with " + list(skills) + ".";
         String role = nz(job.getTitle()).strip();
         String third = role.isEmpty() ? "" : " Looking to contribute as " + (role.length() > 70 ? "a developer" : role)
-                + (nz(job.getCompany()).isBlank() ? "" : " at " + job.getCompany().strip()) + ".";
+                + (nz(job.getCompany()).isBlank() ? "" : " at " + niceCompany(job.getCompany())) + ".";
         return first + second + third;
     }
 
@@ -272,7 +280,7 @@ public class TailorService {
     String fastLetter(Job job, Profile profile) {
         List<ResumeEntries.Entry> picked = ResumeEntries.pick(
                 ResumeEntries.parse(profile.getResumeText()), nz(job.getTitle()) + " " + nz(job.getDescription()));
-        String company = nz(job.getCompany()).strip();
+        String company = niceCompany(job.getCompany());
         StringBuilder out = new StringBuilder("Dear Hiring Team,\n\n")
                 .append("I'm applying for the ").append(nz(job.getTitle()).strip()).append(" role")
                 .append(company.isEmpty() ? "" : " at " + company).append(".");

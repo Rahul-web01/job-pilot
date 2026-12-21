@@ -78,7 +78,8 @@ public class OutreachController {
         model.addAttribute("readyToEmail", jobs.findByStatusInOrderByStatusChangedAtDesc(OutreachService.EMAILABLE).stream()
                 .filter(j -> !emailed.contains(j.getId()))
                 .filter(j -> contactRepo.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
-                        .anyMatch(c -> !com.jobpilot.outreach.Domains.jobSiteAddress(c.getEmail())))
+                        .anyMatch(c -> !com.jobpilot.outreach.Domains.jobSiteAddress(c.getEmail())
+                                && c.getSource() != com.jobpilot.outreach.ContactSource.GUESSED))
                 .toList());
         return "outreach";
     }
@@ -116,7 +117,7 @@ public class OutreachController {
                 : !p.canSendEmail() ? "Add your Gmail address and App Password on the Profile tab first."
                 : outreach.sentToday() >= p.getDailySendLimitOrDefault() ? "Today's limit of " + p.getDailySendLimitOrDefault()
                         + " is reached. Raise it on the Profile tab or send the rest tomorrow."
-                : "No drafts to send. Press \"Draft emails for all of these\" first.";
+                : "No drafts to published addresses. Drafts to guessed inboxes (careers@, hr@) are skipped because most of them bounce; send one yourself from its job page if you're sure.";
         flash.addFlashAttribute(n > 0 || n < 0 ? "message" : "error", why);
         return "redirect:/outreach";
     }

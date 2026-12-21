@@ -165,6 +165,53 @@ final class ResumeEntries {
         return null;
     }
 
+    /**
+     * Your resume text with the projects that best match the job moved to the top of each projects section.
+     * Every line stays exactly as you wrote it; experience keeps its date order.
+     */
+    public static String reorderProjects(String resume, String jobText) {
+        if (resume == null) {
+            return null;
+        }
+        String job = nz(jobText).toLowerCase(Locale.ROOT);
+        List<String> lines = resume.lines().toList();
+        StringBuilder out = new StringBuilder();
+        int i = 0;
+        while (i < lines.size()) {
+            String line = lines.get(i);
+            out.append(line).append('\n');
+            String h = heading(line.strip());
+            i++;
+            if (h == null || !h.contains("PROJECT")) {
+                continue;
+            }
+            // this section's lines, until the next heading
+            List<String> section = new ArrayList<>();
+            while (i < lines.size() && heading(lines.get(i).strip()) == null) {
+                section.add(lines.get(i++));
+            }
+            List<List<String>> blocks = new ArrayList<>();
+            List<String> lead = new ArrayList<>();
+            for (int k = 0; k < section.size(); k++) {
+                String l = section.get(k).strip();
+                boolean bullet = BULLET.matcher(l).find();
+                boolean startsEntry = !l.isEmpty() && !bullet && !isLinkLine(l)
+                        && (YEAR.matcher(l).find() || (k + 1 < section.size() && DATES_ONLY.matcher(section.get(k + 1).strip()).matches())
+                            || l.contains("|"));
+                if (startsEntry && (blocks.isEmpty() || !blocks.get(blocks.size() - 1).isEmpty())) {
+                    blocks.add(new ArrayList<>());
+                }
+                (blocks.isEmpty() ? lead : blocks.get(blocks.size() - 1)).add(section.get(k));
+            }
+            blocks.sort(java.util.Comparator.comparingInt((List<String> b) -> -score(new Entry(false, b.get(0).strip(), String.join("\n", b)), job)));
+            lead.forEach(l -> out.append(l).append('\n'));
+            for (List<String> b : blocks) {
+                b.forEach(l -> out.append(l).append('\n'));
+            }
+        }
+        return out.toString();
+    }
+
     private static String nz(String s) {
         return s == null ? "" : s;
     }

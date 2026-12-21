@@ -209,3 +209,5 @@ details.old-fill summary { cursor: pointer; font-size: 13px; }
 .profile-photo { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #ddd); }
 
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.85em; margin-right: 4px; opacity: .9; }
+.bad { color: #e5484d; }

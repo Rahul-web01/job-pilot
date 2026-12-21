@@ -246,6 +246,8 @@ public class OutreachService {
             // the best real company address not written to before (one email per company, not one per job)
             var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
                     .filter(c -> !Domains.jobSiteAddress(c.getEmail()))
+                    // guessed inboxes (careers@, hr@) bounced for 94 of 223 emails: bulk drafts use only published addresses
+                    .filter(c -> c.getSource() != ContactSource.GUESSED)
                     .filter(c -> !addressed.contains(c.getEmail().toLowerCase(Locale.ROOT)))
                     .findFirst();
             if (best.isPresent()) {
@@ -267,6 +269,8 @@ public class OutreachService {
         Profile p = profiles.get();
         java.util.List<Long> ids = emails.findAllByOrderByIdDesc().stream()
                 .filter(x -> x.getStatus() == OutreachStatus.DRAFT)
+                .filter(x -> x.getContactId() == null || contacts.findById(x.getContactId())
+                        .map(c -> c.getSource() != ContactSource.GUESSED).orElse(false))
                 .map(OutreachEmail::getId)
                 .limit(Math.max(0, p.getDailySendLimitOrDefault() - sentToday()))
                 .toList();
