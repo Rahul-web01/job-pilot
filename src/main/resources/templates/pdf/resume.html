@@ -11,6 +11,8 @@
        border-bottom: 1px solid #c9d3e0; padding-bottom: 2px; margin: 12px 0 5px 0; }
   p { margin: 0 0 4px 0; }
   .skills span { display: inline-block; margin: 0 6px 3px 0; }
+  .line.title { font-weight: bold; margin-top: 6px; }
+  .line.bullet { padding-left: 12px; text-indent: -9px; }
   .line { margin: 0 0 1px 0; }
   h2 { page-break-after: avoid; }
 </style>
@@ -35,7 +37,9 @@
 
   <th:block th:each="l : ${body}">
     <h2 th:if="${l.heading}" th:text="${l.text}">Experience</h2>
-    <p class="line" th:unless="${l.heading}" th:text="${l.text}">line</p>
+    <p class="line title" th:if="${l.title}" th:text="${l.text}">Java Intern | Acme</p>
+    <p class="line bullet" th:if="${!l.heading and !l.title and l.bullet}" th:text="'• ' + ${l.text}">bullet</p>
+    <p class="line" th:if="${!l.heading and !l.title and !l.bullet}" th:text="${l.text}">line</p>
   </th:block>
 </body>
 </html>

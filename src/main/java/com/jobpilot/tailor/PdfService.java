@@ -114,7 +114,10 @@ public class PdfService {
     }
 
     /** One rendered line of the resume body: a section heading or a normal line. */
-    public record Line(String text, boolean heading) {
+    public record Line(String text, boolean heading, boolean title, boolean bullet) {
+        public Line(String text, boolean heading) {
+            this(text, heading, false, false);
+        }
     }
 
     private static final java.util.regex.Pattern HEADING = java.util.regex.Pattern.compile(
@@ -132,19 +135,32 @@ public class PdfService {
         return body(text, p, false);
     }
 
-    /** With {@code tailored}, your own summary and skills sections are left out: the PDF shows the tailored ones on top. */
+    /**
+     * With {@code tailored}: everything above your first section heading (name, title, contact lines) is left out
+     * because the PDF has its own header; your own summary and skills sections are replaced by the tailored ones;
+     * lines your PDF's text wrapped are joined back; entry titles ("Java Intern | Acme | 2026") and bullets are marked.
+     */
     static List<Line> body(String text, Profile p, boolean tailored) {
         List<Line> out = new ArrayList<>();
         if (text == null) {
             return out;
         }
-        List<String> lines = text.lines().map(String::strip).toList();
+        List<String> lines = text.lines().map(l -> l.replace('\u00A0', ' ').strip()).toList();
         int i = 0;
-        // skip the header block: blank lines, your name, and lines with your email/phone/links
-        while (i < lines.size() && i < 6 && isHeaderLine(lines.get(i), p)) {
-            i++;
+        if (tailored) {
+            while (i < lines.size() && !HEADING.matcher(lines.get(i)).matches()) {
+                i++;
+            }
+            if (i == lines.size()) {
+                i = 0;
+            }
+        } else {
+            while (i < lines.size() && i < 6 && isHeaderLine(lines.get(i), p)) {
+                i++;
+            }
         }
         boolean skipping = false;
+        boolean entries = false;
         for (; i < lines.size(); i++) {
             String l = lines.get(i);
             if (l.isEmpty()) {
@@ -155,11 +171,27 @@ public class PdfService {
                 String h = l.toLowerCase(Locale.ROOT);
                 skipping = tailored && (h.contains("summary") || h.contains("profile") || h.contains("objective")
                         || h.contains("about me") || h.contains("skills"));
+                entries = h.contains("experience") || h.contains("project") || h.contains("internship") || h.contains("employment");
+                if (!skipping) out.add(new Line(l, true));
+                continue;
             }
             if (skipping) {
                 continue;
             }
-            out.add(new Line(l, heading));
+            boolean bulletMark = l.matches("^[•\\-–◦▪*·]\\s*.*");
+            String clean = l.replaceFirst("^[•\\-–◦▪*·]\\s*", "");
+            boolean title = tailored && !bulletMark && (clean.contains(" | ") || ResumeEntries.DATES_ONLY.matcher(clean).find() && clean.length() < 110)
+                    && clean.length() < 140 && !clean.endsWith(".");
+            if (tailored && !out.isEmpty() && !bulletMark && !title) {
+                Line prev = out.get(out.size() - 1);
+                // the PDF's text broke a long line: join it to the line before
+                boolean link = prev.text().endsWith(":") && clean.matches("(?i)^(https?://)?[a-z0-9.-]+\\.[a-z]{2,}(/\\S*)?$");
+                if (!prev.heading() && !prev.title() && (link || prev.text().length() > 60 && !prev.text().matches(".*[.:;!?)]$"))) {
+                    out.set(out.size() - 1, new Line(prev.text() + " " + clean, false, false, prev.bullet()));
+                    continue;
+                }
+            }
+            out.add(new Line(clean, false, title, tailored && entries && !title));
         }
         return out;
     }
