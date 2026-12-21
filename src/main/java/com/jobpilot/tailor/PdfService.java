@@ -50,6 +50,26 @@ public class PdfService {
         return base.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("(^-|-$)", "") + ".pdf";
     }
 
+    private static final java.util.regex.Pattern LINK = java.util.regex.Pattern.compile(
+            "(?i)\\b((?:https?://)?(?:www\\.)?(?:github\\.com/[\\w./#-]+|linkedin\\.com/[\\w./-]+|[\\w-]+(?:\\.[\\w-]+)*\\.(?:vercel\\.app|onrender\\.com|netlify\\.app|github\\.io|herokuapp\\.com)(?:/[\\w./#-]*)?))");
+
+    /** HTML-escaped text with project / profile links made clickable (shown without https://). */
+    public static String linkify(String text) {
+        String safe = org.springframework.web.util.HtmlUtils.htmlEscape(text == null ? "" : text);
+        // "GitHub: Rahul-web01/Repo" (no domain) also points at GitHub
+        safe = safe.replaceAll("(GitHub:\\s*)(?!github\\.com)([\\w-]+/[\\w.-]+)", "$1github.com/$2");
+        var m = LINK.matcher(safe);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String shown = m.group(1).replaceFirst("(?i)^https?://", "").replaceAll("[.,;]$", "");
+            String tail = m.group(1).substring(m.group(1).replaceAll("[.,;]$", "").length());
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(
+                    "<a href=\"https://" + shown + "\">" + shown + "</a>" + tail));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
     /** Your own summary section, as one paragraph (for the general resume). */
     static String ownSummary(String resume) {
         StringBuilder out = new StringBuilder();
@@ -77,6 +97,7 @@ public class PdfService {
         ctx.setVariable("job", general);
         ctx.setVariable("skills", Profile.lines(profile.getSkills()).stream().map(PdfService::prettySkill).toList());
         List<Line> lines = body(profile.getResumeText(), profile, true, "");
+        ctx.setVariable("lk", (java.util.function.Function<String, String>) PdfService::linkify);
         ctx.setVariable("body", lines);
         ctx.setVariable("ownSkills", lines.stream().anyMatch(l -> l.heading() && l.text().toLowerCase(Locale.ROOT).contains("skill")));
         Path tmp = Files.createTempFile("resume", ".pdf");
@@ -98,6 +119,7 @@ public class PdfService {
         String text = tailored ? ResumeEntries.reorderProjects(profile.getResumeText(), job.getTitle() + " " + job.getDescription())
                 : profile.getResumeText();
         List<Line> lines = body(text, profile, tailored, (job.getTitle() + " " + job.getDescription()).toLowerCase(Locale.ROOT));
+        ctx.setVariable("lk", (java.util.function.Function<String, String>) PdfService::linkify);
         ctx.setVariable("body", lines);
         // the flat skills list only when your resume has no skills section of its own
         ctx.setVariable("ownSkills", lines.stream().anyMatch(l -> l.heading() && l.text().toLowerCase(Locale.ROOT).contains("skill")));
@@ -257,6 +279,12 @@ public class PdfService {
             }
             boolean bulletMark = l.matches("^[•\\-–◦▪*·]\\s*.*");
             String clean = l.replaceFirst("^[•\\-–◦▪*·]\\s*", "");
+            // "Live: … | GitHub: …" under an entry: its own plain line, never a title, bullet or continuation
+            boolean linkLine = clean.matches("(?i)^(live|github|demo|links?|code|repo|website|portfolio)\\b[^:]{0,12}:.*");
+            if (tailored && linkLine) {
+                out.add(new Line(clean, false, false, false));
+                continue;
+            }
             boolean title = tailored && !bulletMark && !listed && (clean.contains(" | ") || ResumeEntries.DATES_ONLY.matcher(clean).find() && clean.length() < 110)
                     && clean.length() < 140 && !clean.endsWith(".");
             if (tailored && !out.isEmpty() && !bulletMark && !title) {
