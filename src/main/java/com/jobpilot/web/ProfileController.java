@@ -53,6 +53,19 @@ public class ProfileController {
         return "profile";
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.tailor.PdfService pdfs;
+
+    /** "Download my resume": your general resume in the standard one-page layout. */
+    @GetMapping("/profile/resume.pdf")
+    public org.springframework.http.ResponseEntity<byte[]> resumePdf() throws java.io.IOException {
+        Profile p = profiles.get();
+        String name = (p.getFullName().isBlank() ? "Resume" : p.getFullName().replaceAll("[^A-Za-z0-9]+", "-") + "-Resume") + ".pdf";
+        return org.springframework.http.ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + name + "\"")
+                .body(pdfs.generalResume(p));
+    }
+
     @PostMapping("/profile")
     public String save(@ModelAttribute Profile form, @RequestParam(defaultValue = "false") boolean rescore,
             RedirectAttributes flash) {

@@ -50,6 +50,44 @@ public class PdfService {
         return base.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("(^-|-$)", "") + ".pdf";
     }
 
+    /** Your own summary section, as one paragraph (for the general resume). */
+    static String ownSummary(String resume) {
+        StringBuilder out = new StringBuilder();
+        boolean in = false;
+        for (String line : (resume == null ? "" : resume).split("\\R")) {
+            String l = line.strip();
+            if (HEADING.matcher(l).matches()) {
+                if (in) break;
+                String h = l.toLowerCase(Locale.ROOT);
+                in = h.contains("summary") || h.contains("profile") || h.contains("objective") || h.contains("about me");
+                continue;
+            }
+            if (in && !l.isEmpty()) out.append(out.length() > 0 ? " " : "").append(l);
+        }
+        return out.toString();
+    }
+
+    /** Your general resume (not for one job) in the standard layout, from your resume text. */
+    public byte[] generalResume(Profile profile) throws IOException {
+        Job general = new Job();
+        general.setTitle("");
+        general.setTailoredSummary(ownSummary(profile.getResumeText()));
+        Context ctx = new Context(Locale.ENGLISH);
+        ctx.setVariable("p", profile);
+        ctx.setVariable("job", general);
+        ctx.setVariable("skills", Profile.lines(profile.getSkills()).stream().map(PdfService::prettySkill).toList());
+        List<Line> lines = body(profile.getResumeText(), profile, true, "");
+        ctx.setVariable("body", lines);
+        ctx.setVariable("ownSkills", lines.stream().anyMatch(l -> l.heading() && l.text().toLowerCase(Locale.ROOT).contains("skill")));
+        Path tmp = Files.createTempFile("resume", ".pdf");
+        try {
+            render(templates.process("pdf/resume", ctx), tmp);
+            return Files.readAllBytes(tmp);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
     public void writeAll(Job job, Profile profile) throws IOException {
         Files.createDirectories(dir(job));
         Context ctx = new Context(Locale.ENGLISH);
@@ -225,7 +263,9 @@ public class PdfService {
                 Line prev = out.get(out.size() - 1);
                 // the PDF's text broke a long line: join it to the line before
                 boolean link = !skills && prev.text().endsWith(":") && clean.matches("(?i)^(https?://)?[a-z0-9.-]+\\.[a-z]{2,}(/\\S*)?$");
-                if (!skills && !prev.heading() && !prev.title() && (link || prev.text().length() > 60 && !prev.text().matches(".*[.:;!?)]$"))) {
+                // in certification / award lists every line is its own item unless it clearly continues the one before
+                boolean continues = !listed || !Character.isUpperCase(clean.charAt(0));
+                if (!skills && continues && !prev.heading() && !prev.title() && (link || prev.text().length() > 60 && !prev.text().matches(".*[.:;!?)]$"))) {
                     out.set(out.size() - 1, new Line(prev.text() + " " + clean, false, false, prev.bullet(), prev.right(), prev.label()));
                     continue;
                 }
