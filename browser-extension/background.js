@@ -513,6 +513,33 @@ function giveUp(id) {
   return givenUpChain;
 }
 
+/**
+ * A tab finished and nothing is left in this run: take the next jobs JobPilot has waiting, so all tabs keep
+ * working instead of waiting for the slowest form of the batch.
+ */
+let toppingUp = null;
+async function topUp(run) {
+  if (!toppingUp) {
+    toppingUp = (async () => {
+      try {
+        const { ids } = await (await api('/api/ext/run-request')).json();
+        if (!ids || !ids.length) return;
+        const l = await lookup('');
+        const want = new Set(ids.map(Number));
+        const have = new Set(run.jobs.map(j => j.id));
+        const more = l.jobs.filter(j => want.has(j.id) && !have.has(j.id))
+          .map(j => ({ id: j.id, company: j.company, applyUrl: j.applyUrl, yourChoice: j.chosenByYou, paidEnough: j.paidEnoughThere }));
+        if (more.length) {
+          run.jobs.push(...more);
+          await log(`Taking ${more.length} more jobs while the others finish.`);
+          await chrome.storage.local.set({ activeRun: run });
+        }
+      } catch (e) { /* JobPilot not running */ }
+    })().finally(() => { toppingUp = null; });
+  }
+  await toppingUp;
+}
+
 /** One job in its own tab. Returns the result, or 'retry' when the internet dropped. */
 async function doJob(run, j) {
   let result = 'needs-you';
@@ -570,6 +597,7 @@ async function runQueue(run) {
     const done = new Set();
     const worker = async () => {
       for (;;) {
+        if (nextIdx >= run.jobs.length) await topUp(run);
         const i = nextIdx++;
         if (i >= run.jobs.length) return;
         const j = run.jobs[i];
@@ -891,6 +919,8 @@ async function pollRunRequest() {
 }
 
 let readingSince = 0;
+// Chrome wakes the extension at most every 30 s; while it is awake, look for new jobs every 5 s so "Apply now" starts fast
+setInterval(() => { if (!running) pollRunRequest(); }, 5000);
 chrome.alarms.create('jobpilot-poll', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') resumeRun().then(pollRunRequest); });
 chrome.runtime.onStartup.addListener(pollRunRequest);

@@ -74,6 +74,20 @@ public class ExtensionController {
         links.onReady(this::queue);
     }
 
+    /** One job you chose: goes to the front of the queue, so the extension opens it next. */
+    public void queueFirst(Long id) {
+        jobs.findById(id).ifPresent(j -> {
+            j.setExtensionTriedAt(Instant.now());
+            jobs.save(j);
+        });
+        pendingRun.updateAndGet(r -> {
+            List<Long> all = new java.util.ArrayList<>();
+            all.add(id);
+            r.ids().stream().filter(x -> !x.equals(id)).forEach(all::add);
+            return new RunRequest(r.count(), all);
+        });
+    }
+
     /** Adds jobs to the run the extension picks up next (keeping any already waiting). */
     public void queue(List<Long> ids) {
         for (Long id : ids) { // remembered, so the auto-sender doesn't send it again

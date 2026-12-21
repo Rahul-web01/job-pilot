@@ -62,6 +62,7 @@
             <span class="spinner" th:if="${job.answersState?.name() == 'RUNNING'}"></span>
             <span th:text="${job.answersState?.name() == 'RUNNING' ? 'Preparing…' : (job.answersState?.name() == 'DONE' ? 'Answers ready' : 'Failed')}">st</span>
           </div>
+          <form method="post" th:action="@{/jobs/{id}/apply-now(id=${job.id})}" style="display:inline"><button type="submit" class="small">Apply now</button></form>
           <a th:if="${job.answersState?.name() == 'DONE'}" class="button small" th:href="@{/jobs/{id}(id=${job.id})} + '#answers'">Apply with answers</a>
           <form method="post" th:action="@{/jobs/{id}/answers(id=${job.id})}" th:unless="${job.answersState?.name() == 'DONE'}">
             <input type="hidden" name="back" value="/apply">

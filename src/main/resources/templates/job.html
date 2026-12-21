@@ -79,6 +79,10 @@
         <button type="submit" th:disabled="${job.answersState?.name() == 'RUNNING'}"
                 th:text="${sheet == null} ? 'Prepare answers' : 'Prepare again'">Prepare answers</button>
       </form>
+      <form method="post" th:action="@{/jobs/{id}/apply-now(id=${job.id})}" style="display:inline">
+        <input type="hidden" name="back" th:value="'/jobs/' + ${job.id}">
+        <button type="submit">Apply now</button>
+      </form>
       <a class="button" th:href="@{/jobs/{id}/open(id=${job.id})}" target="_blank" rel="noopener">Open the form ↗</a>
       <a class="button ghost" th:if="${hasResumePdf}" th:href="@{/jobs/{id}/files/resume(id=${job.id},download=true)}">Download resume PDF</a>
       <a class="button ghost" th:if="${hasCoverPdf}" th:href="@{/jobs/{id}/files/cover-letter(id=${job.id},download=true)}">Download cover letter PDF</a>

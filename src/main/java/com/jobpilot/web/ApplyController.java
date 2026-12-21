@@ -60,6 +60,16 @@ public class ApplyController {
     @org.springframework.beans.factory.annotation.Autowired
     private AutoSender sender;
 
+    @org.springframework.web.bind.annotation.PostMapping("/jobs/{id}/apply-now")
+    public String applyNow(@org.springframework.web.bind.annotation.PathVariable Long id,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "/apply") String back,
+            org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        sender.applyOne(id);
+        flash.addFlashAttribute("message", "Applying now: the extension opens it in Chrome within a few seconds, fills it with your "
+                + "tailored resume and cover letter, and submits it. Keep Chrome open.");
+        return "redirect:" + (back.startsWith("/") ? back : "/apply");
+    }
+
     /** "Apply all": every found / shortlisted / tailored job that fits, tailored and sent to the extension. */
     @org.springframework.web.bind.annotation.PostMapping("/apply/all")
     public String applyAll(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {

@@ -84,29 +84,14 @@ public class AutoSender {
         Thread.ofVirtual().name("apply-all").start(() -> {
             try {
                 boolean canTailor = !p.isAiWriting() && tailor.problem(p) == null;
-                List<Long> batch = new java.util.ArrayList<>();
-                for (Long id : ids) {
-                    jobs.findById(id).ifPresent(j -> {
-                        if (j.getStatus() == JobStatus.FOUND) {
-                            j.setStatus(JobStatus.SHORTLISTED);
-                            j.setStatusChangedAt(Instant.now());
-                            jobs.save(j);
+                for (int from = 0; from < ids.size(); from += BATCH) {
+                    List<Long> batch = ids.subList(from, Math.min(ids.size(), from + BATCH));
+                    // a batch is tailored 6 at a time, then handed over at once: the first tabs open within seconds
+                    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6, Thread.ofVirtual().factory())) {
+                        for (Long id : batch) {
+                            pool.submit(() -> prepare(id, canTailor));
                         }
-                    });
-                    try {
-                        if (canTailor && jobs.findById(id).map(j -> j.getTailorState() != TaskState.DONE).orElse(false)) {
-                            tailor.tailorNow(id);
-                        }
-                    } catch (Exception e) {
-                        log.warn("Tailoring {} for Apply all failed: {}", id, e.getMessage());
                     }
-                    batch.add(id);
-                    if (batch.size() == BATCH) {
-                        extension.queue(List.copyOf(batch));
-                        batch.clear();
-                    }
-                }
-                if (!batch.isEmpty()) {
                     extension.queue(List.copyOf(batch));
                 }
             } finally {
@@ -114,6 +99,35 @@ public class AutoSender {
             }
         });
         return ids.size();
+    }
+
+    /** A found job becomes shortlisted, and gets its tailored resume and cover letter (instant mode). */
+    void prepare(Long id, boolean canTailor) {
+        jobs.findById(id).ifPresent(j -> {
+            if (j.getStatus() == JobStatus.FOUND) {
+                j.setStatus(JobStatus.SHORTLISTED);
+                j.setStatusChangedAt(Instant.now());
+                jobs.save(j);
+            }
+        });
+        try {
+            if (canTailor && jobs.findById(id).map(j -> j.getTailorState() != TaskState.DONE).orElse(false)) {
+                tailor.tailorNow(id);
+            }
+        } catch (Exception e) {
+            log.warn("Tailoring {} failed: {}", id, e.getMessage());
+        }
+    }
+
+    /** "Apply now" on one job: prepared and put first in line for the extension. */
+    public void applyOne(Long id) {
+        Profile p = profiles.get();
+        prepare(id, !p.isAiWriting() && tailor.problem(p) == null);
+        jobs.findById(id).ifPresent(j -> {
+            j.setApplyMessage(null);
+            jobs.save(j);
+        });
+        extension.queueFirst(id);
     }
 
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit) {
