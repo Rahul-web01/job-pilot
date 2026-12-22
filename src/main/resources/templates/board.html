@@ -39,6 +39,7 @@
 
 <section class="stats">
   <div class="stat"><span class="num" th:text="${total}">0</span><span>Jobs found</span></div>
+  <div class="stat" title="New jobs skip Found: fitting ones go straight to Shortlisted, then Resume tailored"><span class="num" th:text="${newToday}">0</span><span>New today</span></div>
   <div class="stat"><span class="num" th:text="${applied}">0</span><span>Forms applied</span></div>
   <div class="stat"><span class="num" th:text="${emailedJobs}">0</span><span>HR emailed</span></div>
   <div class="stat"><span class="num" th:text="${interviews}">0</span><span>Interviews</span></div>
@@ -46,8 +47,7 @@
   <div class="stat"><span class="num" th:text="${skipped}">0</span><span>Skipped</span></div>
   <div class="stat sources">
     <span th:each="row : ${bySource}" class="pill" th:text="${row[0]} + ': ' + ${row[1]}">src</span>
-    <span class="muted" th:if="${lastRun != null}"
-          th:text="'Last search: ' + ${#temporals.format(lastRun.finishedAt.atZone(T(java.time.ZoneId).systemDefault()), 'dd MMM HH:mm')} + ' · ' + ${lastRun.added} + ' new'">last</span>
+    <span class="muted" th:if="${lastSearch != null}" th:text="${lastSearch}">last</span>
   </div>
 </section>
 

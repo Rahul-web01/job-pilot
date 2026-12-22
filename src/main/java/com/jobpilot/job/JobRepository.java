@@ -22,6 +22,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     long countByStatus(JobStatus status);
 
+    long countByFoundAtAfter(java.time.Instant since);
+
     long countByFormAppliedAtIsNotNull();
 
     @Query("select j.source, count(j) from Job j group by j.source order by count(j) desc")

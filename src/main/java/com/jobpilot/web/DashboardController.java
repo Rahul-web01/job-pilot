@@ -83,7 +83,11 @@ public class DashboardController {
         model.addAttribute("bySource", jobs.countBySource());
         model.addAttribute("running", search.isRunning());
         model.addAttribute("stopped", extension.isStopped());
-        model.addAttribute("lastRun", search.getLastRun());
+        var last = search.getLastRun();
+        model.addAttribute("lastSearch", last == null ? null : "Last search " + java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")
+                .format(last.finishedAt().atZone(java.time.ZoneId.systemDefault())) + ": " + last.added()
+                + " new (fitting ones go straight to Shortlisted, then Resume tailored)");
+        model.addAttribute("newToday", jobs.countByFoundAtAfter(java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()));
         return "board";
     }
 
@@ -109,7 +113,8 @@ public class DashboardController {
     @PostMapping("/search")
     public String runSearch(RedirectAttributes flash) {
         flash.addFlashAttribute("message", search.startInBackground()
-                ? "Search started. The page refreshes by itself until it is done."
+                ? "Search started (about 5 minutes). New jobs that fit you skip Found and go straight to Shortlisted, then Resume tailored; "
+                        + "the count shows under New today."
                 : "A search is already running.");
         return "redirect:/";
     }
