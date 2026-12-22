@@ -76,7 +76,8 @@ public class AutoSender {
             extension.resume(); // pressing Apply all ends a stop
         }
         Profile p = profiles.get();
-        List<Long> ids = candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.FOUND), 2000);
+        // also the jobs queued earlier that Chrome never got to (no result yet): queued again, tailored ones first
+        List<Long> ids = candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.FOUND), 2000, true);
         if (!applyingAll.compareAndSet(false, true)) {
             return -1;
         }
@@ -156,13 +157,18 @@ public class AutoSender {
     }
 
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit) {
+        return candidates(p, statuses, limit, false);
+    }
+
+    List<Long> candidates(Profile p, List<JobStatus> statuses, int limit, boolean unfinishedToo) {
         List<String> focus = Profile.lines(p.getFocusPlaces());
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
         return statuses.stream().flatMap(s -> jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream())
                 .filter(j -> j.getStatus() != JobStatus.FOUND || j.getScore() > 0) // 0 = didn't match your niche at all
                 .filter(j -> skip.isEmpty() || j.getLocation() == null || !com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), skip))
-                .filter(j -> j.getTailorState() != TaskState.RUNNING && j.getExtensionTriedAt() == null)
+                .filter(j -> j.getTailorState() != TaskState.RUNNING && (j.getExtensionTriedAt() == null
+                        || (unfinishedToo && j.getStatus() != JobStatus.FOUND)))
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())

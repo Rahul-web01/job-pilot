@@ -570,6 +570,7 @@ async function doJob(run, j) {
     if (result === 'needs-you' || result === 'filled') {
       await snap(last, j.company);
       await giveUp(j.id);
+      try { await api(`/api/ext/jobs/${j.id}/gave-up`, { method: 'POST' }); } catch (e) { /* ignore */ }
       await log(`${j.company}: can't be finished without you, so I closed it and moved on.`);
     }
     if (!(result !== 'applied' && result !== 'skipped' && run.opts.closeUnfinished === false)) await close();

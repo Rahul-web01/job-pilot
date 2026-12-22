@@ -83,7 +83,7 @@ public class ExtensionController {
         if (isStopped()) {
             return;
         }
-        Instant since = Instant.now().minus(java.time.Duration.ofDays(2));
+        Instant since = Instant.now().minus(java.time.Duration.ofDays(30));
         List<Long> lost = java.util.stream.Stream.of(com.jobpilot.job.JobStatus.TAILORED, com.jobpilot.job.JobStatus.SHORTLISTED)
                 .flatMap(st -> jobs.findByStatusOrderByScoreDescFoundAtDesc(st).stream())
                 .filter(j -> j.getExtensionTriedAt() != null && j.getExtensionTriedAt().isAfter(since))
@@ -357,6 +357,19 @@ public class ExtensionController {
     }
 
     /** The job's own page shows it's somewhere you skip: marks it Skipped so it doesn't come back. */
+    /** Chrome couldn't finish a form without you (robot check, sign-in, no form): noted, so it isn't queued again and again. */
+    @PostMapping("/api/ext/jobs/{id}/gave-up")
+    @ResponseBody
+    public Map<String, String> gaveUp(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id) {
+        check(header);
+        Job job = find(id);
+        if (job.getApplyMessage() == null || job.getApplyMessage().isBlank()) {
+            job.setApplyMessage("Chrome couldn't finish this form without you (robot check, sign-in or no form). Open it to apply yourself.");
+            jobs.save(job);
+        }
+        return Map.of("status", job.getStatus().name());
+    }
+
     @PostMapping("/api/ext/jobs/{id}/skip")
     @ResponseBody
     public Map<String, String> skip(@RequestHeader(value = HEADER, required = false) String header, @PathVariable Long id,
