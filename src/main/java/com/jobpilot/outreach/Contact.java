@@ -27,7 +27,7 @@ public class Contact {
     private String role;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(columnDefinition = "varchar(20)")
     private ContactSource source;
 
     /** 0-100, higher is more likely to be a real, relevant inbox. */
@@ -62,4 +62,10 @@ public class Contact {
     public void setFoundAt(String v) { this.foundAt = v; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant v) { this.createdAt = v; }
+
+    /** When its mail server was last asked whether it exists. */
+    private java.time.Instant checkedAt;
+
+    public java.time.Instant getCheckedAt() { return checkedAt; }
+    public void setCheckedAt(java.time.Instant v) { this.checkedAt = v; }
 }

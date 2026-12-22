@@ -171,21 +171,44 @@ public class EmailFinderService {
             }
         }
 
-        // 4. Common inboxes, only as clearly-marked guesses
+        // 4. Ask each address's mail server if it exists (nothing is sent): drop the ones that don't
+        int dropped = 0;
+        for (String e : new ArrayList<>(found.keySet()).subList(0, Math.min(8, found.size()))) {
+            if (found.get(e).source() != ContactSource.MANUAL && MailboxCheck.check(e) == MailboxCheck.Result.MISSING) {
+                found.remove(e);
+                dropped++;
+            }
+        }
+        // 5. No HR inbox published: try the usual names and keep only the ones their mail server confirms
         boolean hasHrInbox = found.keySet().stream().anyMatch(EmailFinderService::looksLikeHr);
         int guessed = 0;
         if (!hasHrInbox && Domains.hasMx(domain)) {
-            for (String local : List.of("careers", "hr", "recruiting")) {
-                add(found, new Found(local + "@" + domain, ContactSource.GUESSED, ContactSource.GUESSED.getConfidence(),
-                        "common inbox name"));
-                guessed++;
+            List<String> unsure = new ArrayList<>();
+            for (String local : List.of("careers", "hr", "recruiting", "jobs", "talent", "hiring", "recruitment", "people",
+                    "career", "hr.india", "careers.india", "talentacquisition")) {
+                String e = local + "@" + domain;
+                if (bounced(e)) continue;
+                MailboxCheck.Result r = MailboxCheck.check(e);
+                if (r == MailboxCheck.Result.EXISTS) {
+                    add(found, new Found(e, ContactSource.VERIFIED, ContactSource.VERIFIED.getConfidence(), "their mail server confirmed it"));
+                } else if (r == MailboxCheck.Result.UNKNOWN && unsure.size() < 2) {
+                    unsure.add(e);
+                }
+                if (found.keySet().stream().filter(EmailFinderService::looksLikeHr).count() >= 2) break;
+            }
+            if (found.keySet().stream().noneMatch(EmailFinderService::looksLikeHr)) {
+                for (String e : unsure) { // the server wouldn't say: clearly-marked guesses, never bulk-emailed
+                    add(found, new Found(e, ContactSource.GUESSED, ContactSource.GUESSED.getConfidence(), "common inbox name"));
+                    guessed++;
+                }
             }
         }
         save(jobId, found);
         int real = found.size() - guessed;
         return "Checked the job post and " + pages + " page" + (pages == 1 ? "" : "s") + " on " + domain + ": found "
                 + real + " published address" + (real == 1 ? "" : "es")
-                + (guessed > 0 ? " and added " + guessed + " common inbox guesses" : "") + ".";
+                + (guessed > 0 ? " and added " + guessed + " common inbox guesses" : "")
+                + (dropped > 0 ? "; " + dropped + " address" + (dropped == 1 ? "" : "es") + " their mail server says don't exist were left out" : "") + ".";
     }
 
     /**
@@ -248,6 +271,35 @@ public class EmailFinderService {
     private OutreachEmailRepository outreachEmails;
 
     /** True when an email to this address bounced before: it doesn't exist, so it's never found again. */
+    /**
+     * Every 20 minutes, up to 150 older guessed addresses (careers@, hr@…) are checked with their mail server, nothing
+     * sent: confirmed ones become trusted, missing ones are removed with their unsent drafts.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 20 * 60 * 1000, initialDelay = 3 * 60 * 1000)
+    public void checkGuesses() {
+        int ok = 0, gone = 0;
+        for (Contact c : contacts.findTop150BySourceAndCheckedAtIsNullOrderByIdDesc(ContactSource.GUESSED)) {
+            MailboxCheck.Result r = MailboxCheck.check(c.getEmail());
+            if (r == MailboxCheck.Result.MISSING) {
+                if (outreachEmails != null) {
+                    outreachEmails.findByToEmailIgnoreCaseAndStatusIn(c.getEmail(), List.of(OutreachStatus.DRAFT, OutreachStatus.DRAFTING))
+                            .forEach(outreachEmails::delete);
+                }
+                contacts.delete(c);
+                gone++;
+                continue;
+            }
+            if (r == MailboxCheck.Result.EXISTS) {
+                c.setSource(ContactSource.VERIFIED);
+                c.setConfidence(rank(c.getEmail(), ContactSource.VERIFIED));
+                ok++;
+            }
+            c.setCheckedAt(java.time.Instant.now());
+            contacts.save(c);
+        }
+        if (ok + gone > 0) log.info("Checked guessed emails: {} confirmed, {} don't exist (removed)", ok, gone);
+    }
+
     boolean bounced(String email) {
         return outreachEmails != null && outreachEmails.existsByToEmailIgnoreCaseAndErrorStartingWith(email, "Bounced");
     }
@@ -333,6 +385,12 @@ public class EmailFinderService {
     static String clean(String raw) {
         String e = raw.toLowerCase(Locale.ROOT).replaceAll("^[._-]+|[._-]+$", "");
         if (SKIP_WORDS.stream().anyMatch(e::contains)) {
+            return null;
+        }
+        String local = e.substring(0, Math.max(0, e.indexOf('@')));
+        // page text glued to the address ("Email:hello@" → emailhello@), placeholders and ids: not real inboxes
+        if (local.matches("(email|mail|e-mail|mailto)[a-z].*|name|your.?name|yourname|first.?name|user|username|import|test|abc|xyz")
+                || local.matches(".*\\d{5,}.*") || local.length() > 40) {
             return null;
         }
         for (String ending : FILE_ENDINGS) {

@@ -165,6 +165,14 @@ public class OutreachService {
             throw new IllegalStateException("You've reached today's limit of " + limit + (limit == 1 ? " email" : " emails")
                     + ". Sending lots of cold email in a day gets Gmail accounts flagged, so try again tomorrow.");
         }
+        // ask their mail server first (nothing is sent): an address that doesn't exist would only bounce
+        if (MailboxCheck.check(e.getToEmail()) == MailboxCheck.Result.MISSING) {
+            e.setStatus(OutreachStatus.FAILED);
+            e.setError("Bounced: the address doesn't exist (their mail server said so before sending, so nothing was sent).");
+            emails.save(e);
+            contacts.findByEmailIgnoreCase(e.getToEmail()).forEach(contacts::delete);
+            throw new IllegalStateException(e.getError());
+        }
         Job job = jobs.findById(e.getJobId()).orElseThrow();
         String inReplyTo = null;
         if (e.getFollowUpOfId() != null) {

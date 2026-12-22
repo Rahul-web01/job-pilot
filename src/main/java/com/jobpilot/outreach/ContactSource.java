@@ -5,6 +5,7 @@ public enum ContactSource {
     JOB_POST("In the job post", 90),
     WEBSITE("On the company website", 75),
     MANUAL("Added by you", 100),
+    VERIFIED("Their mail server confirmed it", 85),
     GUESSED("Guessed, may bounce", 20);
 
     private final String label;

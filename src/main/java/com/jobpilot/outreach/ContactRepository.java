@@ -12,4 +12,6 @@ public interface ContactRepository extends JpaRepository<Contact, Long> {
     Optional<Contact> findByJobIdAndEmailIgnoreCase(Long jobId, String email);
 
     List<Contact> findByEmailIgnoreCase(String email);
+
+    List<Contact> findTop150BySourceAndCheckedAtIsNullOrderByIdDesc(ContactSource source);
 }

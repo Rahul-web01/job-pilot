@@ -32,26 +32,40 @@ public class GreenhouseSource implements JobSource {
     @Override
     public List<JobPosting> fetch(Profile profile) {
         List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        // the short list first (fast); the full description only for jobs whose title fits you
         Parallel.each(Profile.lines(profile.getGreenhouseBoards()), (String board) -> {
             try {
                 JsonNode root = http.get()
-                        .uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true", board)
+                        .uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs", board)
                         .retrieve()
                         .body(JsonNode.class);
                 if (root == null) {
                     return;
                 }
                 for (JsonNode j : root.path("jobs")) {
+                    String title = Json.text(j, "title");
+                    if (title == null || !com.jobpilot.search.JobMatcher.worthOpening(title, profile)) {
+                        continue;
+                    }
+                    String id = Json.text(j, "id");
+                    String content = null;
+                    try {
+                        JsonNode full = http.get().uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}", board, id)
+                                .retrieve().body(JsonNode.class);
+                        if (full != null) content = Json.text(full, "content");
+                    } catch (Exception e) {
+                        log.debug("Greenhouse job {} details failed: {}", id, e.getMessage());
+                    }
                     String company = cleanCompany(Json.text(j, "company_name"));
                     out.add(new JobPosting(
                             name(),
-                            Json.text(j, "id"),
+                            id,
                             board,
                             company != null ? company : board,
-                            Json.text(j, "title"),
+                            title,
                             Json.text(j.path("location"), "name"),
                             Json.text(j, "absolute_url"),
-                            Json.htmlToText(Json.text(j, "content"), true),
+                            Json.htmlToText(content, true),
                             Json.parseInstant(Json.text(j, "first_published"))));
                 }
             } catch (Exception e) {
