@@ -211,3 +211,17 @@ details.old-fill summary { cursor: pointer; font-size: 13px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.85em; margin-right: 4px; opacity: .9; }
 .bad { color: #e5484d; }
+
+/* Outreach drafts: one line each, click to open */
+.draft-card { border: 1px solid var(--border); border-radius: 8px; margin: 6px 0; background: var(--bg); }
+.draft-card > summary { display: flex; gap: 10px; align-items: center; padding: 9px 12px; color: inherit; list-style: none; }
+.draft-card > summary::-webkit-details-marker { display: none; }
+.draft-card > summary::before { content: "▸"; color: var(--accent); }
+.draft-card[open] > summary::before { content: "▾"; }
+.draft-card[open] > summary { border-bottom: 1px solid var(--border); }
+.dc-to { font-weight: 600; min-width: 220px; }
+.dc-job { color: var(--muted, #999); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-card > .meta, .draft-card > .mail { margin: 8px 12px; }
+.draft-card > .mail { border: 0; padding: 0; }
+.pill.warn { border-color: var(--danger); color: var(--danger); }
+.howto-box { margin: 10px 0; }

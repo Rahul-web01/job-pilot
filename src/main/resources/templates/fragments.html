@@ -33,7 +33,7 @@
           th:text="'Sent ' + ${#temporals.format(m.sentAt.atZone(T(java.time.ZoneId).systemDefault()), 'dd MMM HH:mm')}">sent</span>
   </div>
   <div class="status-line small" th:if="${m.status.name() == 'DRAFTING'}"><span class="spinner"></span><span>The local AI is writing this email… about 20 seconds.</span></div>
-  <div class="status-line small error" th:if="${m.error}" th:text="${m.error}">error</div>
+  <div class="status-line small" th:classappend="${m.status.name() == 'FAILED'} ? 'error' : 'muted'" th:if="${m.error}" th:text="${m.error}">error</div>
 
   <form method="post" class="stack" th:if="${m.status.name() == 'DRAFT' or m.status.name() == 'FAILED'}">
     <input type="hidden" name="back" th:value="${back}">

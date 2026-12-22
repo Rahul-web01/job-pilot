@@ -64,8 +64,12 @@ public class OutreachController {
                 .stream().collect(Collectors.toMap(Job::getId, Function.identity()));
         model.addAttribute("tab", "outreach");
         model.addAttribute("jobsById", jobsById);
-        model.addAttribute("drafts", all.stream().filter(e -> e.getStatus() == OutreachStatus.DRAFT
-                || e.getStatus() == OutreachStatus.DRAFTING || e.getStatus() == OutreachStatus.FAILED).toList());
+        // bounced addresses are discarded (kept only so they're never used again); other failures can be sent again
+        java.util.function.Predicate<OutreachEmail> bounced = e -> e.getStatus() == OutreachStatus.FAILED
+                && e.getError() != null && e.getError().startsWith("Bounced");
+        model.addAttribute("drafts", all.stream().filter(e -> (e.getStatus() == OutreachStatus.DRAFT
+                || e.getStatus() == OutreachStatus.DRAFTING || e.getStatus() == OutreachStatus.FAILED) && !bounced.test(e)).toList());
+        model.addAttribute("bouncedCount", all.stream().filter(bounced).count());
         model.addAttribute("followUps", all.stream().filter(outreach::followUpDue).toList());
         model.addAttribute("sent", all.stream().filter(e -> e.getStatus() == OutreachStatus.SENT
                 || e.getStatus() == OutreachStatus.REPLIED).toList());

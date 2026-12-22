@@ -10,4 +10,6 @@ public interface ContactRepository extends JpaRepository<Contact, Long> {
     List<Contact> findByJobIdOrderByConfidenceDescIdAsc(Long jobId);
 
     Optional<Contact> findByJobIdAndEmailIgnoreCase(Long jobId, String email);
+
+    List<Contact> findByEmailIgnoreCase(String email);
 }

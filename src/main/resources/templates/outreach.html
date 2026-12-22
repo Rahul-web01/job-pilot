@@ -23,15 +23,18 @@
     <h2>Emails found, not written yet <span class="count" th:text="${readyToEmail.size()}">0</span></h2>
     <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all of these</button></form>
     <p class="muted">Or open a job and press Draft next to an address. You check every email before it's sent.</p>
+    <details><summary th:text="'Show the ' + ${readyToEmail.size()} + ' jobs'">Show</summary>
     <ul><li th:each="j : ${readyToEmail}"><a th:href="@{/jobs/{id}(id=${j.id})} + '#outreach'" th:text="${j.company + ' · ' + j.title}">job</a></li></ul>
+    </details>
   </section>
+  <details class="howto-box"><summary>How outreach works</summary>
   <ol class="howto">
     <li>Open a job, scroll to <strong>Email HR or the hiring manager</strong> and press <strong>Find emails</strong>.</li>
     <li>Press <strong>Write email</strong> next to a contact. The local AI drafts it with your resume attached.</li>
     <li>Edit it here or on the job page, then press <strong>Send</strong>. It goes from your Gmail.</li>
     <li>No reply after 6 days? A follow-up shows up below. Send one follow-up at most.</li>
   </ol>
-  <p class="muted" th:text="${sentToday} + ' of ' + ${limit} + ' emails sent today.'"></p>
+  </details>
   <div class="flash error" th:unless="${canSend}">To send, add your Gmail and an App Password on the <a href="/profile#email">Profile tab</a>.</div>
 
   <section class="panel" th:unless="${followUps.isEmpty()}">
@@ -54,11 +57,20 @@
   <section class="panel">
     <h2>Drafts <span class="count" th:text="${drafts.size()}">0</span></h2>
 
+    <p class="muted" th:if="${bouncedCount > 0}" th:text="${bouncedCount} + ' emails bounced (address doesn\'t exist): discarded, and those addresses are never used again.'"></p>
     <p class="muted" th:if="${drafts.isEmpty()}">No drafts. Open a job on the <a href="/">Board</a> or <a href="/apply">Apply</a> tab to start one.</p>
-    <th:block th:each="m : ${drafts}">
-      <p class="meta"><a th:href="@{/jobs/{id}(id=${m.jobId})}" th:text="${jobsById[m.jobId]?.title} + ' at ' + ${jobsById[m.jobId]?.company}">job</a></p>
+    <p class="muted" th:unless="${drafts.isEmpty()}">Click a draft to read, edit or send it.</p>
+    <details th:each="m : ${drafts}" class="draft-card" th:open="${m.status.name() == 'DRAFTING'}">
+      <summary>
+        <span class="dc-to" th:text="${m.toEmail}">to</span>
+        <span class="dc-job" th:text="${jobsById[m.jobId]?.title} + ' · ' + ${jobsById[m.jobId]?.company}">job</span>
+        <span class="pill" th:if="${m.followUp}">Follow-up</span>
+        <span class="pill warn" th:if="${m.status.name() == 'FAILED'}">Not sent</span>
+        <span class="pill" th:if="${m.status.name() == 'DRAFTING'}">Writing…</span>
+      </summary>
+      <p class="meta"><a th:href="@{/jobs/{id}(id=${m.jobId})}">Open the job</a></p>
       <div th:replace="~{fragments :: mail(${m}, '/outreach')}"></div>
-    </th:block>
+    </details>
   </section>
 
   <section class="panel" th:unless="${sent.isEmpty()}">

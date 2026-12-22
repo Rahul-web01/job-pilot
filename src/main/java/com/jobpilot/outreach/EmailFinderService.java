@@ -206,7 +206,7 @@ public class EmailFinderService {
         int added = 0;
         for (String local : locals) {
             String email = local + "@" + domain;
-            if (contacts.findByJobIdAndEmailIgnoreCase(jobId, email).isEmpty()) {
+            if (contacts.findByJobIdAndEmailIgnoreCase(jobId, email).isEmpty() && !bounced(email)) {
                 Contact c = new Contact();
                 c.setJobId(jobId);
                 c.setEmail(email);
@@ -244,10 +244,18 @@ public class EmailFinderService {
         contacts.save(c);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private OutreachEmailRepository outreachEmails;
+
+    /** True when an email to this address bounced before: it doesn't exist, so it's never found again. */
+    boolean bounced(String email) {
+        return outreachEmails != null && outreachEmails.existsByToEmailIgnoreCaseAndErrorStartingWith(email, "Bounced");
+    }
+
     private void save(long jobId, Map<String, Found> found) {
         for (Found f : found.values()) {
             var existing = contacts.findByJobIdAndEmailIgnoreCase(jobId, f.email());
-            if (existing.isPresent()) {
+            if (existing.isPresent() || bounced(f.email())) {
                 continue;
             }
             Contact c = new Contact();

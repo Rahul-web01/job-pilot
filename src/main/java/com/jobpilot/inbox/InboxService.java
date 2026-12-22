@@ -256,6 +256,13 @@ public class InboxService {
             match.email().setError("Bounced: the address doesn't exist.");
             outreach.save(match.email());
             if (match.email().getContactId() != null) contacts.deleteById(match.email().getContactId());
+            // every other draft to that address, and the address for any other job, goes too
+            String to = match.email().getToEmail();
+            if (to != null) {
+                outreach.deleteAll(outreach.findByToEmailIgnoreCaseAndStatusIn(to,
+                        java.util.List.of(OutreachStatus.DRAFT, OutreachStatus.DRAFTING)));
+                contacts.deleteAll(contacts.findByEmailIgnoreCase(to));
+            }
             return;
         }
         if (match.email() != null && match.email().getStatus() == OutreachStatus.SENT && kind != ReplyKind.AUTO_REPLY) {

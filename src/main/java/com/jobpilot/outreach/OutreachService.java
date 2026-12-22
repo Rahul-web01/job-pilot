@@ -97,7 +97,7 @@ public class OutreachService {
             // Fall back to a plain template so you can still edit and send
             e.setBody(compose(c, job, p, templateMiddle(job, p)));
             e.setStatus(OutreachStatus.DRAFT);
-            e.setError("The local AI didn't answer, so this is a simple template. Edit it before sending.");
+            e.setError("Simple template (the local AI didn't answer): check it before sending.");
         }
         emails.save(e);
     }
@@ -170,7 +170,8 @@ public class OutreachService {
             e.setSentAt(Instant.now());
             e.setStatus(OutreachStatus.SENT);
             e.setError(null);
-            if (job.getStatus().ordinal() < JobStatus.EMAILED.ordinal()) {
+            // a job whose form was submitted stays in Applied; emailing HR shows on the job and in Outreach
+            if (job.getStatus().ordinal() < JobStatus.EMAILED.ordinal() && job.getFormAppliedAt() == null) {
                 job.setStatus(JobStatus.EMAILED);
                 job.setStatusChangedAt(Instant.now());
                 jobs.save(job);

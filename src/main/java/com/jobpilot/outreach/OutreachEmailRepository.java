@@ -11,6 +11,11 @@ public interface OutreachEmailRepository extends JpaRepository<OutreachEmail, Lo
 
     List<OutreachEmail> findAllByOrderByIdDesc();
 
+    /** An address that bounced is kept as a FAILED email with this error, and never written to again. */
+    boolean existsByToEmailIgnoreCaseAndErrorStartingWith(String toEmail, String error);
+
+    List<OutreachEmail> findByToEmailIgnoreCaseAndStatusIn(String toEmail, java.util.Collection<OutreachStatus> statuses);
+
     long countBySentAtAfter(Instant since);
 
     boolean existsByFollowUpOfId(Long id);

@@ -365,9 +365,18 @@ public class ExtensionController {
         Job job = find(id);
         if (job.getApplyMessage() == null || job.getApplyMessage().isBlank()) {
             job.setApplyMessage("Chrome couldn't finish this form without you (robot check, sign-in or no form). Open it to apply yourself.");
+            parkForYou(job);
             jobs.save(job);
         }
         return Map.of("status", job.getStatus().name());
+    }
+
+    /** A form only you can finish leaves Resume tailored for Skipped, with the reason kept, so the board stays clean. */
+    private static void parkForYou(Job job) {
+        if (job.getStatus() == JobStatus.TAILORED || job.getStatus() == JobStatus.SHORTLISTED || job.getStatus() == JobStatus.FOUND) {
+            job.setStatus(JobStatus.SKIPPED);
+            job.setStatusChangedAt(Instant.now());
+        }
     }
 
     @PostMapping("/api/ext/jobs/{id}/skip")
@@ -569,6 +578,7 @@ public class ExtensionController {
         }
         job.setApplyMessage("Needs your account" + (host == null || host.isBlank() ? "" : " on " + host)
                 + ": sign in (or sign up) there, then press Do this tab. The tab was left open.");
+        parkForYou(job);
         jobs.save(job);
         return Map.of("ok", "yes");
     }
