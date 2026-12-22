@@ -32,8 +32,8 @@ public class AshbySource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String board : Profile.lines(profile.getAshbyBoards())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getAshbyBoards()), (String board) -> {
             try {
                 JsonNode root = http.get()
                         .uri("https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true", board)
@@ -45,7 +45,7 @@ public class AshbySource implements JobSource {
             } catch (Exception e) {
                 log.warn("Ashby board '{}' failed: {}", board, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

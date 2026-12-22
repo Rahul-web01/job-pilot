@@ -39,17 +39,22 @@ public class RecruiteeSource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getRecruiteeCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getRecruiteeCompanies()), (String company) -> {
             try {
-                JsonNode root = http.get().uri("https://{c}.recruitee.com/api/offers/", company).retrieve().body(JsonNode.class);
+                JsonNode root;
+                try {
+                    root = http.get().uri("https://{c}.recruitee.com/api/offers/", company).retrieve().body(JsonNode.class);
+                } catch (org.springframework.web.client.ResourceAccessException slow) { // big boards time out now and then
+                    root = http.get().uri("https://{c}.recruitee.com/api/offers/", company).retrieve().body(JsonNode.class);
+                }
                 if (root != null) {
                     out.addAll(parse(root, company));
                 }
             } catch (Exception e) {
                 log.warn("Recruitee company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

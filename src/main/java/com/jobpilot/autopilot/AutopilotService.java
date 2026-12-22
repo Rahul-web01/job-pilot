@@ -168,7 +168,7 @@ public class AutopilotService {
      * Autopilot only touches jobs that still fit you: score at or above your minimum and a location you want.
      * Jobs you shortlisted yourself that don't fit stay on the Apply tab for you.
      */
-    static boolean fits(Job j, Profile p) {
+    public static boolean fits(Job j, Profile p) {
         List<String> places = Profile.lines(p.getLocations());
         return j.getScore() >= p.getAutoMinScore() && !p.tooOld(j.getPostedAt()) && (places.isEmpty() || JobMatcher.locationMatches(j.getLocation(), places))
                 && (!JobMatcher.onlyInSkippedPlaces(j.getLocation(), Profile.lines(p.getSkipLocations()), places)

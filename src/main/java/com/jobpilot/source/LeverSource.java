@@ -32,15 +32,15 @@ public class LeverSource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getLeverCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getLeverCompanies()), (String company) -> {
             try {
                 JsonNode root = http.get()
                         .uri("https://api.lever.co/v0/postings/{company}?mode=json", company)
                         .retrieve()
                         .body(JsonNode.class);
                 if (root == null) {
-                    continue;
+                    return;
                 }
                 for (JsonNode j : root) {
                     long created = j.path("createdAt").asLong(0);
@@ -69,7 +69,7 @@ public class LeverSource implements JobSource {
             } catch (Exception e) {
                 log.warn("Lever company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 }

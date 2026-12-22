@@ -39,8 +39,8 @@ public class RipplingSource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getRipplingCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getRipplingCompanies()), (String company) -> {
             try {
                 JsonNode list = http.get().uri(API, company).retrieve().body(JsonNode.class);
                 int details = 0;
@@ -64,7 +64,7 @@ public class RipplingSource implements JobSource {
             } catch (Exception e) {
                 log.warn("Rippling company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

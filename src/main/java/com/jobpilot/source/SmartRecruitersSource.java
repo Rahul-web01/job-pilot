@@ -50,10 +50,10 @@ public class SmartRecruitersSource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
-        List<JobPosting> out = new ArrayList<>();
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
         java.util.Set<String> seen = new java.util.HashSet<>();
         searchCities(profile, titles, exclude, out, seen);
-        for (String company : Profile.lines(profile.getSmartRecruitersCompanies())) {
+        Parallel.each(Profile.lines(profile.getSmartRecruitersCompanies()), (String company) -> {
             try {
                 int details = 0;
                 for (int offset = 0; offset < 1000; offset += 100) {
@@ -83,7 +83,7 @@ public class SmartRecruitersSource implements JobSource {
             } catch (Exception e) {
                 log.warn("SmartRecruiters company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

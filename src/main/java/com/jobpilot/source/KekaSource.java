@@ -40,14 +40,14 @@ public class KekaSource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getKekaCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getKekaCompanies()), (String company) -> {
             try {
                 String page = http.get().uri("https://{c}.keka.com/careers/", company).retrieve().body(String.class);
                 Matcher m = page == null ? null : ORG_ID.matcher(page);
                 if (m == null || !m.find()) {
                     log.warn("Keka company '{}': no careers page found", company);
-                    continue;
+                    return;
                 }
                 JsonNode root = http.get()
                         .uri("https://{c}.keka.com/careers/api/embedjobs/default/active/{org}", company, m.group())
@@ -59,7 +59,7 @@ public class KekaSource implements JobSource {
             } catch (Exception e) {
                 log.warn("Keka company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

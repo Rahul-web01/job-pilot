@@ -48,11 +48,11 @@ public class WorkdaySource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
-        List<JobPosting> out = new ArrayList<>();
-        for (String site : Profile.lines(profile.getWorkdaySites())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getWorkdaySites()), (String site) -> {
             Matcher m = SITE.matcher(site.strip());
             if (!m.find()) {
-                continue;
+                return;
             }
             String tenant = m.group(1), wd = m.group(2), name = m.group(3);
             String base = "https://" + tenant + "." + wd + ".myworkdayjobs.com";
@@ -97,7 +97,7 @@ public class WorkdaySource implements JobSource {
                         nz(Json.text(j, "locationsText")).isBlank() ? "India" : Json.text(j, "locationsText") + ", India",
                         base + "/en-US/" + name + e.getKey(), description, posted(Json.text(j, "postedOn"), Instant.now())));
             }
-        }
+        });
         return out;
     }
 

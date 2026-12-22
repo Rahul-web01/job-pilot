@@ -35,8 +35,8 @@ public class BreezySource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getBreezyCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getBreezyCompanies()), (String company) -> {
             try {
                 JsonNode root = http.get().uri("https://{c}.breezy.hr/json", company).retrieve().body(JsonNode.class);
                 if (root != null) {
@@ -45,7 +45,7 @@ public class BreezySource implements JobSource {
             } catch (Exception e) {
                 log.warn("Breezy company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

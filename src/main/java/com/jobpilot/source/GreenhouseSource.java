@@ -31,15 +31,15 @@ public class GreenhouseSource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String board : Profile.lines(profile.getGreenhouseBoards())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getGreenhouseBoards()), (String board) -> {
             try {
                 JsonNode root = http.get()
                         .uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs?content=true", board)
                         .retrieve()
                         .body(JsonNode.class);
                 if (root == null) {
-                    continue;
+                    return;
                 }
                 for (JsonNode j : root.path("jobs")) {
                     String company = cleanCompany(Json.text(j, "company_name"));
@@ -57,7 +57,7 @@ public class GreenhouseSource implements JobSource {
             } catch (Exception e) {
                 log.warn("Greenhouse board '{}' failed: {}", board, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

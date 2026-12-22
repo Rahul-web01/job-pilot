@@ -86,7 +86,7 @@ public class JobSearchService {
                 continue;
             }
             var match = matcher.evaluate(p, profile);
-            if (!match.keep() || !save(p, match)) {
+            if (!match.keep() || !save(p, match, profile)) {
                 continue;
             }
             if (match.score() >= minScore) {
@@ -110,37 +110,53 @@ public class JobSearchService {
         SearchFinishedEvent finished = null;
         try {
             Profile profile = profiles.get();
-            Map<String, int[]> perSource = new LinkedHashMap<>();
-            int added = 0;
-            for (JobSource source : sources) {
-                int[] counts = new int[3];
-                List<JobPosting> postings = source.fetch(profile);
-                counts[0] = postings.size();
-                // links in jobs to companies on no-login hiring tools: those companies get searched from now on
-                for (JobPosting p : postings) {
-                    try {
-                        discovery.learn(p.url() + "\n" + (p.description() == null ? "" : p.description()));
-                    } catch (Exception e) {
-                        log.debug("Discovery failed for {}: {}", p.url(), e.getMessage());
-                    }
+            Map<String, int[]> perSource = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+            int[] addedAll = { 0 };
+            // every source at once: each one's jobs are saved (and shortlisted) as soon as it finishes
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                for (JobSource source : sources) {
+                    pool.submit(() -> {
+                        long started = System.currentTimeMillis();
+                        int[] counts = new int[3];
+                        List<JobPosting> postings;
+                        try {
+                            postings = source.fetch(profile);
+                        } catch (Exception e) {
+                            log.warn("{} failed: {}", source.name(), e.getMessage());
+                            return;
+                        }
+                        counts[0] = postings.size();
+                        // links in jobs to companies on no-login hiring tools: those companies get searched from now on
+                        for (JobPosting p : postings) {
+                            try {
+                                discovery.learn(p.url() + "\n" + (p.description() == null ? "" : p.description()));
+                            } catch (Exception e) {
+                                log.debug("Discovery failed for {}: {}", p.url(), e.getMessage());
+                            }
+                        }
+                        for (JobPosting p : postings) {
+                            if (profile.tooOld(p.postedAt())) {
+                                continue; // you only want recent postings
+                            }
+                            var match = matcher.evaluate(p, profile);
+                            if (!match.keep()) {
+                                continue;
+                            }
+                            counts[1]++;
+                            if (save(p, match, profile)) {
+                                counts[2]++;
+                                synchronized (addedAll) {
+                                    addedAll[0]++;
+                                }
+                            }
+                        }
+                        perSource.put(source.name(), counts);
+                        log.info("{}: fetched {}, matched {}, new {} ({} s)", source.name(), counts[0], counts[1], counts[2],
+                                (System.currentTimeMillis() - started) / 1000);
+                    });
                 }
-                for (JobPosting p : postings) {
-                    if (profile.tooOld(p.postedAt())) {
-                        continue; // you only want recent postings
-                    }
-                    var match = matcher.evaluate(p, profile);
-                    if (!match.keep()) {
-                        continue;
-                    }
-                    counts[1]++;
-                    if (save(p, match)) {
-                        counts[2]++;
-                        added++;
-                    }
-                }
-                perSource.put(source.name(), counts);
-                log.info("{}: fetched {}, matched {}, new {}", source.name(), counts[0], counts[1], counts[2]);
             }
+            int added = addedAll[0];
             lastRun = new RunSummary(Instant.now(), perSource, added);
             finished = new SearchFinishedEvent(added);
         } catch (Exception e) {
@@ -181,7 +197,8 @@ public class JobSearchService {
         return new int[] { rescored, skipped };
     }
 
-    private boolean save(JobPosting p, JobMatcher.Match match) {
+    /** One at a time: two sources finding the same job at once must not save it twice. */
+    private synchronized boolean save(JobPosting p, JobMatcher.Match match, Profile profile) {
         if (p.sourceId() == null) {
             return false;
         }
@@ -214,6 +231,10 @@ public class JobSearchService {
         job.setScore(match.score());
         job.setMatchedSkills(truncate(String.join(", ", match.matchedSkills()), 1000));
         job.setStatus(JobStatus.FOUND);
+        // goes straight to Shortlisted when it fits, instead of waiting for the whole search to end
+        if (profile.isAutoShortlist() && com.jobpilot.autopilot.AutopilotService.fits(job, profile)) {
+            job.setStatus(JobStatus.SHORTLISTED);
+        }
         jobs.save(job);
         return true;
     }

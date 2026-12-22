@@ -31,8 +31,8 @@ public class PinpointSource implements JobSource {
 
     @Override
     public List<JobPosting> fetch(Profile profile) {
-        List<JobPosting> out = new ArrayList<>();
-        for (String company : Profile.lines(profile.getPinpointCompanies())) {
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
+        Parallel.each(Profile.lines(profile.getPinpointCompanies()), (String company) -> {
             try {
                 JsonNode root = http.get().uri("https://{c}.pinpointhq.com/postings.json", company).retrieve().body(JsonNode.class);
                 if (root != null) {
@@ -41,7 +41,7 @@ public class PinpointSource implements JobSource {
             } catch (Exception e) {
                 log.warn("Pinpoint company '{}' failed: {}", company, e.getMessage());
             }
-        }
+        });
         return out;
     }
 

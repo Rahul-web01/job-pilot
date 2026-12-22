@@ -806,12 +806,14 @@ async function readJobSites(plan) {
   running = true;
   await chrome.storage.local.set({ running: true });
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
-  let tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-  ourTabs.add(tab.id);
   const opened = {}, signedOut = new Set(), stats = {};
-  try {
-    await log(`Reading LinkedIn, Naukri, Wellfound and hiring.cafe for new jobs (${plan.searches.length} searches, in a background tab).`);
-    for (const { board, url } of plan.searches) {
+  const sites = [...new Set(plan.searches.map(x => x.board))];
+  // one background tab per job site, all at the same time; each site is still read at a person's pace
+  const oneSite = async (searches) => {
+   let tab = await chrome.tabs.create({ url: 'about:blank', active: false });
+   ourTabs.add(tab.id);
+   try {
+    for (const { board, url } of searches) {
       if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
       const st = stats[board] || (stats[board] = { seen: 0, easy: 0, sent: 0, skipped: 0 });
       await waitForInternet();
@@ -885,12 +887,18 @@ async function readJobSites(plan) {
         } catch (e) { /* JobPilot not running */ }
       }
     }
+   } finally {
+    try { await chrome.tabs.remove(tab.id); } catch (e) { /* closed already */ }
+   }
+  };
+  try {
+    await log(`Reading ${sites.map(b => SITE_NAMES[b] || b).join(', ')} for new jobs (${plan.searches.length} searches, ${sites.length} background tabs at once).`);
+    await Promise.all(sites.map(b => oneSite(plan.searches.filter(x => x.board === b)).catch(e => log(`${SITE_NAMES[b] || b}: ${e.message}`, 'warn'))));
     for (const [board, st] of Object.entries(stats)) {
       await log(`${SITE_NAMES[board]}: opened ${st.seen} new jobs, ${st.sent} fit you and will be applied to on the company's site; skipped ${st.easy} Easy Apply/one-click and ${st.skipped} closed or already applied.`);
     }
   } finally {
     clearInterval(keepAlive);
-    try { await chrome.tabs.remove(tab.id); } catch (e) { /* closed already */ }
     running = false;
     await chrome.storage.local.set({ running: false });
   }

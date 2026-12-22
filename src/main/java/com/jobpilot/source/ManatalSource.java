@@ -25,10 +25,11 @@ import tools.jackson.databind.JsonNode;
 public class ManatalSource implements JobSource {
 
     private static final Logger log = LoggerFactory.getLogger(ManatalSource.class);
-    private static final String API = "https://www.careers-page.com/api/v1.0/c/{c}/jobs/?search={q}&page={p}";
+    private static final String API = "https://www.careers-page.com/api/v1.0/c/{c}/jobs/?search={q}&page={p}&page_size=20";
     private static final String COMPANY = "https://www.careers-page.com/api/v1.0/c/{c}/";
     /** 20 jobs a page; the search also matches descriptions, so the first pages hold the best matches. */
-    private static final int MAX_PAGES = 2;
+    /** All of a company's jobs (20 a page), filtered by your titles here: ~10x fewer requests than one search per title. */
+    private static final int MAX_PAGES = 25;
 
     private final RestClient http;
 
@@ -45,14 +46,24 @@ public class ManatalSource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
-        Map<String, JobPosting> out = new LinkedHashMap<>();
-        java.util.Map<String, Long> numbers = new java.util.HashMap<>();
-        for (String company : Profile.lines(profile.getManatalCompanies())) {
+        Map<String, JobPosting> out = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
+        java.util.Map<String, Long> numbers = new java.util.concurrent.ConcurrentHashMap<>();
+        Parallel.each(Profile.lines(profile.getManatalCompanies()), 2, (String company) -> { // Manatal blocks bursts
             String name = companyName(company);
-            for (String title : titles) {
+            boolean[] blocked = { false }; // a 403 / 404 for one search means the same for every other one
+            for (String title : List.of("")) {
+                if (blocked[0]) {
+                    break;
+                }
                 for (int page = 1; page <= MAX_PAGES; page++) {
                     try {
-                        JsonNode root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
+                        JsonNode root;
+                        try {
+                            root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
+                        } catch (org.springframework.web.client.HttpClientErrorException.Forbidden busy) {
+                            Thread.sleep(2500); // often "too many at once": one more try before giving up on the company
+                            root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
+                        }
                         if (root == null) {
                             break;
                         }
@@ -70,12 +81,13 @@ public class ManatalSource implements JobSource {
                             break;
                         }
                     } catch (Exception e) {
+                        blocked[0] = String.valueOf(e.getMessage()).matches("(?s)^(403|404|410).*");
                         log.warn("Manatal company '{}' search '{}' failed: {}", company, title, e.getMessage());
                         break;
                     }
                 }
             }
-        }
+        });
         long newest = Math.max(NUMBER_NOW, numbers.values().stream().mapToLong(Long::longValue).max().orElse(0));
         java.time.Instant now = java.time.Instant.now();
         List<JobPosting> dated = new ArrayList<>();
@@ -164,7 +176,7 @@ public class ManatalSource implements JobSource {
     }
 
     static List<JobPosting> parse(JsonNode root, String company, String companyName) {
-        List<JobPosting> out = new ArrayList<>();
+        List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
         for (JsonNode j : root.path("results")) {
             String hash = Json.text(j, "hash");
             String title = Json.text(j, "position_name");
