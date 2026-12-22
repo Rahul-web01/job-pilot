@@ -71,6 +71,14 @@ public class ApplyController {
     }
 
     /** "Apply all": every found / shortlisted / tailored job that fits, tailored and sent to the extension. */
+    @org.springframework.web.bind.annotation.PostMapping("/shortlist/all")
+    public String shortlistAll(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        int n = sender.shortlistAll();
+        flash.addFlashAttribute("message", n > 0 ? "Shortlisted " + n + " found jobs."
+                : "Nothing to shortlist: the jobs left in Found are older than your age limit or only in places you skip.");
+        return "redirect:/";
+    }
+
     @org.springframework.web.bind.annotation.PostMapping("/apply/all")
     public String applyAll(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
         int n = sender.applyAll();

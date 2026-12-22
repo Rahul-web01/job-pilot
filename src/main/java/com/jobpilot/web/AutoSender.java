@@ -101,6 +101,28 @@ public class AutoSender {
         return ids.size();
     }
 
+    /**
+     * "Shortlist all": every found job that is still within your age limit and not only in a place you skip, whatever
+     * its score. Returns how many moved.
+     */
+    public int shortlistAll() {
+        Profile p = profiles.get();
+        List<String> skip = Profile.lines(p.getSkipLocations());
+        List<String> places = Profile.lines(p.getLocations());
+        int moved = 0;
+        for (Job j : jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.FOUND)) {
+            if (p.tooOld(j.getPostedAt()) || j.getScore() <= 0
+                    || (!skip.isEmpty() && com.jobpilot.search.JobMatcher.onlyInSkippedPlaces(j.getLocation(), skip, places))) {
+                continue;
+            }
+            j.setStatus(JobStatus.SHORTLISTED);
+            j.setStatusChangedAt(Instant.now());
+            jobs.save(j);
+            moved++;
+        }
+        return moved;
+    }
+
     /** A found job becomes shortlisted, and gets its tailored resume and cover letter (instant mode). */
     void prepare(Long id, boolean canTailor) {
         jobs.findById(id).ifPresent(j -> {
