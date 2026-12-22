@@ -79,6 +79,13 @@ public class JobSearchService {
      * other source (recent, fresher, your places), then saved. Returns the new jobs that score at least {@code minScore}.
      */
     public List<Long> addFromBrowser(List<JobPosting> postings, int minScore) {
+        for (JobPosting posting : postings) { // a company's own hiring site (Greenhouse, Lever…): read all its jobs from now on
+            try {
+                discovery.learn(posting.url());
+            } catch (Exception e) {
+                log.debug("Discovery failed for {}: {}", posting.url(), e.getMessage());
+            }
+        }
         Profile profile = profiles.get();
         List<Long> good = new java.util.ArrayList<>();
         for (JobPosting p : postings) {

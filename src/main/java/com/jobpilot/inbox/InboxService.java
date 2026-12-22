@@ -351,6 +351,29 @@ public class InboxService {
         track(kind, new Match(j, null, r.getMatchedBy()));
     }
 
+    /**
+     * Sends every drafted reply waiting in "To answer", 4 seconds apart. Drafts that still have a [Please answer: …]
+     * line are left for you. Returns {sent, left with a question, failed}.
+     */
+    public int[] sendAllDrafts() {
+        int sent = 0, open = 0, failed = 0;
+        for (InboxReply r : replies.findAllByOrderByReceivedAtDesc()) {
+            if (r.getState() != InboxReply.State.NEW || r.getDraft() == null || r.getDraft().isBlank()) continue;
+            if (r.getDraft().contains("[Please answer")) { open++; continue; }
+            try {
+                if (sent > 0) Thread.sleep(4000);
+                send(r.getId(), null);
+                sent++;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (Exception e) {
+                failed++;
+            }
+        }
+        return new int[] {sent, open, failed};
+    }
+
     /** Reads every unanswered email again and rewrites its reply (your edits to those drafts are replaced). */
     public int redraftOpen() {
         Profile p = profiles.get();

@@ -728,7 +728,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---- job sites read in your own Chrome, where you signed in once (LinkedIn, Naukri, Wellfound) ---------------
 
-const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe' };
+const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe', google: 'Google Jobs', indeed: 'Indeed' };
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
 
 /** Wellfound's application is one note to the company: JobPilot writes it for this job, it goes in the box. */
@@ -790,10 +790,10 @@ async function freshTab(old, url) {
   return t;
 }
 
-async function readOne(tabId, func, args) {
+async function readOne(tabId, func, args, ms = 30000) {
   try {
     const [r] = await Promise.race([chrome.scripting.executeScript({ target: { tabId }, func, args }),
-      sleep(30000).then(() => { throw new Error('the page did not answer in 30 s'); })]);
+      sleep(ms).then(() => { throw new Error(`the page did not answer in ${ms / 1000} s`); })]);
     return r && r.result;
   } catch (e) {
     lastReadError = e.message;
@@ -837,6 +837,27 @@ async function readJobSites(plan) {
       await waitForLoad(tab.id, 25000);
       await pause(2500, 4000);
       if (board === 'hiringcafe') await pause(5000, 7000); // its results load after the page
+      if (board === 'google') {
+        // Google Jobs: every listing is read on the results page itself; only company-site links come back
+        const g = await readOne(tab.id, readGoogleJobs, [25], 120000);
+        if (!g || g.blocked) { signedOut.add(board); await log(`Google Jobs: ${g ? 'Google asked for a robot check, so I skipped it this round' : "couldn't read the page (" + lastReadError + ')'}.`, 'warn'); continue; }
+        st.seen += g.seen || 0;
+        st.easy += (g.seen || 0) - g.jobs.length;
+        let fresh = g.jobs;
+        try {
+          const unknown = await (await api('/api/ext/boards/unknown', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(g.jobs.map(j => ({ board, id: j.id, title: j.title || null }))) })).json();
+          fresh = g.jobs.filter(j => unknown.includes(j.id));
+          if (fresh.length) {
+            const r = await (await api('/api/ext/boards/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(fresh.map(j => ({ board, ...j }))) })).json();
+            st.sent += r.applying;
+          }
+        } catch (e) { /* JobPilot not running */ }
+        await log(`Google Jobs: ${g.seen || 0} listings, ${g.jobs.length} on the company's own site, ${fresh.length} new.`);
+        await pause(4000, 7000); // a person's pace between searches
+        continue;
+      }
       await readOne(tab.id, scrollJobList, []);
       const list = await readOne(tab.id, readJobList, [board]);
       if (!list) { await log(`${SITE_NAMES[board]}: couldn't read the results page (${lastReadError}). [${url}]`, 'warn'); continue; }
@@ -845,7 +866,7 @@ async function readJobSites(plan) {
         await log(`${SITE_NAMES[board]}: no jobs found on the page. It shows: ${p ? `"${p.title}" ${p.links} links: ${p.text}` : lastReadError} [${p ? p.url : url}]`, 'warn');
         if (p) await log(`${SITE_NAMES[board]}: page buttons: ${p.buttons.join(' | ')} || a card: ${p.card}`);
         // the site is down or blocking for now ("We'll be back"): don't spend the rest of this round on it
-        if (p && /we.?ll be back|temporarily unavailable|access denied|too many requests/i.test(p.text)) { signedOut.add(board); await log(`${SITE_NAMES[board]}: the site isn't answering right now; skipping it this round.`, 'warn'); }
+        if (p && /we.?ll be back|temporarily unavailable|access denied|too many requests|additional verification|just a moment|verify you are human/i.test(p.title + ' ' + p.text)) { signedOut.add(board); await log(`${SITE_NAMES[board]}: the site isn't answering right now; skipping it this round.`, 'warn'); }
       }
       if (list.signIn) {
         signedOut.add(board);

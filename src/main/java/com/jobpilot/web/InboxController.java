@@ -64,6 +64,15 @@ public class InboxController {
         return "redirect:/inbox";
     }
 
+    @PostMapping("/inbox/send-all")
+    public String sendAll(RedirectAttributes flash) {
+        int[] r = inbox.sendAllDrafts();
+        flash.addFlashAttribute(r[2] > 0 ? "error" : "message", "Sent " + r[0] + " replies."
+                + (r[1] > 0 ? " " + r[1] + " still have a [Please answer: …] line: fill it in and send those yourself." : "")
+                + (r[2] > 0 ? " " + r[2] + " failed: see the message on each." : ""));
+        return "redirect:/inbox";
+    }
+
     @PostMapping("/inbox/{id}/send")
     public String send(@PathVariable Long id, @RequestParam(defaultValue = "") String draft, RedirectAttributes flash) {
         try {

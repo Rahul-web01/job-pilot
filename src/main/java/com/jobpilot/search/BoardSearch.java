@@ -104,6 +104,14 @@ public class BoardSearch {
             String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " India\",\"dateFetchedPastNDays\":14}";
             out.add(new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
         }
+        // Google Jobs: every job site's postings in one place; only jobs that link to the company's own hiring site are kept
+        // Indeed India: entry-level, last 7 days; only "Apply on company site" jobs are kept
+        for (String w : words) {
+            String q = URLEncoder.encode(w + " jobs India", StandardCharsets.UTF_8);
+            out.add(new Search("google", "https://www.google.com/search?q=" + q + "&udm=8"));
+            out.add(new Search("indeed", "https://in.indeed.com/jobs?q=" + URLEncoder.encode(w, StandardCharsets.UTF_8)
+                    + "&l=India&fromage=7&sort=date"));
+        }
         // Wellfound lists by role, not by free words
         out.add(new Search("wellfound", "https://wellfound.com/role/l/software-engineer/india"));
         out.add(new Search("wellfound", "https://wellfound.com/role/l/backend-engineer/india"));

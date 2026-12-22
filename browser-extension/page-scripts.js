@@ -623,6 +623,12 @@ function readJobList(board) {
       if (m) add(m[1], `https://wellfound.com/jobs/${m[1]}${m[2] || ''}`, a.closest('[class*="styles_component"], [data-test*="Startup"], li, article') || a);
     }
   }
+  if (board === 'indeed') {
+    for (const el of document.querySelectorAll('[data-jk], a[href*="jk="]')) {
+      const id = el.getAttribute('data-jk') || (String(el.href || '').match(/[?&]jk=([a-f0-9]{8,})/) || [])[1];
+      if (id) add(id, `https://in.indeed.com/viewjob?jk=${id}`, el.closest('li, [class*="job_seen_beacon"], [class*="cardOutline"]') || el);
+    }
+  }
   if (board === 'hiringcafe') {
     // hiring.cafe's own job pages (opened later; each has the link to the company's posting)
     for (const a of document.querySelectorAll('a[href*="/job/"], a[href*="/viewjob/"], a[href*="/jobs/"]')) {
@@ -643,6 +649,52 @@ function readJobList(board) {
   // a sample of the page's links, for the log when a list reads thin (so the reader can be fixed for that site)
   const links = [...new Set([...document.querySelectorAll('a[href]')].map(a => String(a.href).replace(/[?#].*$/, '')))].slice(0, 40);
   return { jobs: [...out.values()], signIn, url: location.href, links };
+}
+
+/**
+ * Google Jobs: opens each listing on the results page in turn and keeps the ones with an "Apply on …" link to the
+ * company's own hiring site (job aggregators like Shine, Cutshort or Adzuna are left out). Nothing is clicked but the
+ * listings themselves.
+ */
+async function readGoogleJobs(max) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const AGGREGATOR = /google\.|gstatic|cutshort|adzuna|jobleads|shine\.com|naukri|linkedin|indeed|jooble|bebee|jobrapido|foundit|monster|glassdoor|rozgar|applyx|fundocareer|growasengineers|timesjobs|internshala|instahyre|wellfound|simplyhired|ziprecruiter|talent\.com|jobsora|whatjobs|careerjet|freshersworld|apna\.co|workindia|hirist|iimjobs|expertini|learn4good|sarkari|teamlease|placementindia|quikr|unstop|dice\.com|builtin|remoterocketship|himalayas|workingnomads|jobicy|weworkremotely|remoteok|levels\.fyi|lensa|jobgether|startup\.jobs|bayt|kitjob|jobsearch|hirect|careesma|jobted|jora|recruit\.net|joblum|grabjobs|hiringcafe|hiring\.cafe|ycombinator|workable\.com\/j|jobs\.workable|jobvertise|trabajo|jobisjob|mitula|neuvoo|jobtome|getwork|myjobmag|joinrise|tealhq|wizbii|resume|clickindia|olx/i;
+  const ATS = /greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|apply\.workable\.com|recruitee\.com|breezy\.hr|pinpointhq\.com|rippling\.com|keka\.com|darwinbox\.|zohorecruit\.|freshteam\.com|myworkdayjobs\.com|bamboohr\.com|teamtailor\.com|personio\.|jobvite\.com|icims\.com|successfactors\.|taleo\.net|oraclecloud\.com|applytojob\.com|turbohire\.co|careers-page\.com|kekahire|hirehive|jazzhr|comeet|eightfold\.ai|phenompeople|avature\.net/i;
+  if (/sorry|unusual traffic|captcha/i.test(document.title + ' ' + (document.body.innerText || '').slice(0, 500))) return { jobs: [], blocked: true };
+  for (let i = 0; i < 3; i++) { window.scrollBy(0, 3000); await sleep(800); } // more listings load as the list scrolls
+  const cards = [...document.querySelectorAll('div[role=button]')].filter(e => / via [A-Z]/.test(e.innerText || '') && (e.innerText || '').length < 400);
+  const jobs = [];
+  let seen = 0;
+  for (const c of cards.slice(0, max)) {
+    c.scrollIntoView({ block: 'center' });
+    c.click();
+    await sleep(1500 + Math.random() * 800);
+    const g = [...document.querySelectorAll('[aria-label^="Job details for"]')].filter(vis).pop();
+    if (!g) continue;
+    seen++;
+    const title = (g.getAttribute('aria-label') || '').replace(/^Job details for\s*/, '').trim();
+    const head = (g.innerText || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const line = head.find(x => / · /.test(x) && /via /.test(x)) || '';
+    const [company, place] = line.split(' · ').map(x => x.trim());
+    const links = [...g.querySelectorAll('a[href^="http"]')].filter(a => /apply/i.test(a.innerText || a.getAttribute('aria-label') || ''));
+    // the company's own hiring site: a hiring tool companies use, or a site with the company's name in its address
+    const name = (company || '').toLowerCase().replace(/\b(private|pvt|limited|ltd|inc|llp|technologies|technology|solutions|software|services|india|the)\b/g, '').replace(/[^a-z0-9]/g, '');
+    const own = links.find(a => !AGGREGATOR.test(a.href) && (ATS.test(a.href)
+      || (name.length >= 4 && new URL(a.href).hostname.replace(/[^a-z0-9]/g, '').includes(name.slice(0, 8)))));
+    if (!own) continue;
+    const more = [...g.querySelectorAll('[role=button], button')].find(b => /show full description/i.test(b.innerText || ''));
+    if (more) { more.click(); await sleep(400); }
+    const body = g.innerText || '';
+    const desc = body.includes('Job description') ? body.slice(body.indexOf('Job description') + 15) : body;
+    const pm = body.match(/(\d+)\+?\s*(hour|day|week|month)s?\s+ago/i);
+    const u = new URL(own.href);
+    [...u.searchParams.keys()].filter(k => /^utm_/.test(k)).forEach(k => u.searchParams.delete(k));
+    const url = u.toString().replace(/\?$/, '');
+    jobs.push({ id: url.replace(/^https?:\/\//, '').slice(0, 180), url, title, company: company || '', location: place || '',
+      text: desc.slice(0, 20000), postedDays: pm ? Math.round(Number(pm[1]) * ({ hour: 0, day: 1, week: 7, month: 30 })[pm[2].toLowerCase()]) : null });
+  }
+  return { jobs, seen };
 }
 
 /** On one job's page: what it says, and how you apply (easy = the site's own one-click apply; external = the company's site). */
@@ -680,6 +732,15 @@ function readJobPage(board) {
     text = txt('[class*="description"], main') || body;
     place = (body.match(/(?:Location|Locations?)\s*[:\n]\s*([^\n]{2,80})/i) || [])[1] || (/(remote)/i.test(body.slice(0, 3000)) ? 'Remote' : '');
     external = labels.some(l => /^apply\b/i.test(l)); // Wellfound's own form, with a written note: not one-click
+  }
+  if (board === 'indeed') {
+    title = title || txt('[data-testid="jobsearch-JobInfoHeader-title"], .jobsearch-JobInfoHeader-title');
+    title = title.replace(/\s*-\s*job post$/i, '').trim();
+    company = txt('[data-testid="inlineHeader-companyName"], [data-company-name], .jobsearch-CompanyInfoContainer a');
+    place = txt('[data-testid="inlineHeader-companyLocation"], [data-testid="job-location"], .jobsearch-JobInfoHeader-subtitle > div:last-child');
+    text = txt('#jobDescriptionText') || body;
+    external = labels.some(l => /apply on company (site|website)/i.test(l));
+    easy = !external && labels.some(l => /^(apply now|easily apply)/i.test(l));
   }
   if (board === 'hiringcafe') {
     // the company's own posting page (any hiring site)
