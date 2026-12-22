@@ -103,6 +103,11 @@ public class ApplyController {
                 ? "Applying to " + n + " jobs: each gets a tailored resume and cover letter, and the extension submits them in "
                         + "Chrome, 6 at a time. Keep Chrome open. Forms that need you are skipped; their questions go to the Profile page."
                 : n < 0 ? "Apply all is already running." : "No jobs left to apply to: every fitting job was tried already.");
+        if (sender.lastTidied() > 0) {
+            flash.getFlashAttributes().remove("error");
+            flash.addFlashAttribute("message", (n > 0 ? "Applying to " + n + " fitting jobs (6 Chrome tabs at a time). " : "Every fitting job was tried already. ")
+                    + sender.lastTidied() + " jobs that don't fit you (role, place, age or experience) were moved to Skipped, with the reason on each.");
+        }
         return "redirect:/apply";
     }
 

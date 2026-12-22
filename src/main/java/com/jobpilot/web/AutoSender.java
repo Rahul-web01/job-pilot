@@ -64,6 +64,13 @@ public class AutoSender {
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.jobpilot.tailor.TailorService tailor;
+    /** How many jobs the last Apply all moved to Skipped because they don't fit. */
+    private volatile int lastTidied;
+
+    public int lastTidied() {
+        return lastTidied;
+    }
+
     private final java.util.concurrent.atomic.AtomicBoolean applyingAll = new java.util.concurrent.atomic.AtomicBoolean();
 
     /**
@@ -75,6 +82,7 @@ public class AutoSender {
         if (extension.isStopped()) {
             extension.resume(); // pressing Apply all ends a stop
         }
+        lastTidied = tidy();
         Profile p = profiles.get();
         // also the jobs queued earlier that Chrome never got to (no result yet): queued again, tailored ones first
         List<Long> ids = candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.FOUND), 2000, true);
@@ -109,6 +117,57 @@ public class AutoSender {
      * "Shortlist all": every found job that is still within your age limit and not only in a place you skip, whatever
      * its score. Returns how many moved.
      */
+    /** Why a job doesn't fit you (so it goes to Skipped), or null when it fits. The same checks Apply all makes. */
+    static String notFit(Job j, Profile p, List<String> skip, Instant oldest) {
+        if (j.getStatus() == JobStatus.FOUND && j.getScore() <= 0) return "doesn't match your target roles";
+        if (!skip.isEmpty() && j.getLocation() != null && com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), skip)) {
+            return "in a place you skip (" + j.getLocation() + ")";
+        }
+        if (j.getPostedAt() != null && !j.getPostedAt().isAfter(oldest)) return "older than your " + p.getMaxJobAgeDaysOrDefault() + "-day limit";
+        if (j.getTitle() == null || NOT_YOURS.matcher(j.getTitle()).find()) return "not your kind of role";
+        if (!"link".equals(j.getSource()) && com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) == null) {
+            return "asks for more experience than a fresher";
+        }
+        return null;
+    }
+
+    /**
+     * Keeps the board clean: every found, shortlisted or tailored job that doesn't fit you (role, place, age, experience)
+     * goes to Skipped with the reason. Runs before every Apply all and every hour. Returns how many were moved.
+     */
+    public synchronized int tidy() {
+        Profile p = profiles.get();
+        List<String> skip = Profile.lines(p.getSkipLocations());
+        Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
+        int moved = 0;
+        for (JobStatus st : List.of(JobStatus.FOUND, JobStatus.SHORTLISTED, JobStatus.TAILORED)) {
+            for (Job j : jobs.findByStatusOrderByScoreDescFoundAtDesc(st)) {
+                if (j.getTailorState() == TaskState.RUNNING || "link".equals(j.getSource())) continue; // links you pasted stay
+                String why = notFit(j, p, skip, oldest);
+                if (why == null) continue;
+                j.setStatus(JobStatus.SKIPPED);
+                j.setStatusChangedAt(Instant.now());
+                j.setApplyMessage("Skipped automatically: " + why + ".");
+                jobs.save(j);
+                moved++;
+            }
+        }
+        if (moved > 0) log.info("Tidy: moved {} jobs that don't fit you to Skipped", moved);
+        return moved;
+    }
+
+    /** Every hour: jobs that don't fit go to Skipped, and every fitting one not yet applied to is sent to Chrome. */
+    @Scheduled(cron = "0 30 * * * *")
+    public void tidyAndApply() {
+        try {
+            if (extension.isStopped()) return;
+            int n = applyAll();
+            if (n > 0) log.info("Hourly apply: {} fitting jobs sent to Chrome", n);
+        } catch (Exception e) {
+            log.warn("Hourly tidy and apply failed: {}", e.getMessage());
+        }
+    }
+
     public int shortlistAll() {
         Profile p = profiles.get();
         List<String> skip = Profile.lines(p.getSkipLocations());
