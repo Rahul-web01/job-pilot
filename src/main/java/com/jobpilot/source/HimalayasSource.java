@@ -41,9 +41,13 @@ public class HimalayasSource implements JobSource {
     public List<JobPosting> fetch(Profile profile) {
         String country = profile.getCountry() == null || profile.getCountry().isBlank() ? "India" : profile.getCountry();
         Map<String, JobPosting> out = new LinkedHashMap<>();
+        long until = System.currentTimeMillis() + 150_000; // a slow API: never hold the whole search up for long
         titles:
         for (String title : Profile.lines(profile.getTargetTitles())) {
             for (int page = 1; page <= MAX_PAGES; page++) {
+                if (System.currentTimeMillis() > until) {
+                    break titles;
+                }
                 try {
                     Thread.sleep(1500); // the free API allows only a few requests a minute
                     JsonNode root = http.get().uri(SEARCH, title, country, page).retrieve().body(JsonNode.class);

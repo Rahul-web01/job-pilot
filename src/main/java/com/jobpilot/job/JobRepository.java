@@ -10,6 +10,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     boolean existsByFingerprint(String fingerprint);
 
+    boolean existsByUrlContaining(String part);
+
     Optional<Job> findByExternalKey(String externalKey);
 
     List<Job> findByCompanyDomain(String companyDomain);

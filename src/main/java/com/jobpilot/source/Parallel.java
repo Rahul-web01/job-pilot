@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 final class Parallel {
 
     /** Companies a source reads at once: fast, but gentle on each hiring tool. */
-    static final int AT_ONCE = 12;
+    static final int AT_ONCE = 20;
 
     private Parallel() {
     }

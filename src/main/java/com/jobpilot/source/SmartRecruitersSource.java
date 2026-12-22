@@ -36,9 +36,21 @@ public class SmartRecruitersSource implements JobSource {
     private static final java.time.Duration MAX_AGE = java.time.Duration.ofDays(120);
 
     private final RestClient http;
+    /** True for a posting id JobPilot already has (its address holds the id), so its details aren't fetched again. */
+    private final java.util.function.Predicate<String> known;
 
-    public SmartRecruitersSource(RestClient http) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public SmartRecruitersSource(RestClient http, com.jobpilot.job.JobRepository jobs) {
+        this(http, id -> jobs.existsByUrlContaining("/" + id));
+    }
+
+    SmartRecruitersSource(RestClient http) {
+        this(http, (java.util.function.Predicate<String>) null);
+    }
+
+    SmartRecruitersSource(RestClient http, java.util.function.Predicate<String> known) {
         this.http = http;
+        this.known = known;
     }
 
     @Override
@@ -51,7 +63,7 @@ public class SmartRecruitersSource implements JobSource {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
         List<JobPosting> out = java.util.Collections.synchronizedList(new ArrayList<>());
-        java.util.Set<String> seen = new java.util.HashSet<>();
+        java.util.Set<String> seen = java.util.concurrent.ConcurrentHashMap.newKeySet();
         searchCities(profile, titles, exclude, out, seen);
         Parallel.each(Profile.lines(profile.getSmartRecruitersCompanies()), (String company) -> {
             try {
@@ -87,34 +99,71 @@ public class SmartRecruitersSource implements JobSource {
         return out;
     }
 
-    /** Newest jobs in each of your cities, from every company on SmartRecruiters. */
+    /** Most job details one search fetches from the cross-company search (each is one request). */
+    private static final int MAX_SEARCH_DETAILS = 400;
+    private static final java.util.regex.Pattern NOT_A_CITY = java.util.regex.Pattern.compile("(?i)remote|anywhere|worldwide");
+
+    /**
+     * Every company on SmartRecruiters: the search matches any of its words and returns only its 100 best, with no
+     * paging, so it is asked once per title and city pair (all at the same time). Only India jobs whose title fits and
+     * that JobPilot doesn't have yet get their details fetched.
+     */
     private void searchCities(Profile profile, List<String> titles, List<String> exclude, List<JobPosting> out,
             java.util.Set<String> seen) {
-        for (String place : Profile.lines(profile.getLocations())) {
-            boolean remote = place.equalsIgnoreCase("remote") || place.equalsIgnoreCase("anywhere");
-            String keyword = remote ? "India" : place;
+        List<String> skip = Profile.lines(profile.getSkipLocations()).stream().map(String::toLowerCase).toList();
+        List<String> places = new ArrayList<>(Profile.lines(profile.getLocations()).stream()
+                .filter(pl -> !NOT_A_CITY.matcher(pl).find() && skip.stream().noneMatch(pl.toLowerCase()::contains))
+                .map(String::strip).distinct().toList());
+        if (places.stream().noneMatch(pl -> pl.equalsIgnoreCase("india"))) {
+            places.add(0, "India");
+        }
+        List<String> keywords = new ArrayList<>();
+        for (String t : titles) {
+            keywords.add(t);
+            places.forEach(pl -> keywords.add(t + " " + pl));
+        }
+        java.util.Map<String, JsonNode> wanted = new java.util.concurrent.ConcurrentHashMap<>();
+        Parallel.each(keywords, 8, (String keyword) -> {
             try {
-                JsonNode page = http.get().uri(SEARCH + (remote ? "&locationType=REMOTE" : ""), keyword).retrieve().body(JsonNode.class);
-                int details = 0;
+                JsonNode page = http.get().uri(SEARCH, keyword).retrieve().body(JsonNode.class);
                 for (JsonNode j : page == null ? List.<JsonNode>of() : iterable(page.path("content"))) {
+                    String id = Json.text(j, "id");
                     String title = Json.text(j, "name");
-                    String detail = Json.text(j.path("actions"), "details");
-                    if (!"in".equalsIgnoreCase(Json.text(j.path("location"), "country")) || title == null || detail == null
-                            || !JobMatcher.titleWanted(title, titles, exclude) || !seen.add(Json.text(j, "id"))) {
-                        continue;
-                    }
-                    if (details++ >= MAX_DETAILS_PER_CITY) {
-                        break;
-                    }
-                    JsonNode full = http.get().uri(java.net.URI.create(detail)).retrieve().body(JsonNode.class);
-                    if (full != null && full.has("uuid")) {
-                        out.add(parse(full, Json.text(j.path("company"), "identifier")));
+                    if (id != null && title != null && "in".equalsIgnoreCase(Json.text(j.path("location"), "country"))
+                            && Json.text(j.path("actions"), "details") != null && !tooOld(j, SEARCH_MAX_AGE)
+                            && JobMatcher.titleWanted(title, titles, exclude)) {
+                        wanted.putIfAbsent(id, j);
                     }
                 }
             } catch (Exception e) {
                 log.warn("SmartRecruiters search '{}' failed: {}", keyword, e.getMessage());
             }
-        }
+        });
+        List<JsonNode> fresh = wanted.values().stream()
+                .filter(j -> !checked.contains(Json.text(j, "id")) && (known == null || !known.test(Json.text(j, "id"))))
+                .sorted(java.util.Comparator.comparing((JsonNode j) -> String.valueOf(Json.text(j, "releasedDate"))).reversed())
+                .limit(MAX_SEARCH_DETAILS).toList();
+        log.info("SmartRecruiters search: {} searches, {} fitting India jobs, {} new", keywords.size(), wanted.size(), fresh.size());
+        Parallel.each(fresh, 8, (JsonNode j) -> {
+            try {
+                JsonNode full = http.get().uri(java.net.URI.create(Json.text(j.path("actions"), "details"))).retrieve().body(JsonNode.class);
+                checked.add(Json.text(j, "id"));
+                if (full != null && full.has("uuid") && seen.add(Json.text(j, "id"))) {
+                    out.add(parse(full, Json.text(j.path("company"), "identifier")));
+                }
+            } catch (Exception e) {
+                log.debug("SmartRecruiters job {} failed: {}", Json.text(j, "id"), e.getMessage());
+            }
+        });
+    }
+
+    /** Jobs whose details were read already (kept or turned down): not fetched again on the hourly search. */
+    private final java.util.Set<String> checked = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final java.time.Duration SEARCH_MAX_AGE = java.time.Duration.ofDays(90);
+
+    static boolean tooOld(JsonNode j, java.time.Duration maxAge) {
+        var released = Json.parseInstant(Json.text(j, "releasedDate"));
+        return released != null && released.isBefore(java.time.Instant.now().minus(maxAge));
     }
 
     private static List<JsonNode> iterable(JsonNode array) {
@@ -124,9 +173,9 @@ public class SmartRecruitersSource implements JobSource {
     }
 
     static boolean tooOld(JsonNode j) {
-        var released = Json.parseInstant(Json.text(j, "releasedDate"));
-        return released != null && released.isBefore(java.time.Instant.now().minus(MAX_AGE));
+        return tooOld(j, MAX_AGE);
     }
+
 
     /** One posting (the full one, with its job ad). The id kept is the uuid, which the apply form's address needs. */
     static JobPosting parse(JsonNode j, String company) {
