@@ -596,21 +596,30 @@ async function runQueue(run) {
     // several job tabs at once: each worker takes the next job until none are left
     let nextIdx = run.next;
     const done = new Set();
+    // a worker with nothing to do waits while the others are busy (more jobs can arrive), so all tabs keep working
+    let busy = 0;
     const worker = async () => {
       for (;;) {
+        if (stopping) return;
         if (nextIdx >= run.jobs.length) await topUp(run);
+        if (nextIdx >= run.jobs.length) {
+          if (busy === 0) return;
+          await sleep(5000);
+          continue;
+        }
         const i = nextIdx++;
-        if (i >= run.jobs.length) return;
+        busy++;
         const j = run.jobs[i];
         let result;
         do { result = await doJob(run, j); } while (result === 'retry');
         run.tally[result] = (run.tally[result] || 0) + 1;
+        busy--;
         done.add(i);
         while (done.has(run.next)) run.next++;
         await chrome.storage.local.set({ activeRun: run });
       }
     };
-    await Promise.all(Array.from({ length: PARALLEL_TABS }, (_, k) => sleep(k * 4000).then(worker)));
+    await Promise.all(Array.from({ length: PARALLEL_TABS }, (_, k) => sleep(k * 1500).then(worker)));
     const t = run.tally;
     await log(`Done: ${t.applied} submitted, ${t.skipped} skipped (Bangalore/Mumbai), ${t['needs-you'] + t.filled} skipped because they need a person (CAPTCHA, robot check, emailed code or a question only you can answer).`, t.applied ? 'ok' : 'warn');
     await chrome.storage.local.remove('activeRun');
@@ -963,6 +972,15 @@ resumeRun().then(pollRunRequest);
 // ---- reload myself when the extension's files change on disk (so you never have to press reload) -----------
 
 async function reloadIfChanged() {
+  try {
+    // a new version on disk: reload even mid-run (the run is saved and carries on, open jobs are redone)
+    const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
+    if (onDisk.version !== chrome.runtime.getManifest().version) {
+      if (running) await log(`Updating myself to v${onDisk.version}; the run carries on.`, 'warn');
+      chrome.runtime.reload();
+      return;
+    }
+  } catch (e) { /* ignore */ }
   if (running) {
     // a run with no news for 12 minutes is stuck (a page that froze): reload, and the run picks up where it was
     const { runLog = [] } = await chrome.storage.local.get('runLog');
