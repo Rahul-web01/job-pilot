@@ -45,7 +45,7 @@ public class AutoSender {
     @Scheduled(initialDelay = 60_000, fixedDelay = 45_000)
     public void sendMore() {
         try {
-            if (!extension.nothingWaiting()) {
+            if (extension.isStopped() || !extension.nothingWaiting()) {
                 return;
             }
             List<Long> next = nextJobs(profiles.get());
@@ -72,6 +72,9 @@ public class AutoSender {
      * Returns how many jobs, or -1 when an Apply all is already running.
      */
     public int applyAll() {
+        if (extension.isStopped()) {
+            extension.resume(); // pressing Apply all ends a stop
+        }
         Profile p = profiles.get();
         List<Long> ids = candidates(p, List.of(JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.FOUND), 2000);
         if (!applyingAll.compareAndSet(false, true)) {
@@ -84,7 +87,7 @@ public class AutoSender {
         Thread.ofVirtual().name("apply-all").start(() -> {
             try {
                 boolean canTailor = !p.isAiWriting() && tailor.problem(p) == null;
-                for (int from = 0; from < ids.size(); from += BATCH) {
+                for (int from = 0; from < ids.size() && !extension.isStopped(); from += BATCH) {
                     List<Long> batch = ids.subList(from, Math.min(ids.size(), from + BATCH));
                     // a batch is tailored 6 at a time, then handed over at once: the first tabs open within seconds
                     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6, Thread.ofVirtual().factory())) {

@@ -80,6 +80,9 @@ public class ExtensionController {
      */
     @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
     public void restoreQueue() {
+        if (isStopped()) {
+            return;
+        }
         Instant since = Instant.now().minus(java.time.Duration.ofDays(2));
         List<Long> lost = java.util.stream.Stream.of(com.jobpilot.job.JobStatus.TAILORED, com.jobpilot.job.JobStatus.SHORTLISTED)
                 .flatMap(st -> jobs.findByStatusOrderByScoreDescFoundAtDesc(st).stream())
@@ -92,8 +95,56 @@ public class ExtensionController {
         }
     }
 
+    /** "Stop all" is remembered in this file, so a restart doesn't start applying again. */
+    private static final java.nio.file.Path STOP_FILE = java.nio.file.Path.of("data", "stopped");
+
+    public boolean isStopped() {
+        return Files.exists(STOP_FILE);
+    }
+
+    /** Stops everything: the waiting queue is emptied and the extension closes its tabs, until you resume. */
+    public void stopAll() {
+        try {
+            Files.createDirectories(STOP_FILE.getParent());
+            Files.writeString(STOP_FILE, Instant.now().toString());
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        pendingRun.set(new RunRequest(0, List.of()));
+    }
+
+    /** Carries on: the jobs that were queued but never finished go back in the queue. */
+    public void resume() {
+        try {
+            Files.deleteIfExists(STOP_FILE);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        restoreQueue();
+    }
+
+    @GetMapping("/api/ext/stop")
+    @ResponseBody
+    public Map<String, Boolean> stopState(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        return Map.of("stop", isStopped());
+    }
+
+    @PostMapping("/api/ext/stop")
+    @ResponseBody
+    public Map<String, Boolean> stopFromExtension(@RequestHeader(value = HEADER, required = false) String header) {
+        check(header);
+        stopAll();
+        return Map.of("stop", true);
+    }
+
     /** One job you chose: goes to the front of the queue, so the extension opens it next. */
     public void queueFirst(Long id) {
+        try {
+            Files.deleteIfExists(STOP_FILE); // you asked for this job: that ends a stop
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         jobs.findById(id).ifPresent(j -> {
             j.setExtensionTriedAt(Instant.now());
             jobs.save(j);
@@ -247,6 +298,9 @@ public class ExtensionController {
     @ResponseBody
     public RunRequest takeRun(@RequestHeader(value = HEADER, required = false) String header) {
         check(header);
+        if (isStopped()) {
+            return new RunRequest(0, List.of());
+        }
         // at most 60 per run: the rest stay waiting for the next collection instead of being dropped
         RunRequest[] taken = new RunRequest[1];
         pendingRun.updateAndGet(r -> {
@@ -410,6 +464,9 @@ public class ExtensionController {
     @ResponseBody
     public BoardPlan boardPlan(@RequestHeader(value = HEADER, required = false) String header) {
         check(header);
+        if (isStopped()) {
+            return new BoardPlan(List.of(), com.jobpilot.search.BoardSearch.PAGES_PER_SITE);
+        }
         return new BoardPlan(boards.due(profiles.get()), com.jobpilot.search.BoardSearch.PAGES_PER_SITE);
     }
 

@@ -625,6 +625,7 @@ async function runQueue(run) {
 /** Chrome restarted the extension in the middle of a run: carry on with the jobs that were left. */
 async function resumeRun() {
   if (running) return;
+  if (await stopRequested()) { await chrome.storage.local.remove('activeRun'); return; }
   const { activeRun } = await chrome.storage.local.get('activeRun');
   if (!activeRun || activeRun.next >= activeRun.jobs.length) return;
   await log(`Carrying on where the run stopped: ${activeRun.jobs.length - activeRun.next} jobs left.`, 'warn');
@@ -633,6 +634,11 @@ async function resumeRun() {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
+    if (msg.type === 'stopAll') {
+      reply({ ok: true });
+      stopNow(true);
+      return;
+    }
     if (msg.type === 'applyQueue') {
       await chrome.storage.local.set({ runLog: [] });
       reply({ ok: true });
@@ -904,8 +910,27 @@ async function readJobSites(plan) {
   }
 }
 
+/** "Stop all" (JobPilot's board or the popup): forget the run, close every tab I opened, and restart myself clean. */
+let stopping = false;
+async function stopNow(tellJobPilot) {
+  if (stopping) return;
+  stopping = true;
+  if (tellJobPilot) { try { await api('/api/ext/stop', { method: 'POST' }); } catch (e) { /* JobPilot not running */ } }
+  await chrome.storage.local.remove('activeRun');
+  await chrome.storage.local.set({ running: false });
+  await log('Stopped by you: closed my tabs. Nothing new opens until you press Resume or Apply all in JobPilot.', 'warn');
+  for (const id of ourTabs) { try { await chrome.tabs.remove(id); } catch (e) { /* closed already */ } }
+  chrome.runtime.reload(); // ends every half-done form and page read at once
+}
+async function stopRequested() {
+  try { return !!(await (await api('/api/ext/stop')).json()).stop; } catch (e) { return false; }
+}
+// while working, look every 3 s for a Stop
+setInterval(async () => { if ((running || readingSince) && await stopRequested()) stopNow(false); }, 3000);
+
 async function pollRunRequest() {
   if (running) return;
+  if (await stopRequested()) return;
   // jobs to apply to come first; the job-site searches are handed out in small chunks in between
   try {
     const { count, ids } = await (await api('/api/ext/run-request')).json();

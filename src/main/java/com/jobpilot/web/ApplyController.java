@@ -59,6 +59,8 @@ public class ApplyController {
 
     @org.springframework.beans.factory.annotation.Autowired
     private AutoSender sender;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ExtensionController extension;
 
     @org.springframework.web.bind.annotation.PostMapping("/jobs/{id}/apply-now")
     public String applyNow(@org.springframework.web.bind.annotation.PathVariable Long id,
@@ -76,6 +78,21 @@ public class ApplyController {
         int n = sender.shortlistAll();
         flash.addFlashAttribute("message", n > 0 ? "Shortlisted " + n + " found jobs."
                 : "Nothing to shortlist: the jobs left in Found are older than your age limit or only in places you skip.");
+        return "redirect:/";
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/stop/all")
+    public String stopAll(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        extension.stopAll();
+        flash.addFlashAttribute("message", "Stopped. Chrome closes JobPilot's tabs within a few seconds and opens no new ones "
+                + "until you press Resume (or Apply all).");
+        return "redirect:/";
+    }
+
+    @org.springframework.web.bind.annotation.PostMapping("/resume")
+    public String resume(org.springframework.web.servlet.mvc.support.RedirectAttributes flash) {
+        extension.resume();
+        flash.addFlashAttribute("message", "Resumed: unfinished jobs are back in the queue and searching carries on.");
         return "redirect:/";
     }
 

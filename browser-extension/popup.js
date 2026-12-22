@@ -127,8 +127,7 @@ $('all').onclick = async () => {
 };
 
 $('stop').onclick = async () => {
-  await chrome.storage.local.set({ running: false });
-  chrome.runtime.reload();
+  await chrome.runtime.sendMessage({ type: 'stopAll' });
 };
 
 $('applied').onclick = async () => {

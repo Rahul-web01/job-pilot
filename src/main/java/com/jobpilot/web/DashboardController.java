@@ -37,6 +37,8 @@ public class DashboardController {
 
     @org.springframework.beans.factory.annotation.Autowired
     private com.jobpilot.outreach.OutreachEmailRepository outreachEmails;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ExtensionController extension;
 
     @GetMapping("/")
     public String board(@RequestParam(defaultValue = "0") int minScore,
@@ -80,6 +82,7 @@ public class DashboardController {
         model.addAttribute("interviewRate", applied == 0 ? 0 : Math.round(interviews * 100.0 / applied));
         model.addAttribute("bySource", jobs.countBySource());
         model.addAttribute("running", search.isRunning());
+        model.addAttribute("stopped", extension.isStopped());
         model.addAttribute("lastRun", search.getLastRun());
         return "board";
     }

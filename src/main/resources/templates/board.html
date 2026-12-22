@@ -23,6 +23,12 @@
   <form method="post" action="/shortlist/all">
     <button type="submit" class="ghost">Shortlist all</button>
   </form>
+  <form method="post" action="/stop/all" th:unless="${stopped}">
+    <button type="submit" class="danger" onclick="return confirm('Stop all applying and job-site reading in Chrome, and close JobPilot\'s tabs?')">Stop all</button>
+  </form>
+  <form method="post" action="/resume" th:if="${stopped}">
+    <button type="submit" class="ghost">Stopped: Resume</button>
+  </form>
   <form method="post" action="/apply/all">
     <button type="submit" onclick="return confirm('Apply to every found and shortlisted job that fits you, with a tailored resume and cover letter?')">Apply all</button>
   </form>
