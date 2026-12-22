@@ -73,6 +73,11 @@ public class OutreachController {
         model.addAttribute("followUps", all.stream().filter(outreach::followUpDue).toList());
         model.addAttribute("sent", all.stream().filter(e -> e.getStatus() == OutreachStatus.SENT
                 || e.getStatus() == OutreachStatus.REPLIED).toList());
+        model.addAttribute("followedUp", all.stream().filter(e -> e.getFollowUpOfId() != null)
+                .map(OutreachEmail::getFollowUpOfId).collect(Collectors.toSet()));
+        var fmt = java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm");
+        model.addAttribute("sentAt", all.stream().filter(e -> e.getSentAt() != null).collect(Collectors.toMap(OutreachEmail::getId,
+                e -> fmt.format(e.getSentAt().atZone(java.time.ZoneId.systemDefault())))));
         model.addAttribute("sentToday", outreach.sentToday());
         model.addAttribute("limit", p.getDailySendLimitOrDefault());
         model.addAttribute("canSend", p.canSendEmail());
@@ -223,8 +228,12 @@ public class OutreachController {
     public String followUp(@PathVariable Long id, @RequestParam(defaultValue = "") String back,
             RedirectAttributes flash) {
         OutreachEmail e = findEmail(id);
+        if (outreach.hasFollowUp(id)) {
+            flash.addFlashAttribute("message", "This email already has a follow-up: it's in Drafts (or was sent).");
+            return "redirect:" + back(back, e);
+        }
         outreach.draftFollowUp(id);
-        flash.addFlashAttribute("message", "Follow-up drafted. Check it and press Send.");
+        flash.addFlashAttribute("message", "Follow-up drafted: it's at the top of Drafts. Check it and press Send.");
         return "redirect:" + back(back, e);
     }
 

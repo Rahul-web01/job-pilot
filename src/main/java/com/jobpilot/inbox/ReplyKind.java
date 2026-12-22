@@ -10,7 +10,9 @@ public enum ReplyKind {
     RECEIVED("Application received"),
     BOUNCED("Address doesn't exist"),
     AUTO_REPLY("Auto-reply"),
-    OTHER("Other");
+    OTHER("Other"),
+    APPLY_ON_SITE("Apply on their site"),
+    WRONG_CONTACT("Wrong inbox");
 
     private final String label;
 

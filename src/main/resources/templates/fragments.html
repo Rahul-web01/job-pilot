@@ -54,10 +54,12 @@
   <th:block th:if="${m.status.name() == 'SENT' or m.status.name() == 'REPLIED'}">
     <p class="muted small" th:text="'Subject: ' + ${m.subject}">subject</p>
     <details><summary class="small-link">Show message</summary><pre class="description" th:text="${m.body}">body</pre></details>
-    <form method="post" th:action="@{/outreach/{id}/replied(id=${m.id})}" th:if="${m.status.name() == 'SENT'}" class="actions">
-      <input type="hidden" name="back" th:value="${back}">
-      <button type="submit" class="small ghost">They replied</button>
-    </form>
+    <div class="actions" th:if="${m.status.name() == 'SENT'}">
+      <form method="post" th:action="@{/outreach/{id}/followup(id=${m.id})}" th:unless="${m.followUp}">
+        <input type="hidden" name="back" th:value="${back}"><button type="submit" class="small">Follow up</button></form>
+      <form method="post" th:action="@{/outreach/{id}/replied(id=${m.id})}">
+        <input type="hidden" name="back" th:value="${back}"><button type="submit" class="small ghost">They replied</button></form>
+    </div>
   </th:block>
 </div>
 </body>

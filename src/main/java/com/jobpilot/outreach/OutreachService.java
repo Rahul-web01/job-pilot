@@ -103,6 +103,11 @@ public class OutreachService {
     }
 
     /** A short, polite follow-up in the same email thread. No AI needed. */
+    /** True when this sent email already has a follow-up (drafted or sent): one follow-up per email. */
+    public boolean hasFollowUp(long emailId) {
+        return emails.existsByFollowUpOfId(emailId);
+    }
+
     public OutreachEmail draftFollowUp(long emailId) {
         OutreachEmail original = emails.findById(emailId).orElseThrow();
         Job job = jobs.findById(original.getJobId()).orElseThrow();
@@ -115,8 +120,10 @@ public class OutreachService {
         f.setFollowUpOfId(original.getId());
         f.setSubject(original.getSubject().startsWith("Re: ") ? original.getSubject() : "Re: " + original.getSubject());
         f.setAttachResume(false);
+        String when = original.getSentAt() == null ? "earlier"
+                : "on " + java.time.format.DateTimeFormatter.ofPattern("d MMM").format(original.getSentAt().atZone(java.time.ZoneId.systemDefault()));
         f.setBody(greeting(original.getToName(), job) + "\n\n"
-                + "Just following up on my note last week about the " + job.getTitle() + " role. "
+                + "Just following up on my email " + when + " about the " + job.getTitle() + " role at " + job.getCompany() + ". "
                 + "I'm still very interested and would be glad to share anything else that helps. "
                 + "If someone else handles this hiring, I'd be grateful if you could point me to them.\n\n"
                 + signature(p));

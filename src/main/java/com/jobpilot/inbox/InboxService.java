@@ -285,37 +285,13 @@ public class InboxService {
     }
 
     /** A short reply for you to check. Null when none is needed (auto-replies, "we received your application"). */
-    static String draft(ReplyKind kind, InboxReply r, Job job, Profile p) {
-        String hi = "Hi " + firstName(r.getFromName(), job.getCompany()) + ",";
-        String role = job.getTitle() == null ? "the role" : "the " + job.getTitle().strip() + " role";
-        String body = switch (kind) {
-            case INTERVIEW -> "Thank you for getting back to me about " + role + ". I'd be glad to interview.\n\n"
-                    + "I'm flexible this week and happy to work around your schedule, so please share a slot that suits you "
-                    + "(or send a calendar invite) and I'll confirm right away.";
-            case ASSESSMENT -> "Thank you for the next step for " + role + ". I'll complete the assessment within the given "
-                    + "time and let you know once it's submitted. If there's anything I should prepare in advance, please tell me.";
-            case OFFER -> "Thank you so much for the offer for " + role + ". I'm very happy to hear this.\n\n"
-                    + "Could you please share the offer letter and the next steps? I'll go through it and get back to you shortly.";
-            case NEEDS_INFO -> "Thank you for your reply about " + role + ". Here are the details:\n\n"
-                    + details(p) + "\nMy resume is attached. Happy to share anything else you need.";
-            case REJECTED -> "Thank you for letting me know, and for considering me for " + role + ". "
-                    + "I'd be grateful if you could keep me in mind for future openings that fit my profile.";
-            case OTHER -> "Thank you for your reply about " + role + ". I'm still very interested and happy to share "
-                    + "anything that helps, or to talk whenever suits you.";
-            case RECEIVED, AUTO_REPLY, BOUNCED -> null;
-        };
-        if (body == null) return null;
-        return hi + "\n\n" + body + "\n\nBest regards,\n" + p.getFullName() + (blank(p.getPhone()) ? "" : "\n" + p.getPhone());
+    String draft(ReplyKind kind, InboxReply r, Job job, Profile p) {
+        // everything you emailed this company, so your own words they quoted back aren't read as their questions
+        String yours = String.join("\n", outreach.findByJobIdOrderByIdAsc(job.getId()).stream()
+                .map(e -> e.getBody() == null ? "" : e.getBody()).toList());
+        return ReplyWriter.write(kind, r, job, p, yours);
     }
 
-    private static String details(Profile p) {
-        StringBuilder s = new StringBuilder();
-        if (!blank(p.getNoticePeriod())) s.append("- Notice period / joining: ").append(p.getNoticePeriod()).append('\n');
-        if (!blank(p.getExpectedSalary())) s.append("- Expected salary: ").append(p.getExpectedSalary()).append('\n');
-        if (!blank(p.getPhone())) s.append("- Phone: ").append(p.getPhone()).append('\n');
-        if (s.length() == 0) s.append("- (add the details they asked for here)\n");
-        return s.toString();
-    }
 
     /** Sends the reply you checked, in the same email thread. */
     public void send(long id, String text) {
@@ -366,9 +342,31 @@ public class InboxService {
     public void setKind(long id, ReplyKind kind) {
         InboxReply r = replies.findById(id).orElseThrow();
         r.setKind(kind);
-        replies.save(r);
         Job j = r.getJobId() == null ? null : jobs.findById(r.getJobId()).orElse(null);
+        if (r.getState() != InboxReply.State.SENT && j != null) { // the reply follows what you said the email means
+            r.setDraft(draft(kind, r, j, profiles.get()));
+            r.setState(r.getDraft() == null ? InboxReply.State.DONE : InboxReply.State.NEW);
+        }
+        replies.save(r);
         track(kind, new Match(j, null, r.getMatchedBy()));
+    }
+
+    /** Reads every unanswered email again and rewrites its reply (your edits to those drafts are replaced). */
+    public int redraftOpen() {
+        Profile p = profiles.get();
+        int n = 0;
+        for (InboxReply r : replies.findAllByOrderByReceivedAtDesc()) {
+            if (r.getState() != InboxReply.State.NEW || r.getJobId() == null) continue;
+            Job j = jobs.findById(r.getJobId()).orElse(null);
+            if (j == null) continue;
+            ReplyKind kind = ReplyClassifier.classify(r.getSubject(), r.getBody());
+            r.setKind(kind);
+            r.setDraft(draft(kind, r, j, p));
+            r.setState(r.getDraft() == null ? InboxReply.State.DONE : InboxReply.State.NEW);
+            replies.save(r);
+            n++;
+        }
+        return n;
     }
 
     // ---- helpers
@@ -408,12 +406,6 @@ public class InboxService {
                 .replaceAll("\\s+", " ").strip();
     }
 
-    private static String firstName(String fromName, String company) {
-        if (fromName != null && !fromName.isBlank() && !fromName.toLowerCase(Locale.ROOT).matches(".*(team|careers|hr|recruit|talent|hiring|noreply|no-reply|jobs).*")) {
-            return fromName.strip().split("\\s+")[0].replaceAll("[^\\p{L}]", "");
-        }
-        return (company == null || company.isBlank() ? "there" : company.strip() + " team");
-    }
 
     private static boolean blank(String s) {
         return s == null || s.isBlank();

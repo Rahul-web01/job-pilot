@@ -22,6 +22,18 @@ public final class ReplyClassifier {
     private static final Pattern RECEIVED = p("thank(s| you) for (applying|your application|your interest)|we (have )?received your application|application (has been )?received"
             + "|successfully (submitted|applied)|we('ll| will) review your application");
 
+    /** "We couldn't deliver your recent email", "the recipient address doesn't exist": a bounce, whatever the subject. */
+    private static final Pattern BOUNCE_BODY = p("couldn.t deliver your (recent )?(email|message)|recipient address (doesn.t|does not) exist|address (couldn.t|could not) be found");
+    /** Mail that needs no answer: ratings, ticket updates without a person's words, confirmations from job sites. */
+    private static final Pattern NO_ANSWER = p("rate your conversation|how would you rate|give (us )?(a )?rating|your application has been submitted|application (was )?successfully submitted"
+            + "|if there.s a match, we will");
+    /** "Please submit your profile via forge.example.com", "we do not accept applications through this mailbox". */
+    private static final Pattern APPLY_ON_SITE = p("(submit|send) your (profile|application|resume|cv) (directly )?(via|through|on|at)|apply (directly )?(via|through|on|at) (our|the)"
+            + "|do not accept applications (through|via|by) (this|email)|(visit|use) our careers? (page|site|portal)|please apply (online|on our)");
+    /** A support desk or another team: "not the appropriate channel", "this inbox handles support for customers". */
+    private static final Pattern WRONG_CONTACT = p("not the (appropriate|right|correct) (channel|place|inbox|team)|isn.t the right place|handles support for|dedicated to (product )?support"
+            + "|reach out (directly )?to (our|the) hr|wrong (team|department|address)");
+
     private ReplyClassifier() {
     }
 
@@ -31,14 +43,18 @@ public final class ReplyClassifier {
 
     public static ReplyKind classify(String subject, String body) {
         String s = (subject == null ? "" : subject) + "\n" + firstPart(body);
-        String low = s.toLowerCase(Locale.ROOT);
+        String low = s.toLowerCase(Locale.ROOT).replaceAll("\\s+", " "); // wrapped lines read as one sentence
         if (BOUNCE.matcher(subject == null ? "" : subject.toLowerCase(Locale.ROOT)).find()) return ReplyKind.BOUNCED;
-        if (AUTO.matcher(low).find() || TICKET.matcher(subject == null ? "" : subject).find()) return ReplyKind.AUTO_REPLY;
+        if (BOUNCE_BODY.matcher(low).find()) return ReplyKind.BOUNCED;
+        if (AUTO.matcher(low).find() || TICKET.matcher(subject == null ? "" : subject).find() || NO_ANSWER.matcher(low).find()) return ReplyKind.AUTO_REPLY;
+        if (APPLY_ON_SITE.matcher(low).find()) return ReplyKind.APPLY_ON_SITE;
         if (OFFER.matcher(low).find() && !REJECT.matcher(low).find()) return ReplyKind.OFFER;
         if (REJECT.matcher(low).find()) return ReplyKind.REJECTED;
         if (ASSESS.matcher(low).find()) return ReplyKind.ASSESSMENT;
         if (INTERVIEW.matcher(low).find()) return ReplyKind.INTERVIEW;
-        if (INFO.matcher(low).find()) return ReplyKind.NEEDS_INFO;
+        if (INFO.matcher(low).find() || ReplyWriter.RESEND_ONE_FILE.matcher(low).find()) return ReplyKind.NEEDS_INFO;
+        if (WRONG_CONTACT.matcher(low).find()) return ReplyKind.WRONG_CONTACT;
+        if (ReplyWriter.questions(firstPart(body)).size() > 0) return ReplyKind.NEEDS_INFO; // a question to answer
         if (RECEIVED.matcher(low).find()) return ReplyKind.RECEIVED;
         return ReplyKind.OTHER;
     }

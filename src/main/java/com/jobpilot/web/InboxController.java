@@ -57,6 +57,13 @@ public class InboxController {
         return "redirect:/inbox";
     }
 
+    @PostMapping("/inbox/redraft")
+    public String redraft(RedirectAttributes flash) {
+        flash.addFlashAttribute("message", "Read " + inbox.redraftOpen() + " unanswered emails again and rewrote their replies. "
+                + "Emails that need no answer (bounces, ratings, confirmations) were moved out.");
+        return "redirect:/inbox";
+    }
+
     @PostMapping("/inbox/{id}/send")
     public String send(@PathVariable Long id, @RequestParam(defaultValue = "") String draft, RedirectAttributes flash) {
         try {

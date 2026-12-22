@@ -13,6 +13,8 @@
       <strong>nothing is sent until you press Send.</strong></p>
     <div class="row">
       <form method="post" action="/inbox/check"><button type="submit">Check inbox now</button></form>
+      <form method="post" action="/inbox/redraft"><button type="submit" class="ghost"
+        onclick="return confirm('Rewrite the replies to all unanswered emails? Your edits to those drafts are replaced.')">Rewrite drafts</button></form>
       <span class="muted" th:text="${lastResult}"></span>
     </div>
     <p>
