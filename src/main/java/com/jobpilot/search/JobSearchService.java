@@ -108,6 +108,22 @@ public class JobSearchService {
         return good;
     }
 
+    /** Jobs found elsewhere (the cloud search while this laptop was off): checked and saved like any search's. */
+    public int importPostings(List<JobPosting> postings) {
+        Profile profile = profiles.get();
+        int added = 0;
+        for (JobPosting p : postings) {
+            if (profile.tooOld(p.postedAt())) continue;
+            var match = matcher.evaluate(p, profile);
+            if (match.keep() && save(p, match, profile)) added++;
+        }
+        if (added > 0) {
+            log.info("Cloud search: added {} new jobs found while JobPilot was off", added);
+            events.publishEvent(new SearchFinishedEvent(added));
+        }
+        return added;
+    }
+
     public void runSearch() {
         boards.want(); // the job sites in your Chrome get searched on the next half-minute check too
         if (!running.compareAndSet(false, true)) {
@@ -196,7 +212,7 @@ public class JobSearchService {
             boolean waiting = j.getStatus() == JobStatus.FOUND
                     || ((j.getStatus() == JobStatus.SHORTLISTED || j.getStatus() == JobStatus.TAILORED) && !"link".equals(j.getSource()));
             if (!match.keep() && waiting) {
-                j.setStatus(JobStatus.SKIPPED);
+                j.setStatus(JobStatus.NOT_FIT);
                 j.setStatusChangedAt(Instant.now());
                 skipped++;
             }

@@ -106,7 +106,7 @@ public class ApplyController {
         if (sender.lastTidied() > 0) {
             flash.getFlashAttributes().remove("error");
             flash.addFlashAttribute("message", (n > 0 ? "Applying to " + n + " fitting jobs (6 Chrome tabs at a time). " : "Every fitting job was tried already. ")
-                    + sender.lastTidied() + " jobs that don't fit you (role, place, age or experience) were moved to Skipped, with the reason on each.");
+                    + sender.lastTidied() + " jobs that don't fit you (role, place, age or experience) were hidden as Not a fit (Skipped now only holds closed jobs).");
         }
         return "redirect:/apply";
     }

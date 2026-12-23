@@ -204,6 +204,10 @@ public class ExtensionController {
                 .sorted(java.util.Comparator.comparingInt(Job::getScore).reversed()).toList();
         Job match = ready.stream().filter(j -> samePage(url, ApplyService.applyUrl(j)) || samePage(url, j.getUrl()))
                 .findFirst().orElse(null);
+        if (match == null) { // a job waiting in Needs you: "Do this tab" on its page fills it
+            match = jobs.findByStatusOrderByScoreDescFoundAtDesc(JobStatus.NEEDS_YOU).stream()
+                    .filter(j -> samePage(url, ApplyService.applyUrl(j)) || samePage(url, j.getUrl())).findFirst().orElse(null);
+        }
         boolean exact = match != null;
         if (match == null && lastOpened != null && Duration.between(lastOpenedAt, Instant.now()).toHours() < 3) {
             match = jobs.findById(lastOpened).orElse(null);
@@ -371,10 +375,10 @@ public class ExtensionController {
         return Map.of("status", job.getStatus().name());
     }
 
-    /** A form only you can finish leaves Resume tailored for Skipped, with the reason kept, so the board stays clean. */
+    /** A form only you can finish moves to Needs you, with the reason kept: open it and apply yourself. */
     private static void parkForYou(Job job) {
         if (job.getStatus() == JobStatus.TAILORED || job.getStatus() == JobStatus.SHORTLISTED || job.getStatus() == JobStatus.FOUND) {
-            job.setStatus(JobStatus.SKIPPED);
+            job.setStatus(JobStatus.NEEDS_YOU);
             job.setStatusChangedAt(Instant.now());
         }
     }
@@ -386,7 +390,9 @@ public class ExtensionController {
         check(header);
         Job job = find(id);
         if (job.getStatus() != JobStatus.APPLIED) {
-            job.setStatus(JobStatus.SKIPPED);
+            String why = request == null || request.reason() == null ? "" : request.reason();
+            // only a closed job is Skipped; one in a place you skip is simply not a fit
+            job.setStatus(why.toLowerCase(java.util.Locale.ROOT).contains("closed") ? JobStatus.SKIPPED : JobStatus.NOT_FIT);
             job.setStatusChangedAt(Instant.now());
             job.setApplyMessage("Skipped by the extension: " + (request == null || request.reason() == null ? "" : request.reason()));
             jobs.save(job);
@@ -430,7 +436,7 @@ public class ExtensionController {
         boolean old = p.tooOld(posted);
         if (old && job.getStatus() != JobStatus.APPLIED) {
             job.setPostedAt(posted);
-            job.setStatus(JobStatus.SKIPPED);
+            job.setStatus(JobStatus.NOT_FIT);
             job.setStatusChangedAt(Instant.now());
             job.setApplyMessage("Skipped: the company's Manatal posting is about " + days + " days old.");
             jobs.save(job);

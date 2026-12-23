@@ -45,6 +45,28 @@ public class JobMatcher {
     private static final Pattern YEARS_IN_TITLE = Pattern.compile("(?<![\\d.])(\\d{1,2})(?:\\.\\d+)?\\s*\\+?\\s*(?:(?:years?|yrs?)?\\s*(?:-|–|to)\\s*\\d{1,2}\\s*)?\\+?\\s*(?:years?|yrs?)\\b",
             Pattern.CASE_INSENSITIVE);
 
+    /** Stacks and levels that aren't yours: never saved. */
+    static final Pattern NOT_YOUR_STACK = Pattern.compile(
+            "\\.net\\b|dotnet|c#|\\bphp\\b|laravel|magento|wordpress|abap|\\bsap\\b|salesforce|golang|statistical programmer|clinical",
+            Pattern.CASE_INSENSITIVE);
+    /** Levels far above a fresher's. */
+    static final Pattern ABOVE_FRESHER = Pattern.compile("\\bsenior\\b|\\bsr\\.?\\s|\\blead\\b|architect|manager|principal|\\bstaff\\b|\\bhead of\\b|director",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern INDIA_PLACE = Pattern.compile(
+            "\\bindia\\b|bengaluru|bangalore|hyderabad|pune|gurgaon|gurugram|noida|mumbai|chennai|delhi|kochi|cochin|ahmedabad|jaipur|kolkata|indore|chandigarh|mohali|coimbatore|trivandrum|thiruvananthapuram|mysore|mysuru|nagpur|bhubaneswar|visakhapatnam|vizag|lucknow|thane|goa|vadodara|surat|hosur|bhopal|nashik|\\bncr\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** A job in India, or remote without being limited to another country. Unknown places count as fine. */
+    public static boolean inIndiaOrOpenRemote(String location, List<String> preferred) {
+        if (location == null || location.isBlank()) return true;
+        if (INDIA_PLACE.matcher(location).find()) return true;
+        String l = location.toLowerCase(Locale.ROOT);
+        if (l.contains("remote") || l.contains("anywhere") || l.contains("worldwide") || l.contains("global")) {
+            return locationMatches(location, List.of("remote"));
+        }
+        return false;
+    }
+
     public Match evaluate(JobPosting p, Profile profile) {
         List<String> titles = Profile.lines(profile.getTargetTitles());
         List<String> skills = Profile.lines(profile.getSkills());
@@ -56,6 +78,10 @@ public class JobMatcher {
         if (title.isEmpty() || !titleMatches(title, titles) || containsAny(title, exclude)
                 || (onlyInSkippedPlaces(p.location(), skipPlaces, locations) && !paidEnoughThere(p.location(), p.title() + "\n" + p.description(), profile))) {
             return new Match(false, 0, List.of());
+        }
+        if (NOT_YOUR_STACK.matcher(title).find() || ("FRESHER".equals(profile.getExperienceLevel()) && ABOVE_FRESHER.matcher(title).find())
+                || !inIndiaOrOpenRemote(p.location(), locations)) {
+            return new Match(false, 0, List.of()); // another stack, or a job you can't take from India
         }
         if (unpaidInternship(p.title(), p.description())) {
             return new Match(false, 0, List.of()); // you want paid internships only

@@ -499,6 +499,17 @@ async function errorPage(tabId) {
   catch (e) { return /error page/i.test(e.message || ''); }
 }
 
+/** True when the job's page says the posting is closed (no longer taking applications, expired, filled, 404). */
+async function jobClosed(tabId) {
+  try {
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
+      const t = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).slice(0, 8000);
+      return /no longer accepting applications|not accepting applications|this job is no longer available|job (posting )?(has )?(expired|closed)|position (has been )?(filled|closed)|job (you are looking for|you're looking for) (is no longer|doesn't exist|does not exist)|this (job|position|role|posting) (is )?(no longer (open|active|available)|has been (closed|removed|filled))|page (not found|doesn't exist)|\b404\b/i.test(t);
+    } });
+    return !!(r && r.result);
+  } catch (e) { return false; }
+}
+
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
 const PARALLEL_TABS = 6;
 /** Which tab each job ended up in (a form can open in a new tab). */
@@ -566,6 +577,13 @@ async function doJob(run, j) {
       await close();
       await waitForInternet();
       return 'retry';
+    }
+    if ((result === 'needs-you' || result === 'filled') && await jobClosed(last)) {
+      // the posting itself says it's closed: that one really is Skipped
+      try { await api(`/api/ext/jobs/${j.id}/skip`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'the job is closed (no longer taking applications)' }) }); } catch (e) { /* ignore */ }
+      await log(`${j.company}: this job is closed, moved to Skipped.`);
+      await close();
+      return 'skipped';
     }
     if (result === 'needs-you' || result === 'filled') {
       await snap(last, j.company);

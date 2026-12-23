@@ -60,7 +60,7 @@ public class Job {
     private String matchedSkills;
 
     @Enumerated(EnumType.STRING)
-    @Column(length = 20)
+    @Column(columnDefinition = "varchar(20)")
     private JobStatus status = JobStatus.FOUND;
 
     @Column(length = 4000)

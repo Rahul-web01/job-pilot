@@ -140,14 +140,14 @@ public class AutoSender {
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
         int moved = 0;
-        for (JobStatus st : List.of(JobStatus.FOUND, JobStatus.SHORTLISTED, JobStatus.TAILORED)) {
+        for (JobStatus st : List.of(JobStatus.FOUND, JobStatus.SHORTLISTED, JobStatus.TAILORED, JobStatus.NEEDS_YOU)) {
             for (Job j : jobs.findByStatusOrderByScoreDescFoundAtDesc(st)) {
                 if (j.getTailorState() == TaskState.RUNNING || "link".equals(j.getSource())) continue; // links you pasted stay
                 String why = notFit(j, p, skip, oldest);
                 if (why == null) continue;
-                j.setStatus(JobStatus.SKIPPED);
+                j.setStatus(JobStatus.NOT_FIT);
                 j.setStatusChangedAt(Instant.now());
-                j.setApplyMessage("Skipped automatically: " + why + ".");
+                j.setApplyMessage("Not a fit: " + why + ".");
                 jobs.save(j);
                 moved++;
             }
