@@ -45,6 +45,7 @@ chrome.tabs.onCreated.addListener(async tab => {
 });
 
 chrome.tabs.onRemoved.addListener(tabId => setTabJob(tabId, null));
+chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url && ourTabs.has(tabId)) rememberWorkUrl(change.url); });
 
 // ---- progress log -------------------------------------------------------------------------------------------
 
@@ -172,6 +173,42 @@ let lastTab = null;
 let backgroundRun = false;
 let yourTab = null;
 const ourTabs = new Set();
+
+// ---- JobPilot works in its own minimized window, so your Chrome window never fills with its tabs -------------------
+let workWindowId = null;
+async function workWindow() {
+  if (workWindowId == null) workWindowId = (await chrome.storage.session.get('workWindowId')).workWindowId ?? null;
+  if (workWindowId != null) { try { await chrome.windows.get(workWindowId); return workWindowId; } catch (e) { workWindowId = null; } }
+  const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized' });
+  workWindowId = w.id;
+  await chrome.storage.session.set({ workWindowId });
+  return workWindowId;
+}
+/** A tab for JobPilot's own work, in its minimized window. Its address is remembered so Chrome can't reopen it later. */
+async function workTab(url) {
+  let t;
+  try { t = await chrome.tabs.create({ windowId: await workWindow(), url, active: false }); }
+  catch (e) { t = await chrome.tabs.create({ url, active: false }); }
+  ourTabs.add(t.id);
+  rememberWorkUrl(url);
+  return t;
+}
+async function rememberWorkUrl(url) {
+  if (!url || url === 'about:blank') return;
+  const { workUrls = [] } = await chrome.storage.local.get('workUrls');
+  if (!workUrls.includes(url)) await chrome.storage.local.set({ workUrls: [...workUrls, url].slice(-400) });
+}
+/** When Chrome starts it reopens last time's tabs: close the ones that were JobPilot's work, not yours. */
+async function closeLeftoverWork() {
+  const { workUrls = [] } = await chrome.storage.local.get('workUrls');
+  const known = new Set(workUrls);
+  let closed = 0;
+  for (const t of await chrome.tabs.query({})) {
+    if (known.has(t.url) || known.has(t.pendingUrl)) { try { await chrome.tabs.remove(t.id); closed++; } catch (e) { /* gone */ } }
+  }
+  await chrome.storage.local.set({ workUrls: [] });
+  if (closed) await log(`Chrome reopened ${closed} of my old tabs at start-up: closed them. My work runs in a minimized window.`);
+}
 
 async function keepYourTabInFront() {
   if (yourTab == null) return;
@@ -557,7 +594,7 @@ async function doJob(run, j) {
   await waitForInternet();
   try {
     try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
-    const tab = await chrome.tabs.create({ url: j.applyUrl, active: !run.opts.background });
+    const tab = run.opts.background ? await workTab(j.applyUrl) : await chrome.tabs.create({ url: j.applyUrl, active: true });
     ourTabs.add(tab.id);
     await setTabJob(tab.id, j.id);
     result = await runTab(tab.id, j.id, { ...run.opts, yourChoice: !!j.yourChoice, paidEnough: !!j.paidEnough }, j.company);
@@ -802,8 +839,7 @@ async function realClickApply(tabId) {
 }
 
 async function freshTab(old, url) {
-  const t = await chrome.tabs.create({ url, active: false, index: old ? old.index : undefined });
-  ourTabs.add(t.id);
+  const t = await workTab(url);
   if (old) { try { await chrome.tabs.remove(old.id); } catch (e) { /* gone */ } }
   return t;
 }
@@ -844,8 +880,7 @@ async function readJobSites(plan) {
   const sites = [...new Set(plan.searches.map(x => x.board))];
   // one background tab per job site, all at the same time; each site is still read at a person's pace
   const oneSite = async (searches) => {
-   let tab = await chrome.tabs.create({ url: 'about:blank', active: false });
-   ourTabs.add(tab.id);
+   let tab = await workTab('about:blank');
    try {
     for (const { board, url } of searches) {
       if (signedOut.has(board) || (opened[board] || 0) >= plan.pagesPerSite) continue;
@@ -1005,7 +1040,7 @@ let readingSince = 0;
 setInterval(() => { if (!running) pollRunRequest(); }, 5000);
 chrome.alarms.create('jobpilot-poll', { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') resumeRun().then(pollRunRequest); });
-chrome.runtime.onStartup.addListener(pollRunRequest);
+chrome.runtime.onStartup.addListener(() => closeLeftoverWork().then(pollRunRequest));
 resumeRun().then(pollRunRequest);
 
 // ---- reload myself when the extension's files change on disk (so you never have to press reload) -----------
