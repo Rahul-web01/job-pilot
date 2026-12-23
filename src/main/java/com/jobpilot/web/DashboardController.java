@@ -55,7 +55,7 @@ public class DashboardController {
 
         Map<JobStatus, List<Job>> columns = new LinkedHashMap<>();
         for (JobStatus s : JobStatus.values()) {
-            if (s != JobStatus.SKIPPED && s != JobStatus.NOT_FIT) {
+            if (s != JobStatus.SKIPPED && s != JobStatus.NOT_FIT && s != JobStatus.NEEDS_YOU) {
                 columns.put(s, jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream().filter(filter).toList());
             }
         }
