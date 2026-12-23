@@ -74,7 +74,7 @@ public class DashboardController {
         model.addAttribute("location", location);
         model.addAttribute("sources", jobs.sources());
         model.addAttribute("filtered", minScore > 0 || !qq.isEmpty() || !source.isEmpty() || !loc.isEmpty());
-        model.addAttribute("statuses", JobStatus.values());
+        model.addAttribute("statuses", Arrays.stream(JobStatus.values()).filter(s -> s != JobStatus.NEEDS_YOU).toArray(JobStatus[]::new));
         model.addAttribute("total", jobs.count());
         model.addAttribute("applied", applied);
         model.addAttribute("interviews", interviews);
