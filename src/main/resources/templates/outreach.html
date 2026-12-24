@@ -63,7 +63,6 @@
     </div>
     <p class="flash" th:if="${sendAllNote != null}" th:text="${sendAllNote}"></p>
 
-    <p class="muted" th:if="${bouncedCount > 0}" th:text="${bouncedCount} + ' emails bounced (address doesn\'t exist): discarded, and those addresses are never used again.'"></p>
     <p class="muted" th:if="${drafts.isEmpty()}">No drafts. Open a job on the <a href="/">Board</a> or <a href="/apply">Apply</a> tab to start one.</p>
     <p class="muted" th:unless="${drafts.isEmpty()}">Click a draft to read, edit or send it.</p>
     <details th:each="m : ${drafts}" class="draft-card" th:open="${m.status.name() == 'DRAFTING'}">

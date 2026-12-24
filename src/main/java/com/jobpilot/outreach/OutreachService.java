@@ -281,6 +281,9 @@ public class OutreachService {
      * Sends every draft you've reviewed, a few seconds apart, up to today's limit, in the background.
      * Returns how many will go out now.
      */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BouncedAddresses bouncedList;
+
     /** What the last Send all did, for the Outreach page. */
     private volatile String sendAllNote;
 
@@ -298,6 +301,7 @@ public class OutreachService {
             if (x.getStatus() != OutreachStatus.DRAFT) continue;
             MailboxCheck.Result r = MailboxCheck.check(x.getToEmail());
             if (r == MailboxCheck.Result.MISSING || Domains.jobSiteAddress(x.getToEmail())) {
+                if (r == MailboxCheck.Result.MISSING && bouncedList != null) bouncedList.add(x.getToEmail());
                 emails.delete(x);
                 contacts.findByEmailIgnoreCase(x.getToEmail()).forEach(contacts::delete);
                 removed++;

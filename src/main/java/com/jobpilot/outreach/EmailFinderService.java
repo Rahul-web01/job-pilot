@@ -270,6 +270,9 @@ public class EmailFinderService {
     @org.springframework.beans.factory.annotation.Autowired
     private OutreachEmailRepository outreachEmails;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private BouncedAddresses bouncedList;
+
     /** True when an email to this address bounced before: it doesn't exist, so it's never found again. */
     /**
      * Every 20 minutes, up to 150 older guessed addresses (careers@, hr@…) are checked with their mail server, nothing
@@ -281,6 +284,7 @@ public class EmailFinderService {
         for (Contact c : contacts.findTop150BySourceAndCheckedAtIsNullOrderByIdDesc(ContactSource.GUESSED)) {
             MailboxCheck.Result r = MailboxCheck.check(c.getEmail());
             if (r == MailboxCheck.Result.MISSING) {
+                if (bouncedList != null) bouncedList.add(c.getEmail());
                 if (outreachEmails != null) {
                     outreachEmails.findByToEmailIgnoreCaseAndStatusIn(c.getEmail(), List.of(OutreachStatus.DRAFT, OutreachStatus.DRAFTING))
                             .forEach(outreachEmails::delete);
@@ -301,7 +305,8 @@ public class EmailFinderService {
     }
 
     boolean bounced(String email) {
-        return outreachEmails != null && outreachEmails.existsByToEmailIgnoreCaseAndErrorStartingWith(email, "Bounced");
+        return (bouncedList != null && bouncedList.contains(email))
+                || (outreachEmails != null && outreachEmails.existsByToEmailIgnoreCaseAndErrorStartingWith(email, "Bounced"));
     }
 
     private void save(long jobId, Map<String, Found> found) {
