@@ -428,9 +428,11 @@ function pageState(successBefore) {
     // job sites that want you signed in before applying (Shine's "Sign in to Apply", Apna's phone number + OTP)
     || /sign ?in to apply|log ?in to apply|register to apply|sign ?in to continue|login to continue|enter (your )?mobile number|get otp|send otp|verify (your )?(mobile|phone)/i.test(text.slice(0, 3000));
   const said = (text.match(new RegExp('[^.!\\n]{0,80}(' + success.source + ')[^.!\\n]{0,80}', 'i')) || [''])[0].replace(/\s+/g, ' ').trim();
-  const wellfoundApplied = /wellfound\.com$/.test(location.hostname)
-    && [...deepAll('button, [role=button]')].some(b => visible(b) && /^\W*applied$/i.test((b.innerText || '').trim()) && !b.closest('nav, header'));
-  return { said: said || (wellfoundApplied ? 'Wellfound shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
+  // Wellfound, Shine and Apna turn their Apply button into "Applied" once the application is in
+  const wellfoundApplied = /(wellfound\.com|shine\.com|apna\.co)$/.test(location.hostname)
+    && [...deepAll('button, [role=button], [data-apply-trigger], span, div')].some(b => visible(b) && b.children.length < 3
+      && /^\W*(applied|already applied|application sent|applied successfully)\W*$/i.test((b.innerText || b.textContent || '').trim()) && !b.closest('nav, header'));
+  return { said: said || (wellfoundApplied ? location.hostname.replace(/^www\./, '') + ' shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
     errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };
 }
 

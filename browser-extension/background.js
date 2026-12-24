@@ -265,9 +265,9 @@ async function runTab(tabId, jobId, opts, name) {
     s = await waitOutChallenge(tabId, s);
     if (s.challenge) { await log(`${name}: a "verify you are human" check is showing. Do it, then run again.`, 'warn'); return 'needs-you'; }
     // already sent earlier (Wellfound shows "Applied" on the job): record it
-    if (/wellfound\.com/.test(s.url || '') && /Applied/.test(s.said || '')) {
+    if (/wellfound\.com|shine\.com|apna\.co/.test(s.url || '') && /Applied/.test(s.said || '')) {
       await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ evidence: s.said, url: s.url }) });
-      await log(`${name}: Wellfound shows this job as Applied. Marked Applied in JobPilot.`, 'ok');
+      await log(`${name}: ${s.said}. Marked Applied in JobPilot.`, 'ok');
       return 'applied';
     }
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
@@ -311,6 +311,15 @@ async function runTab(tabId, jobId, opts, name) {
       await log(`${name}: pressed "${pressed}".`);
       // a form that slides in takes a few seconds: wait for it before pressing again (a second press can close it)
       for (let k = 0; k < 4; k++) { await sleep(2000); if ((await formSize(tabId)) >= 2) break; }
+      // one-click sites (Shine, Apna): the press itself applies, and the button turns into "Applied"
+      if (/shine\.com|apna\.co/.test((await chrome.tabs.get(tabId)).url || '')) {
+        const done = await state(tabId, false);
+        if (done && done.success) {
+          await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ evidence: done.said || 'Applied', url: done.url }) });
+          await log(`${name}: applied (${done.said || 'the site shows Applied'}).`, 'ok');
+          return 'applied';
+        }
+      }
       if (/real click/.test(pressed) && await readOne(tabId, () => [...document.querySelectorAll('textarea')].some(t => t.getBoundingClientRect().width > 0), [])) break;
       // the pop-up was blocked (no new tab): go to the address it wanted, in this tab
       if (!(await chrome.tabs.query({})).some(t => !before.has(t.id))) {
