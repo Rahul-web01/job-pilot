@@ -218,10 +218,8 @@ async function closeLeftoverWork() {
   if (closed) await log(`Chrome reopened ${closed} of my old tabs at start-up: closed them. My work runs in a minimized window.`);
 }
 
-async function keepYourTabInFront() {
-  if (yourTab == null) return;
-  try { await chrome.tabs.update(yourTab, { active: true }); } catch (e) { yourTab = null; }
-}
+/** JobPilot works in its own minimized window, so it never switches your tabs: you stay free to use Chrome. */
+async function keepYourTabInFront() { /* nothing: your tabs are yours */ }
 
 // a site that opens its form in a new tab makes Chrome jump to it: during a background run, jump back
 chrome.tabs.onCreated.addListener(tab => {

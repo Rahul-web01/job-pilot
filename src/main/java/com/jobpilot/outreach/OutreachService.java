@@ -258,7 +258,7 @@ public class OutreachService {
         try {
             long waiting = emails.findAllByOrderByIdDesc().stream()
                     .filter(x -> x.getStatus() == OutreachStatus.DRAFT || x.getStatus() == OutreachStatus.DRAFTING).count();
-            if (waiting < 60) {
+            if (waiting < 120) { // enough ready for 100 emails a day
                 int n = draftAll();
                 if (n > 0) log.info("Auto-draft: writing {} emails for you to read", n);
             }
