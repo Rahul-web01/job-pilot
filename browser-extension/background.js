@@ -176,11 +176,13 @@ const ourTabs = new Set();
 
 // ---- JobPilot works in its own minimized window, so your Chrome window never fills with its tabs -------------------
 let workWindowId = null;
+let starterTab = null;
 async function workWindow() {
   if (workWindowId == null) workWindowId = (await chrome.storage.session.get('workWindowId')).workWindowId ?? null;
   if (workWindowId != null) { try { await chrome.windows.get(workWindowId); return workWindowId; } catch (e) { workWindowId = null; } }
   const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized' });
   workWindowId = w.id;
+  starterTab = w.tabs && w.tabs[0] ? w.tabs[0].id : null;
   await chrome.storage.session.set({ workWindowId });
   return workWindowId;
 }
@@ -190,6 +192,7 @@ async function workTab(url) {
   try { t = await chrome.tabs.create({ windowId: await workWindow(), url, active: false }); }
   catch (e) { t = await chrome.tabs.create({ url, active: false }); }
   ourTabs.add(t.id);
+  if (starterTab != null) { try { await chrome.tabs.remove(starterTab); } catch (e) { /* gone */ } starterTab = null; }
   rememberWorkUrl(url);
   return t;
 }
@@ -548,7 +551,7 @@ async function jobClosed(tabId) {
 }
 
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
-const PARALLEL_TABS = 6;
+const PARALLEL_TABS = 1; // one background tab at a time, as you asked
 /** Which tab each job ended up in (a form can open in a new tab). */
 const lastTabOf = new Map();
 let givenUpChain = Promise.resolve();
@@ -589,9 +592,14 @@ async function topUp(run) {
 }
 
 /** One job in its own tab. Returns the result, or 'retry' when the internet dropped. */
+/** Sites waiting for you to sign in (a tab is open there): their other jobs wait, so you sign in once, not once per job. */
+const signInHosts = new Set();
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+
 async function doJob(run, j) {
   let result = 'needs-you';
   await waitForInternet();
+  if (signInHosts.has(hostOf(j.applyUrl))) return 'later'; // after you sign in there, the next round does it
   try {
     try { await chrome.browsingData.remove({ origins: ['https://jobs.smartrecruiters.com'] }, { localStorage: true, indexedDB: true }); } catch (e) { /* ignore */ }
     const tab = run.opts.background ? await workTab(j.applyUrl) : await chrome.tabs.create({ url: j.applyUrl, active: true });
@@ -602,6 +610,8 @@ async function doJob(run, j) {
     lastTabOf.delete(j.id);
     const close = async () => { for (const id of new Set([tab.id, last])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } } };
     if (result === 'login') {
+      signInHosts.add(hostOf(j.applyUrl));
+      try { await chrome.windows.update(tab.windowId, { state: 'normal', focused: true }); await chrome.tabs.update(last, { active: true }); } catch (e) { /* fine */ }
       // sites where you have (or will make) your own account: the tab stays open for you to sign in
       await giveUp(j.id);
       try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(last)).url }) }); } catch (e) { /* ignore */ }
@@ -638,6 +648,7 @@ async function doJob(run, j) {
 async function runQueue(run) {
   if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
   running = true;
+  signInHosts.clear(); // a new round: sites you've signed in to since are tried again
   backgroundRun = run.opts.background !== false;
   run.opts = { ...run.opts, background: backgroundRun };
   try {
@@ -783,7 +794,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // ---- job sites read in your own Chrome, where you signed in once (LinkedIn, Naukri, Wellfound) ---------------
 
-const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe', google: 'Google Jobs', indeed: 'Indeed' };
+const SITE_NAMES = { linkedin: 'LinkedIn', naukri: 'Naukri', wellfound: 'Wellfound', hiringcafe: 'hiring.cafe', google: 'Google Jobs', indeed: 'Indeed', foundit: 'Foundit', timesjobs: 'TimesJobs', hirist: 'Hirist', freshersworld: 'Freshersworld', instahyre: 'Instahyre', glassdoor: 'Glassdoor' };
 const pause = (min, max) => sleep(min + Math.random() * (max - min));
 
 /** Wellfound's application is one note to the company: JobPilot writes it for this job, it goes in the box. */
@@ -982,8 +993,8 @@ async function readJobSites(plan) {
    }
   };
   try {
-    await log(`Reading ${sites.map(b => SITE_NAMES[b] || b).join(', ')} for new jobs (${plan.searches.length} searches, ${sites.length} background tabs at once).`);
-    await Promise.all(sites.map(b => oneSite(plan.searches.filter(x => x.board === b)).catch(e => log(`${SITE_NAMES[b] || b}: ${e.message}`, 'warn'))));
+    await log(`Reading ${sites.map(b => SITE_NAMES[b] || b).join(', ')} for new jobs (${plan.searches.length} searches, one background tab).`);
+    for (const b of sites) await oneSite(plan.searches.filter(x => x.board === b)).catch(e => log(`${SITE_NAMES[b] || b}: ${e.message}`, 'warn')); // one tab, one site after another
     for (const [board, st] of Object.entries(stats)) {
       await log(`${SITE_NAMES[board]}: opened ${st.seen} new jobs, ${st.sent} fit you and will be applied to on the company's site; skipped ${st.easy} Easy Apply/one-click and ${st.skipped} closed or already applied.`);
     }

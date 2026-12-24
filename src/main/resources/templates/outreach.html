@@ -14,8 +14,10 @@
     <div class="row">
       <form method="post" action="/outreach/find-all"><button type="submit">Scrape Email</button></form>
       <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all found</button></form>
-      <form method="post" action="/outreach/send-all"><button type="submit"
-        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter? Read them first.')|">Send all the emails at once</button></form>
+      <button type="button" id="read-all" th:if="${!drafts.isEmpty()}"
+        onclick="document.querySelectorAll('details.draft-card').forEach(d => d.open = true); document.getElementById('send-all').disabled = false; this.textContent = 'All drafts open: read them, then Send all'; document.querySelector('details.draft-card')?.scrollIntoView({behavior: 'smooth'});">Read all</button>
+      <form method="post" action="/outreach/send-all"><button type="submit" id="send-all" th:disabled="${!drafts.isEmpty()}" title="Press Read all first"
+        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter?')|">Send all the emails at once</button></form>
     </div>
     <p class="muted" th:text="${sentToday} + ' of ' + ${limit} + ' sent today. Emails go 4 seconds apart; each address gets one email.'"></p>
   </section>

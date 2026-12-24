@@ -109,6 +109,15 @@ public class BoardSearch {
         for (String w : words) {
             String q = URLEncoder.encode(w + " jobs India", StandardCharsets.UTF_8);
             out.add(new Search("google", "https://www.google.com/search?q=" + q + "&udm=8"));
+            String s = slug(w);
+            String qw = URLEncoder.encode(w, StandardCharsets.UTF_8);
+            // Indian job sites read in your Chrome (sign in once where a site asks; Chrome remembers it)
+            out.add(new Search("foundit", "https://www.foundit.in/srp/results?query=" + qw + "&experienceRanges=0~1&sort=1"));
+            out.add(new Search("timesjobs", "https://www.timesjobs.com/candidate/job-search.html?searchType=personalizedSearch&from=submit&txtKeywords=" + qw + "&cboWorkExp1=0"));
+            out.add(new Search("hirist", "https://www.hirist.tech/search/" + s + "?minexp=0&maxexp=1"));
+            out.add(new Search("freshersworld", "https://www.freshersworld.com/jobs/jobsearch/" + s + "-jobs"));
+            out.add(new Search("instahyre", "https://www.instahyre.com/search-jobs/?q=" + qw + "&years=0"));
+            out.add(new Search("glassdoor", "https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword=" + qw + "&locT=N&locId=115&fromAge=7"));
             out.add(new Search("indeed", "https://in.indeed.com/jobs?q=" + URLEncoder.encode(w, StandardCharsets.UTF_8)
                     + "&l=India&fromage=7&sort=date"));
         }

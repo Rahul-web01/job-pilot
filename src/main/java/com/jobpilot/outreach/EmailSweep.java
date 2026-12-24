@@ -36,7 +36,7 @@ public class EmailSweep {
 
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
-        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.TAILORED, JobStatus.SHORTLISTED)).stream()
+        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND)).stream()
                 .filter(j -> j.getContactsCheckedAt() == null)
                 .limit(max)
                 .toList();

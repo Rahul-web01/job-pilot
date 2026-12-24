@@ -644,6 +644,22 @@ function readJobList(board) {
       add(id, href.replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
     }
   }
+  // other job sites (Foundit, TimesJobs, Hirist, Freshersworld, Instahyre, Glassdoor…): links on the same site that
+  // look like one job's page (a job word in the address and an id or a long name at the end)
+  if (!['linkedin', 'naukri', 'wellfound', 'indeed', 'hiringcafe'].includes(board)) {
+    const host = location.hostname.replace(/^www\./, '');
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = String(a.href).replace(/#.*$/, '');
+      let u; try { u = new URL(href); } catch (e) { continue; }
+      if (u.hostname.replace(/^www\./, '') !== host) continue;
+      const path = u.pathname;
+      if (!/job|vacanc|opening|position|career/i.test(path) || /search|srp|results|login|register|signup|companies|category|location|jobs-in-|\/jobs\/?$/i.test(path)) continue;
+      const last = path.replace(/\/$/, '').split('/').pop();
+      if (!/\d{5,}/.test(last + u.search) && last.split('-').length < 4) continue;
+      const id = (path + (/(jobid|id|jk)=/i.test(u.search) ? u.search : '')).slice(0, 180);
+      add(id, u.origin + id, a.closest('article, li, [class*="card"], [class*="Card"], [class*="tuple"], [class*="job"]') || a);
+    }
+  }
   const signIn = /authwall|\/login|\/signup|\/uas\/|checkpoint/i.test(location.href)
     || (board !== 'naukri' && out.size === 0 && /sign in|log in|join now|sign up/i.test((document.body.innerText || '').slice(0, 3000)));
   // a sample of the page's links, for the log when a list reads thin (so the reader can be fixed for that site)
@@ -750,6 +766,14 @@ function readJobPage(board) {
     place = (body.slice(0, 4000).match(/(?:Location|Locations?)\s*[:\n]\s*([^\n]{2,80})/i) || [])[1]
       || (body.slice(0, 4000).match(/([A-Z][a-zA-Z]+(?:, [A-Z][a-zA-Z ]+)*, India|Remote[^\n]{0,30})/) || [])[1] || '';
     external = true;
+  }
+  if (!['linkedin', 'naukri', 'wellfound', 'indeed', 'hiringcafe'].includes(board)) {
+    if (!title) title = document.title.split(/ [|\-–] /)[0].trim();
+    company = company || txt('[class*="company-name"], [class*="companyName"], [class*="comp-name"], [class*="company"] a, [class*="employer"]');
+    place = (txt('[class*="location"], [class*="Location"]') || (body.slice(0, 4000).match(/([A-Z][a-zA-Z]+(?:, [A-Z][a-zA-Z ]+)*, India|Remote[^\n]{0,30})/) || [])[1] || '').slice(0, 120);
+    text = txt('[class*="description"], [class*="job-desc"], [class*="jd"], main, article') || body;
+    // a site of its own: its apply button (after you've signed in there once) or the company's site
+    external = labels.some(l => /^(apply|apply now|apply on company|apply on company site|apply on company website|apply externally|easy apply|quick apply|i.?m interested)\b/i.test(l));
   }
   // "3 days ago", "2 weeks ago", "Just now", "Today", "30+ days ago"
   let postedDays = null;
