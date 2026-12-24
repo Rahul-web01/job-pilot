@@ -273,6 +273,7 @@ async function runTab(tabId, jobId, opts, name) {
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
     const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\//.test((await chrome.tabs.get(tabId)).url || '');
+    let retriedError = false;
     for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
@@ -292,6 +293,19 @@ async function runTab(tabId, jobId, opts, name) {
       for (let w = 0; !pressed && w < 6; w++) { // a page still drawing its buttons
         await sleep(3000);
         pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+      }
+      if (!pressed && !retriedError) { // the site's own error page ("Something went wrong · Try again"): reload once
+        const err = (await inPage(tabId, () => /something went wrong|try again|went wrong/i.test((document.body && document.body.innerText || '').slice(0, 2000)), [], false)).map(r => r.result).find(Boolean);
+        if (err) {
+          retriedError = true;
+          await log(`${name}: the site showed an error page; reloading it once.`);
+          await sleep(5000);
+          await chrome.tabs.reload(tabId);
+          await waitForLoad(tabId, 25000);
+          await sleep(4000);
+          pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
+          for (let w = 0; !pressed && w < 4; w++) { await sleep(3000); pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean); }
+        }
       }
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       await log(`${name}: pressed "${pressed}".`);
