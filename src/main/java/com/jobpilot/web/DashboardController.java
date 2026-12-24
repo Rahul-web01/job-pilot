@@ -87,7 +87,12 @@ public class DashboardController {
         model.addAttribute("lastSearch", last == null ? null : "Last search " + java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm")
                 .format(last.finishedAt().atZone(java.time.ZoneId.systemDefault())) + ": " + last.added()
                 + " new (fitting ones go straight to Shortlisted, then Resume tailored)");
-        model.addAttribute("newToday", jobs.countByFoundAtAfter(java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()));
+        java.time.Instant midnight = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
+        model.addAttribute("newToday", jobs.countByFoundAtAfter(midnight));
+        // today's applications: forms submitted plus HR emails sent (goal: 40 a day)
+        long emailsToday = outreachEmails.findAllByOrderByIdDesc().stream()
+                .filter(e -> e.getSentAt() != null && e.getSentAt().isAfter(midnight) && e.getFollowUpOfId() == null).count();
+        model.addAttribute("appliedToday", jobs.countByFormAppliedAtAfter(midnight) + emailsToday);
         return "board";
     }
 

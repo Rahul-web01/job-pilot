@@ -424,7 +424,9 @@ function pageState(successBefore) {
     || /verify(ing)? you are (a )?human|are you a robot|complete the security check|checking your browser|performing security verification|press (&|and) hold|enable js and disable any ad blocker|you have been blocked/i.test(text.slice(0, 3000)));
   const fields = [...deepAll('input:not([type=hidden]):not([type=submit]):not([type=button]), textarea, select')].filter(visible).length;
   const login = [...deepAll('input[type=password]')].some(visible)
-    || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname);
+    || /\/(log-?in|sign-?in|sign-?up|register|auth|oauth|account\/create)\b/i.test(location.pathname)
+    // job sites that want you signed in before applying (Shine's "Sign in to Apply", Apna's phone number + OTP)
+    || /sign ?in to apply|log ?in to apply|register to apply|sign ?in to continue|login to continue|enter (your )?mobile number|get otp|send otp|verify (your )?(mobile|phone)/i.test(text.slice(0, 3000));
   const said = (text.match(new RegExp('[^.!\\n]{0,80}(' + success.source + ')[^.!\\n]{0,80}', 'i')) || [''])[0].replace(/\s+/g, ' ').trim();
   const wellfoundApplied = /wellfound\.com$/.test(location.hostname)
     && [...deepAll('button, [role=button]')].some(b => visible(b) && /^\W*applied$/i.test((b.innerText || '').trim()) && !b.closest('nav, header'));

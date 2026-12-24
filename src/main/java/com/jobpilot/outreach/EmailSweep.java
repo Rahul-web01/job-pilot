@@ -21,7 +21,7 @@ import com.jobpilot.job.JobStatus;
 public class EmailSweep {
 
     private static final Logger log = LoggerFactory.getLogger(EmailSweep.class);
-    static final int PER_ROUND = 10;
+    static final int PER_ROUND = 30;
     /** Companies scraped at the same time (each reads its pages in parallel too). */
     static final int AT_ONCE = 24;
 

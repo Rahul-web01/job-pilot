@@ -249,6 +249,24 @@ public class OutreachService {
     public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED);
 
     /** Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
+    /**
+     * Every 30 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
+     * so there are always drafts waiting. Nothing is sent: you read them and press Send all.
+     */
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 5 * 60_000, fixedDelay = 30 * 60_000)
+    public void autoDraft() {
+        try {
+            long waiting = emails.findAllByOrderByIdDesc().stream()
+                    .filter(x -> x.getStatus() == OutreachStatus.DRAFT || x.getStatus() == OutreachStatus.DRAFTING).count();
+            if (waiting < 60) {
+                int n = draftAll();
+                if (n > 0) log.info("Auto-draft: writing {} emails for you to read", n);
+            }
+        } catch (Exception e) {
+            log.warn("Auto-draft failed: {}", e.getMessage());
+        }
+    }
+
     public int draftAll() {
         java.util.Set<Long> done = new java.util.HashSet<>();
         java.util.Set<String> addressed = new java.util.HashSet<>();

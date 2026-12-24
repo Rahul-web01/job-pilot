@@ -623,12 +623,14 @@ async function doJob(run, j) {
     lastTabOf.delete(j.id);
     const close = async () => { for (const id of new Set([tab.id, last])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } } };
     if (result === 'login') {
-      signInHosts.add(hostOf(j.applyUrl));
-      // sites where you have (or will make) your own account: the tab stays open for you to sign in
+      const host = hostOf(j.applyUrl);
+      signInHosts.add(host);
+      // the job stays waiting (not given up): once you've signed in to that site in your own Chrome window, the next
+      // round applies to all its jobs. The tab is closed so nothing piles up or pops up.
       await giveUp(j.id);
-      try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(last)).url }) }); } catch (e) { /* ignore */ }
-      await log(`${j.company}: needs you to sign in or create an account. I left that tab open: sign in there, then press "Do this tab".`, 'warn');
-      return 'needs-you';
+      await log(`${host}: wants you signed in before applying. Sign in to ${host} once in your own Chrome window; I'll apply to its jobs from then on.`, 'warn');
+      await close();
+      return 'later';
     }
     if ((result === 'needs-you' || result === 'filled') && (!(await online()) || await errorPage(last)) && (j.netRetries || 0) < 3) {
       j.netRetries = (j.netRetries || 0) + 1;
