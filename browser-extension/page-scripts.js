@@ -440,7 +440,15 @@ function clickApply() {
   const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
   // "Apply Now →": arrows and icons around the words don't count
-  const label = el => (el.innerText || el.getAttribute('aria-label') || '').replace(/[‘’]/g, "'").replace(/[^\w\s'&.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const label = el => (el.innerText || el.getAttribute('aria-label') || el.textContent || '').replace(/[‘’]/g, "'").replace(/[^\w\s'&.-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Shine marks its Apply button; it's switched off ("inert") until the page has finished loading
+  const marked = deepAll('[data-apply-trigger="true"]').find(visible);
+  if (marked) {
+    if (marked.closest('[inert]') || marked.disabled) return null; // not ready yet: asked again in a few seconds
+    marked.scrollIntoView({ block: 'center' });
+    marked.click();
+    return label(marked) || 'Apply Now';
+  }
   // most specific first: a pop-up's "I'm ready to apply" beats the page's own "Apply now" behind it
   const ranked = [
     /^i'?m ready to apply$|^continue to apply(lication)?$|^proceed to apply(lication)?$/i,

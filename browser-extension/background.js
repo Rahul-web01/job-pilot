@@ -291,7 +291,7 @@ async function runTab(tabId, jobId, opts, name) {
       // Wellfound opens its form only on a real click: made through Chrome's debugging interface (a bar shows briefly)
       if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) pressed = await realClickApply(tabId);
       if (!pressed) pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
-      for (let w = 0; !pressed && w < 3; w++) { // a page still drawing its buttons
+      for (let w = 0; !pressed && w < 6; w++) { // a page still drawing its buttons
         await sleep(3000);
         pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
       }
