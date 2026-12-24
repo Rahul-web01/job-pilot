@@ -439,7 +439,8 @@ function clickApply() {
   // looks inside "shadow" components too
   const deepAll = sel => { const out = []; const walk = root => { out.push(...root.querySelectorAll(sel)); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); }; walk(document); return out; };
   const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-  const label = el => (el.innerText || el.getAttribute('aria-label') || '').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  // "Apply Now →": arrows and icons around the words don't count
+  const label = el => (el.innerText || el.getAttribute('aria-label') || '').replace(/[‘’]/g, "'").replace(/[^\w\s'&.-]+/g, ' ').replace(/\s+/g, ' ').trim();
   // most specific first: a pop-up's "I'm ready to apply" beats the page's own "Apply now" behind it
   const ranked = [
     /^i'?m ready to apply$|^continue to apply(lication)?$|^proceed to apply(lication)?$/i,

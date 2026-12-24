@@ -274,7 +274,7 @@ async function runTab(tabId, jobId, opts, name) {
     }
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
-    const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');
+    const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\//.test((await chrome.tabs.get(tabId)).url || '');
     for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
