@@ -182,6 +182,7 @@ async function workWindow() {
   if (workWindowId != null) { try { await chrome.windows.get(workWindowId); return workWindowId; } catch (e) { workWindowId = null; } }
   const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized' });
   workWindowId = w.id;
+  try { await chrome.windows.update(w.id, { state: 'minimized' }); } catch (e) { /* fine */ } // some desktops ignore it the first time
   starterTab = w.tabs && w.tabs[0] ? w.tabs[0].id : null;
   await chrome.storage.session.set({ workWindowId });
   return workWindowId;
@@ -192,6 +193,10 @@ async function workTab(url) {
   try { t = await chrome.tabs.create({ windowId: await workWindow(), url, active: false }); }
   catch (e) { t = await chrome.tabs.create({ url, active: false }); }
   ourTabs.add(t.id);
+  try { // keep JobPilot's window out of your way, unless you opened it yourself to watch
+    const w = await chrome.windows.get(t.windowId);
+    if (t.windowId === workWindowId && !w.focused && w.state !== 'minimized') await chrome.windows.update(w.id, { state: 'minimized' });
+  } catch (e) { /* fine */ }
   if (starterTab != null) { try { await chrome.tabs.remove(starterTab); } catch (e) { /* gone */ } starterTab = null; }
   rememberWorkUrl(url);
   return t;
@@ -223,6 +228,16 @@ chrome.tabs.onCreated.addListener(tab => {
   if (backgroundRun && tab.openerTabId != null && ourTabs.has(tab.openerTabId)) {
     ourTabs.add(tab.id);
     setTimeout(keepYourTabInFront, 300);
+    // a form that opens a new window: move its tab into JobPilot's minimized window, or minimize that window
+    setTimeout(async () => {
+      try {
+        if (workWindowId == null || tab.windowId === workWindowId) return;
+        const opener = await chrome.tabs.get(tab.openerTabId).catch(() => null);
+        if (opener && opener.windowId !== workWindowId) return; // a tab of yours
+        try { await chrome.tabs.move(tab.id, { windowId: workWindowId, index: -1 }); }
+        catch (e) { await chrome.windows.update(tab.windowId, { state: 'minimized' }); }
+      } catch (e) { /* gone */ }
+    }, 200);
   }
 });
 
@@ -237,9 +252,7 @@ async function runTab(tabId, jobId, opts, name) {
     try {
       const u = (await chrome.tabs.get(tabId)).url || (await chrome.tabs.get(tabId)).pendingUrl || '';
       if (opts.background && /wellfound\.com/.test(u)) {
-        await chrome.windows.create({ tabId, focused: false, state: 'normal', width: 1000, height: 800, left: 40, top: 40 });
-        await keepYourTabInFront();
-        if (yourTab != null) { try { await chrome.windows.update((await chrome.tabs.get(yourTab)).windowId, { focused: true }); } catch (e) { /* fine */ } }
+        // stays in JobPilot's minimized window: nothing pops up in front of you
       }
     } catch (e) { /* stay where it is */ }
     await waitForLoad(tabId);
@@ -611,7 +624,6 @@ async function doJob(run, j) {
     const close = async () => { for (const id of new Set([tab.id, last])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } } };
     if (result === 'login') {
       signInHosts.add(hostOf(j.applyUrl));
-      try { await chrome.windows.update(tab.windowId, { state: 'normal', focused: true }); await chrome.tabs.update(last, { active: true }); } catch (e) { /* fine */ }
       // sites where you have (or will make) your own account: the tab stays open for you to sign in
       await giveUp(j.id);
       try { await api(`/api/ext/jobs/${j.id}/needs-login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: (await chrome.tabs.get(last)).url }) }); } catch (e) { /* ignore */ }

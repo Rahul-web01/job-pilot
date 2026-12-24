@@ -22,7 +22,8 @@ import javax.naming.directory.InitialDirContext;
  */
 public final class MailboxCheck {
 
-    public enum Result { EXISTS, MISSING, UNKNOWN }
+    /** CATCH_ALL: the company accepts mail for every address, so it doesn't bounce (but may not reach a person). */
+    public enum Result { EXISTS, MISSING, CATCH_ALL, UNKNOWN }
 
     private static final Map<String, Result> CACHE = new ConcurrentHashMap<>();
     private static final int TIMEOUT_MS = 8000;
@@ -52,7 +53,7 @@ public final class MailboxCheck {
                 int fake = say(out, in, "RCPT TO:<jp" + Long.toString(System.nanoTime(), 36) + "x@" + domain + ">");
                 say(out, in, "QUIT");
                 if (real == 550 || real == 551 || real == 553) return fake >= 500 || real != fake ? Result.MISSING : Result.UNKNOWN;
-                if (real == 250 || real == 251) return fake >= 500 ? Result.EXISTS : Result.UNKNOWN; // catch-all says yes to all
+                if (real == 250 || real == 251) return fake >= 500 ? Result.EXISTS : (fake == 250 || fake == 251) ? Result.CATCH_ALL : Result.UNKNOWN;
                 return Result.UNKNOWN;
             } catch (Exception e) {
                 // try the next mail server

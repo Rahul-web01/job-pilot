@@ -14,10 +14,6 @@
     <div class="row">
       <form method="post" action="/outreach/find-all"><button type="submit">Scrape Email</button></form>
       <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all found</button></form>
-      <button type="button" id="read-all" th:if="${!drafts.isEmpty()}"
-        onclick="document.querySelectorAll('details.draft-card').forEach(d => d.open = true); document.getElementById('send-all').disabled = false; this.textContent = 'All drafts open: read them, then Send all'; document.querySelector('details.draft-card')?.scrollIntoView({behavior: 'smooth'});">Read all</button>
-      <form method="post" action="/outreach/send-all"><button type="submit" id="send-all" th:disabled="${!drafts.isEmpty()}" title="Press Read all first"
-        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter?')|">Send all the emails at once</button></form>
     </div>
     <p class="muted" th:text="${sentToday} + ' of ' + ${limit} + ' sent today. Emails go 4 seconds apart; each address gets one email.'"></p>
   </section>
@@ -58,6 +54,14 @@
 
   <section class="panel">
     <h2>Drafts <span class="count" th:text="${drafts.size()}">0</span></h2>
+    <div class="row" th:if="${!drafts.isEmpty()}">
+      <button type="button" id="read-all" th:if="${!drafts.isEmpty()}"
+        onclick="document.querySelectorAll('details.draft-card').forEach(d => d.open = true); document.getElementById('send-all').disabled = false; this.textContent = 'All drafts open: read them, then Send all'; document.querySelector('details.draft-card')?.scrollIntoView({behavior: 'smooth'});">Read all</button>
+      <form method="post" action="/outreach/send-all"><button type="submit" id="send-all" th:disabled="${!drafts.isEmpty()}" title="Press Read all first"
+        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter?')|">Send all the emails at once</button></form>
+      <form method="post" action="/outreach/clean"><button type="submit" class="ghost" title="Asks each address's mail server if it exists (nothing is sent) and deletes drafts to ones that don't">Remove wrong emails</button></form>
+    </div>
+    <p class="flash" th:if="${sendAllNote != null}" th:text="${sendAllNote}"></p>
 
     <p class="muted" th:if="${bouncedCount > 0}" th:text="${bouncedCount} + ' emails bounced (address doesn\'t exist): discarded, and those addresses are never used again.'"></p>
     <p class="muted" th:if="${drafts.isEmpty()}">No drafts. Open a job on the <a href="/">Board</a> or <a href="/apply">Apply</a> tab to start one.</p>

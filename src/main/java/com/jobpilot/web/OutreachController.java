@@ -69,6 +69,7 @@ public class OutreachController {
                 && e.getError() != null && e.getError().startsWith("Bounced");
         model.addAttribute("drafts", all.stream().filter(e -> (e.getStatus() == OutreachStatus.DRAFT
                 || e.getStatus() == OutreachStatus.DRAFTING || e.getStatus() == OutreachStatus.FAILED) && !bounced.test(e)).toList());
+        model.addAttribute("sendAllNote", outreach.sendAllNote());
         model.addAttribute("bouncedCount", all.stream().filter(bounced).count());
         model.addAttribute("followUps", all.stream().filter(outreach::followUpDue).toList());
         model.addAttribute("sent", all.stream().filter(e -> e.getStatus() == OutreachStatus.SENT
@@ -117,16 +118,27 @@ public class OutreachController {
         return "redirect:/outreach";
     }
 
+    /** Deletes drafts to addresses whose mail server says they don't exist (nothing is sent), in the background. */
+    @PostMapping("/outreach/clean")
+    public String clean(RedirectAttributes flash) {
+        Thread.ofVirtual().name("clean-drafts").start(() -> {
+            int n = outreach.cleanDrafts();
+            org.slf4j.LoggerFactory.getLogger(OutreachController.class).info("Removed {} drafts to addresses that don't exist", n);
+        });
+        flash.addFlashAttribute("message", "Checking every draft's address with its mail server. Drafts to addresses that don't exist are deleted. Refresh in a minute.");
+        return "redirect:/outreach";
+    }
+
     @PostMapping("/outreach/send-all")
     public String sendAll(RedirectAttributes flash) {
         int n = outreach.sendAll();
         Profile p = profiles.get();
-        String why = n > 0 ? "Sending " + n + " emails, 4 seconds apart. Refresh to watch them move to Sent."
+        String why = n > 0 ? "Checking all " + n + " drafts with their mail servers (wrong addresses are deleted), then sending the good ones 4 seconds apart. Refresh to watch."
                 : n < 0 ? "Emails are already being sent. Refresh in a minute to see them move to Sent."
                 : !p.canSendEmail() ? "Add your Gmail address and App Password on the Profile tab first."
                 : outreach.sentToday() >= p.getDailySendLimitOrDefault() ? "Today's limit of " + p.getDailySendLimitOrDefault()
                         + " is reached. Raise it on the Profile tab or send the rest tomorrow."
-                : "No drafts to published addresses. Drafts to guessed inboxes (careers@, hr@) are skipped because most of them bounce; send one yourself from its job page if you're sure.";
+                : "No drafts to send.";
         flash.addFlashAttribute(n > 0 || n < 0 ? "message" : "error", why);
         return "redirect:/outreach";
     }

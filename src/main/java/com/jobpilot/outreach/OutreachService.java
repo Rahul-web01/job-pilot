@@ -281,39 +281,92 @@ public class OutreachService {
      * Sends every draft you've reviewed, a few seconds apart, up to today's limit, in the background.
      * Returns how many will go out now.
      */
+    /** What the last Send all did, for the Outreach page. */
+    private volatile String sendAllNote;
+
+    public String sendAllNote() {
+        return sendAllNote;
+    }
+
+    /**
+     * Asks each draft's mail server whether the address exists (nothing is sent): drafts to addresses that don't exist
+     * are deleted with their contact; guessed addresses the server confirms become trusted. Returns how many were removed.
+     */
+    public int cleanDrafts() {
+        int removed = 0;
+        for (OutreachEmail x : emails.findAllByOrderByIdDesc()) {
+            if (x.getStatus() != OutreachStatus.DRAFT) continue;
+            MailboxCheck.Result r = MailboxCheck.check(x.getToEmail());
+            if (r == MailboxCheck.Result.MISSING || Domains.jobSiteAddress(x.getToEmail())) {
+                emails.delete(x);
+                contacts.findByEmailIgnoreCase(x.getToEmail()).forEach(contacts::delete);
+                removed++;
+            } else if (r == MailboxCheck.Result.EXISTS && x.getContactId() != null) {
+                contacts.findById(x.getContactId()).filter(c -> c.getSource() == ContactSource.GUESSED).ifPresent(c -> {
+                    c.setSource(ContactSource.VERIFIED);
+                    c.setConfidence(ContactSource.VERIFIED.getConfidence());
+                    contacts.save(c);
+                });
+            }
+        }
+        return removed;
+    }
+
+    /** A draft Send all may send: a published or confirmed address, or one at a company that accepts every address. */
+    private boolean safeToSend(OutreachEmail x) {
+        boolean guessed = x.getContactId() != null && contacts.findById(x.getContactId())
+                .map(c -> c.getSource() == ContactSource.GUESSED).orElse(false);
+        if (!guessed) return true;
+        MailboxCheck.Result r = MailboxCheck.check(x.getToEmail());
+        return r == MailboxCheck.Result.EXISTS || r == MailboxCheck.Result.CATCH_ALL;
+    }
+
     public int sendAll() {
         Profile p = profiles.get();
-        java.util.List<Long> ids = emails.findAllByOrderByIdDesc().stream()
-                .filter(x -> x.getStatus() == OutreachStatus.DRAFT)
-                .filter(x -> x.getContactId() == null || contacts.findById(x.getContactId())
-                        .map(c -> c.getSource() != ContactSource.GUESSED).orElse(false))
-                .map(OutreachEmail::getId)
-                .limit(Math.max(0, p.getDailySendLimitOrDefault() - sentToday()))
-                .toList();
+        long drafts = emails.findAllByOrderByIdDesc().stream().filter(x -> x.getStatus() == OutreachStatus.DRAFT).count();
         if (sending.get()) {
             return -1;
         }
-        if (ids.isEmpty() || !p.canSendEmail() || !sending.compareAndSet(false, true)) {
+        if (drafts == 0 || !p.canSendEmail() || sentToday() >= p.getDailySendLimitOrDefault() || !sending.compareAndSet(false, true)) {
             return 0;
         }
+        sendAllNote = "Checking each address with its mail server, then sending…";
         Thread.ofVirtual().name("send-all").start(() -> {
+            int sent = 0, failed = 0, held = 0, removed = 0;
             try {
+                removed = cleanDrafts();
+                java.util.List<OutreachEmail> ready = emails.findAllByOrderByIdDesc().stream()
+                        .filter(x -> x.getStatus() == OutreachStatus.DRAFT).toList();
+                java.util.List<Long> ids = new java.util.ArrayList<>();
+                for (OutreachEmail x : ready) {
+                    if (safeToSend(x)) ids.add(x.getId()); else held++;
+                }
+                ids = ids.subList(0, (int) Math.min(ids.size(), Math.max(0, p.getDailySendLimitOrDefault() - sentToday())));
                 for (Long id : ids) {
                     try {
                         send(id);
+                        sent++;
+                        sendAllNote = "Sending… " + sent + " sent so far.";
                         Thread.sleep(4000); // a short gap: a burst of cold email gets Gmail accounts flagged
                     } catch (InterruptedException ie) {
                         return;
                     } catch (Exception ex) {
+                        failed++;
                         log.warn("Sending email {} failed: {}", id, ex.getMessage());
-                        if (String.valueOf(ex.getMessage()).contains("today's limit")) return;
+                        if (String.valueOf(ex.getMessage()).contains("today's limit")) break;
+                        if (String.valueOf(ex.getMessage()).contains("Couldn't reach Gmail")) { // a network blip: one retry
+                            try { Thread.sleep(15000); send(id); sent++; failed--; } catch (Exception again) { /* stays failed */ }
+                        }
                     }
                 }
             } finally {
+                sendAllNote = "Last Send all: " + sent + " sent" + (failed > 0 ? ", " + failed + " failed" : "")
+                        + (removed > 0 ? ", " + removed + " drafts deleted (address doesn't exist)" : "")
+                        + (held > 0 ? ", " + held + " kept (their mail server wouldn't say if the address exists)" : "") + ".";
                 sending.set(false);
             }
         });
-        return ids.size();
+        return (int) drafts;
     }
 
     private MailService.Attachment resumeAttachment(Job job, Profile p) {
