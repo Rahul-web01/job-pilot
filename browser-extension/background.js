@@ -759,6 +759,14 @@ async function resumeRun() {
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
+    if (msg.type === 'showWork') { // the popup's "Show JobPilot's window": bring it on screen for you to watch
+      if (workWindowId == null) workWindowId = (await chrome.storage.session.get('workWindowId')).workWindowId ?? null;
+      try {
+        await chrome.windows.update(workWindowId, { state: 'normal', focused: true, drawAttention: true });
+        reply({ ok: true });
+      } catch (e) { reply({ ok: false }); } // no work window right now: nothing is running
+      return;
+    }
     if (msg.type === 'stopAll') {
       reply({ ok: true });
       stopNow(true);

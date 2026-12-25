@@ -140,3 +140,10 @@ $('applied').onclick = async () => {
 };
 
 init();
+
+// bring JobPilot's own (minimized) work window on screen
+document.getElementById('showWork').addEventListener('click', async () => {
+  const res = await chrome.runtime.sendMessage({ type: 'showWork' });
+  if (res && res.ok) window.close();
+  else document.getElementById('showWork').textContent = 'Nothing is running right now';
+});
