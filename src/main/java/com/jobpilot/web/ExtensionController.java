@@ -322,6 +322,7 @@ public class ExtensionController {
     public Map<String, String> addLog(@RequestHeader(value = HEADER, required = false) String header, @RequestBody LogLine line) {
         check(header);
         if (line.line() != null) {
+            SignInNotice.seen(line.line().strip());
             runLog.addLast(java.time.LocalTime.now().withNano(0) + " " + line.line().strip().substring(0, Math.min(400, line.line().strip().length())));
             while (runLog.size() > 300) {
                 runLog.pollFirst();

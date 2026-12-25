@@ -218,6 +218,21 @@ async function closeLeftoverWork() {
   if (closed) await log(`Chrome reopened ${closed} of my old tabs at start-up: closed them. My work runs in a minimized window.`);
 }
 
+/**
+ * You opened Chrome (clicked its icon) while JobPilot's minimized work window was the only window: Chrome brings that
+ * one up instead of a window of yours. Give you a normal window of your own right away, and put the work window back.
+ */
+chrome.windows.onFocusChanged.addListener(async id => {
+  try {
+    if (workWindowId == null || id !== workWindowId) return;
+    const yours = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter(w => w.id !== workWindowId);
+    if (yours.length) { await chrome.windows.update(yours[0].id, { focused: true }); }
+    else { await chrome.windows.create({ focused: true, state: 'maximized' }); }
+    await chrome.windows.update(workWindowId, { state: 'minimized' });
+  } catch (e) { /* fine */ }
+});
+// Chrome's icon clicked with no window of yours open, while the work window exists: same thing
+
 /** JobPilot works in its own minimized window, so it never switches your tabs: you stay free to use Chrome. */
 async function keepYourTabInFront() { /* nothing: your tabs are yours */ }
 
@@ -233,7 +248,7 @@ chrome.tabs.onCreated.addListener(tab => {
         const opener = await chrome.tabs.get(tab.openerTabId).catch(() => null);
         if (opener && opener.windowId !== workWindowId) return; // a tab of yours
         try { await chrome.tabs.move(tab.id, { windowId: workWindowId, index: -1 }); }
-        catch (e) { await chrome.windows.update(tab.windowId, { state: 'minimized' }); }
+        catch (e) { const w = await chrome.windows.get(tab.windowId, { populate: true }); if (w.tabs.every(x => ourTabs.has(x.id))) await chrome.windows.update(tab.windowId, { state: 'minimized' }); }
       } catch (e) { /* gone */ }
     }, 200);
   }

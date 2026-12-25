@@ -37,6 +37,11 @@
   </form>
 </section>
 
+<div class="flash" th:if="${!#lists.isEmpty(signInSites)}" style="background:#fff4e0;border:1px solid #e0a030;padding:10px 14px;border-radius:8px;margin:10px 0">
+  <b>Sign in needed:</b> <span th:text="${#strings.listJoin(signInSites, ', ')}">shine.com</span> signed you out, so its jobs are waiting.
+  Open <span th:each="s,i : ${signInSites}"><a th:href="'https://www.' + ${s.replaceFirst('^www\\.', '')}" target="_blank" th:text="${s}">site</a><span th:unless="${i.last}">, </span></span>
+  in Chrome, sign in, then press <b>Apply all</b>.
+</div>
 <section class="stats">
   <div class="stat"><span class="num" th:text="${total}">0</span><span>Jobs found</span></div>
   <div class="stat" title="Application forms submitted today. Goal: 40 a day"><span class="num" th:text="${appliedToday} + ' / 40'">0</span><span>Applied today</span></div>

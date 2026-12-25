@@ -92,6 +92,7 @@ public class DashboardController {
         // today's applications: forms submitted plus HR emails sent (goal: 40 a day)
         long emailsToday = outreachEmails.findAllByOrderByIdDesc().stream()
                 .filter(e -> e.getSentAt() != null && e.getSentAt().isAfter(midnight) && e.getFollowUpOfId() == null).count();
+        model.addAttribute("signInSites", SignInNotice.sites());
         model.addAttribute("appliedToday", jobs.countByFormAppliedAtAfter(midnight));
         model.addAttribute("emailsToday", emailsToday);
         return "board";
