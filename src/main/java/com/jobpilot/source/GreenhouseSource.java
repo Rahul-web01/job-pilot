@@ -53,7 +53,7 @@ public class GreenhouseSource implements JobSource {
                         JsonNode full = http.get().uri("https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{id}", board, id)
                                 .retrieve().body(JsonNode.class);
                         if (full != null) content = Json.text(full, "content");
-                    } catch (Exception e) {
+                    } catch (org.springframework.web.client.RestClientException e) {
                         log.debug("Greenhouse job {} details failed: {}", id, e.getMessage());
                     }
                     String company = cleanCompany(Json.text(j, "company_name"));
@@ -68,7 +68,7 @@ public class GreenhouseSource implements JobSource {
                             Json.htmlToText(content, true),
                             Json.parseInstant(Json.text(j, "first_published"))));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Greenhouse board '{}' failed: {}", board, e.getMessage());
             }
         });

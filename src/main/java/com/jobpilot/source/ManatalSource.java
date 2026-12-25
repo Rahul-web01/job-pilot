@@ -138,7 +138,7 @@ public class ManatalSource implements JobSource {
                     if (root.path("next").isNull() || root.path("next").isMissingNode()) {
                         break;
                     }
-                } catch (Exception e) {
+                } catch (org.springframework.web.client.RestClientException e) {
                     log.debug("Manatal age lookup {} failed: {}", url, e.getMessage());
                     break;
                 }
@@ -159,7 +159,7 @@ public class ManatalSource implements JobSource {
             if (name != null && !name.isBlank() && !name.strip().matches("(?i)(jobs?|careers?|career page|hiring|openings)")) {
                 return name.strip();
             }
-        } catch (Exception e) {
+        } catch (org.springframework.web.client.RestClientException e) {
             log.debug("Manatal company '{}' name lookup failed: {}", company, e.getMessage());
         }
         return prettySlug(company);

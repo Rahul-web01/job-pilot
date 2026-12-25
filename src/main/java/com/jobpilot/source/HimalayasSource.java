@@ -56,16 +56,15 @@ public class HimalayasSource implements JobSource {
                     if (found.size() < 20) {
                         break;
                     }
-                } catch (Exception e) {
+                } catch (org.springframework.web.client.RestClientException e) {
                     log.warn("Himalayas search '{}' failed: {}", title, e.getMessage());
                     if (String.valueOf(e.getMessage()).startsWith("429")) {
                         break titles; // rate limit: keep what we have, try again next search
                     }
-                    if (e instanceof InterruptedException) {
-                        Thread.currentThread().interrupt();
-                        break titles;
-                    }
                     break;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break titles;
                 }
             }
         }

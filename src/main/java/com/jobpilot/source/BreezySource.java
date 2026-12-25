@@ -42,7 +42,7 @@ public class BreezySource implements JobSource {
                 if (root != null) {
                     out.addAll(parse(root, company));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Breezy company '{}' failed: {}", company, e.getMessage());
             }
         });
@@ -69,7 +69,7 @@ public class BreezySource implements JobSource {
             Instant posted = null;
             try {
                 posted = Json.text(j, "published_date") == null ? null : Instant.parse(Json.text(j, "published_date"));
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 // no date: not judged by age
             }
             String salary = Json.text(j, "salary");

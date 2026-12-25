@@ -119,7 +119,7 @@ public class IndiaBoardsSource implements JobSource {
     private static Document get(String url) {
         try {
             return Jsoup.connect(url).userAgent(UA).timeout(20000).followRedirects(true).ignoreHttpErrors(false).get();
-        } catch (Exception e) {
+        } catch (java.io.IOException | org.springframework.web.client.RestClientException e) {
             log.debug("{} failed: {}", url, e.getMessage());
             return null;
         }
@@ -150,7 +150,7 @@ public class IndiaBoardsSource implements JobSource {
                         : months >= 12 ? "Experience required: minimum " + (months / 12) + " years\n\n" : "Experience: 0-1 years\n\n";
                 Instant posted = Json.parseInstant(Json.text(j, "datePosted"));
                 if (title != null) return new JobPosting(source, id, null, company, title, place, url, expText + (desc == null ? "" : desc), posted);
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 // not job data: try the next block
             }
         }

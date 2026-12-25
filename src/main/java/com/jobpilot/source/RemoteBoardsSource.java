@@ -62,7 +62,7 @@ public class RemoteBoardsSource implements JobSource {
         Parallel.each(work, 10, r -> {
             try {
                 r.run();
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.debug("Remote feed failed: {}", e.getMessage());
             }
         });

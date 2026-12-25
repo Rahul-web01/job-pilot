@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Ranking · JobPilot')}"></head>
+<body>
+<header th:replace="~{fragments :: nav}"></header>
+<main class="page">
+  <h1>Ranking quality</h1>
+  <p>Label jobs as good or bad for you. Each ranking strategy is then scored by <b>precision@10</b>: of its 10
+    top-ranked labelled jobs, the share you called good. Labelled: <b th:text="${labelledCount}">0</b> (aim for 50).</p>
+  <table class="table">
+    <thead><tr><th>Strategy</th><th>Precision@10</th><th></th></tr></thead>
+    <tbody><tr th:each="r : ${results}"><td th:text="${r.strategy}">keyword</td><td th:text="${r.precision}">-</td>
+      <td th:text="${r.note}"></td></tr></tbody>
+  </table>
+  <h2>Jobs to label</h2>
+  <table class="table">
+    <tbody>
+    <tr th:each="j : ${toLabel}">
+      <td><a th:href="'/jobs/' + ${j.id}" th:text="${j.title}">Title</a> · <span th:text="${j.company}">Company</span></td>
+      <td th:text="${labels.get(j.id) == null} ? '' : (${labels.get(j.id)} ? 'Good' : 'Bad')"></td>
+      <td>
+        <form method="post" action="/ranking/label" style="display:inline"><input type="hidden" name="jobId" th:value="${j.id}">
+          <input type="hidden" name="good" value="true"><button type="submit">Good</button></form>
+        <form method="post" action="/ranking/label" style="display:inline"><input type="hidden" name="jobId" th:value="${j.id}">
+          <input type="hidden" name="good" value="false"><button type="submit">Bad</button></form>
+      </td>
+    </tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

@@ -18,6 +18,7 @@ public class HttpConfig {
         return RestClient.builder()
                 .requestFactory(factory)
                 .defaultHeader("User-Agent", "JobPilot/0.1 (personal job search)")
+                .requestInterceptor(new RetryInterceptor()) // temporary failures (429, 503, connection) retried with backoff
                 .build();
     }
 }

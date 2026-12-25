@@ -56,12 +56,12 @@ public class RipplingSource implements JobSource {
                             description = Json.htmlToText(Json.text(full.path("description"), "role"), false) + "\n\n"
                                     + Json.htmlToText(Json.text(full.path("description"), "company"), false);
                         }
-                    } catch (Exception e) {
+                    } catch (org.springframework.web.client.RestClientException e) {
                         log.debug("Rippling detail {} failed: {}", Json.text(j, "uuid"), e.getMessage());
                     }
                     out.add(toPosting(j, company, description));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Rippling company '{}' failed: {}", company, e.getMessage());
             }
         });

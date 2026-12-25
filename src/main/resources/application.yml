@@ -19,6 +19,15 @@ spring:
     hibernate:
       ddl-auto: update
     open-in-view: false
+  flyway:
+    # the laptop's H2 file keeps Hibernate's schema updates; Postgres (profile "postgres") is migrated by Flyway
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
   thymeleaf:
     cache: false
   servlet:

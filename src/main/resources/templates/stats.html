@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Stats · JobPilot')}"></head>
+<body>
+<header th:replace="~{fragments :: nav}"></header>
+<main class="page">
+  <h1>Stats</h1>
+  <p th:if="${lastRun != null}">Last search: <b th:text="${lastRun.added}">0</b> new jobs in
+    <b th:text="${lastRun.seconds} + ' s'">0 s</b>, all sources fetched in parallel (each source has a 4-minute limit).
+    Raw numbers: <a href="/actuator/metrics/jobpilot.source.fetch">/actuator/metrics</a>. Ranking quality: <a href="/ranking">precision@10</a>.</p>
+  <p th:if="${lastRun == null}">No search has finished since JobPilot started.</p>
+  <table class="table">
+    <thead><tr><th>Source</th><th>Jobs kept</th><th>Avg fit score</th><th>Forms submitted</th><th>Needed you</th>
+      <th>Fill success</th><th>Last run: fetched / matched / new</th><th>Avg fetch time</th><th>Failures</th></tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td th:text="${r.source}">greenhouse</td>
+      <td th:text="${r.kept}">0</td>
+      <td th:text="${#numbers.formatDecimal(r.avgScore, 1, 0)}">0</td>
+      <td th:text="${r.submitted}">0</td>
+      <td th:text="${r.neededYou}">0</td>
+      <td th:text="${r.fillRate()}">-</td>
+      <td th:text="${r.fetched} + ' / ' + ${r.matched} + ' / ' + ${r.added}">0 / 0 / 0</td>
+      <td th:text="${r.avgFetchSeconds > 0} ? ${#numbers.formatDecimal(r.avgFetchSeconds, 1, 1)} + ' s' : '-'">-</td>
+      <td th:text="${r.failures}">0</td>
+    </tr>
+    </tbody>
+  </table>
+</main>
+</body>
+</html>

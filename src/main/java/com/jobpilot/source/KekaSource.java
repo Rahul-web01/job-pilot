@@ -56,7 +56,7 @@ public class KekaSource implements JobSource {
                 if (root != null) {
                     out.addAll(parse(root, company));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Keka company '{}' failed: {}", company, e.getMessage());
             }
         });

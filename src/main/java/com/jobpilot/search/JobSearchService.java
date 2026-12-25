@@ -28,7 +28,18 @@ public class JobSearchService {
     private static final Logger log = LoggerFactory.getLogger(JobSearchService.class);
 
     /** perSource value = {fetched, matched, new} */
-    public record RunSummary(Instant finishedAt, Map<String, int[]> perSource, int added) {
+    public record RunSummary(Instant finishedAt, Map<String, int[]> perSource, int added, long seconds) {
+    }
+
+    /** A source that takes longer than this is abandoned for this run, so one slow site never holds up the rest. */
+    static final java.time.Duration SOURCE_TIMEOUT = java.time.Duration.ofMinutes(4);
+
+    /** Metrics (Micrometer): time per source, jobs fetched / matched / new, failures. See /actuator/metrics. */
+    private io.micrometer.core.instrument.MeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMeters(io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
     }
 
     private final List<JobSource> sources;
@@ -135,6 +146,7 @@ public class JobSearchService {
             Profile profile = profiles.get();
             Map<String, int[]> perSource = java.util.Collections.synchronizedMap(new LinkedHashMap<>());
             int[] addedAll = { 0 };
+            long searchStarted = System.nanoTime();
             // every source at once: each one's jobs are saved (and shortlisted) as soon as it finishes
             try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 for (JobSource source : sources) {
@@ -142,10 +154,23 @@ public class JobSearchService {
                         long started = System.currentTimeMillis();
                         int[] counts = new int[3];
                         List<JobPosting> postings;
+                        var timer = io.micrometer.core.instrument.Timer.start(meters);
+                        var fetch = java.util.concurrent.CompletableFuture.supplyAsync(() -> source.fetch(profile),
+                                r -> Thread.ofVirtual().name("fetch-" + source.name()).start(r));
                         try {
-                            postings = source.fetch(profile);
-                        } catch (Exception e) {
-                            log.warn("{} failed: {}", source.name(), e.getMessage());
+                            postings = fetch.get(SOURCE_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
+                            timer.stop(meters.timer("jobpilot.source.fetch", "source", source.name(), "outcome", "ok"));
+                        } catch (java.util.concurrent.TimeoutException e) {
+                            fetch.cancel(true);
+                            timer.stop(meters.timer("jobpilot.source.fetch", "source", source.name(), "outcome", "timeout"));
+                            log.warn("{} took over {} min: skipped this run", source.name(), SOURCE_TIMEOUT.toMinutes());
+                            return;
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        } catch (java.util.concurrent.ExecutionException e) {
+                            timer.stop(meters.timer("jobpilot.source.fetch", "source", source.name(), "outcome", "error"));
+                            log.warn("{} failed: {}", source.name(), e.getCause() == null ? e.getMessage() : e.getCause().getMessage());
                             return;
                         }
                         counts[0] = postings.size();
@@ -174,13 +199,19 @@ public class JobSearchService {
                             }
                         }
                         perSource.put(source.name(), counts);
+                        meters.counter("jobpilot.source.jobs", "source", source.name(), "stage", "fetched").increment(counts[0]);
+                        meters.counter("jobpilot.source.jobs", "source", source.name(), "stage", "matched").increment(counts[1]);
+                        meters.counter("jobpilot.source.jobs", "source", source.name(), "stage", "new").increment(counts[2]);
                         log.info("{}: fetched {}, matched {}, new {} ({} s)", source.name(), counts[0], counts[1], counts[2],
                                 (System.currentTimeMillis() - started) / 1000);
                     });
                 }
             }
             int added = addedAll[0];
-            lastRun = new RunSummary(Instant.now(), perSource, added);
+            long seconds = (System.nanoTime() - searchStarted) / 1_000_000_000L;
+            meters.timer("jobpilot.search.total").record(java.time.Duration.ofSeconds(seconds));
+            log.info("Search finished: {} new jobs from {} sources in {} s", added, perSource.size(), seconds);
+            lastRun = new RunSummary(Instant.now(), perSource, added, seconds);
             finished = new SearchFinishedEvent(added);
         } catch (Exception e) {
             log.error("Job search failed", e);

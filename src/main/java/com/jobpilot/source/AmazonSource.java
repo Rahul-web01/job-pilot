@@ -55,7 +55,7 @@ public class AmazonSource implements JobSource {
                 if (root != null) {
                     parse(root).forEach(p -> out.putIfAbsent(p.sourceId(), p));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Amazon search '{}' failed: {}", q, e.getMessage());
             }
         }
@@ -94,7 +94,7 @@ public class AmazonSource implements JobSource {
     static Instant posted(String s) {
         try {
             return s == null ? null : LocalDate.parse(s.replaceAll("\\s+", " ").strip(), POSTED).atStartOfDay().toInstant(ZoneOffset.UTC);
-        } catch (Exception e) {
+        } catch (org.springframework.web.client.RestClientException e) {
             return null;
         }
     }

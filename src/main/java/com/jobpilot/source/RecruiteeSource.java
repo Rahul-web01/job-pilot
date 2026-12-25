@@ -51,7 +51,7 @@ public class RecruiteeSource implements JobSource {
                 if (root != null) {
                     out.addAll(parse(root, company));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Recruitee company '{}' failed: {}", company, e.getMessage());
             }
         });
@@ -83,7 +83,7 @@ public class RecruiteeSource implements JobSource {
     static Instant date(String s) {
         try {
             return s == null ? null : LocalDateTime.parse(s, WHEN).toInstant(ZoneOffset.UTC);
-        } catch (Exception e) {
+        } catch (org.springframework.web.client.RestClientException e) {
             return null;
         }
     }

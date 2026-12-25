@@ -66,7 +66,7 @@ public class LeverSource implements JobSource {
                             full.toString().trim(),
                             created > 0 ? Instant.ofEpochMilli(created) : null));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Lever company '{}' failed: {}", company, e.getMessage());
             }
         });

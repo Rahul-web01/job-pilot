@@ -112,7 +112,7 @@ public class Profile {
     private Instant resumeUploadedAt;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String resumeText;
 
     // ---- Sending outreach emails (your own Gmail) ----

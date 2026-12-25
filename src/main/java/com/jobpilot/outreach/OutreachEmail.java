@@ -37,7 +37,7 @@ public class OutreachEmail {
     private String subject;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String body;
 
     @Enumerated(EnumType.STRING)

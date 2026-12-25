@@ -47,7 +47,7 @@ public class Job {
     private String url;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String description;
 
     private Instant postedAt;
@@ -75,11 +75,11 @@ public class Job {
     private String tailorMessage;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String tailoredSummary;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String coverLetter;
 
     private Instant tailoredAt;
@@ -110,7 +110,7 @@ public class Job {
     private String answersMessage;
 
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String answerSheet;
 
     public Long getId() { return id; }

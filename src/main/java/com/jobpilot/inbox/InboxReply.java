@@ -35,14 +35,14 @@ public class InboxReply {
     @Column(length = 500)
     private String subject;
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String body;
     private Instant receivedAt;
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "varchar(30)")
     private ReplyKind kind;
     @Lob
-    @Column(columnDefinition = "CLOB")
+    @Column(columnDefinition = "text")
     private String draft;
     @Enumerated(EnumType.STRING)
     @Column(columnDefinition = "varchar(20)")

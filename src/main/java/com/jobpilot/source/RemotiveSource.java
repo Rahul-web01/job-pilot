@@ -54,7 +54,7 @@ public class RemotiveSource implements JobSource {
                             Json.htmlToText(Json.text(j, "description"), false),
                             Json.parseInstant(Json.text(j, "publication_date"))));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Remotive search '{}' failed: {}", search, e.getMessage());
             }
         }

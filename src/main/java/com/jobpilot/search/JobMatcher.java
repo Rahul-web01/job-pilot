@@ -90,7 +90,7 @@ public class JobMatcher {
         String text = title + "\n" + lower(p.description());
         List<String> matched = new ArrayList<>();
         for (String skill : skills) {
-            if (containsWord(text, lower(skill))) {
+            if (skillMentioned(text, lower(skill))) {
                 matched.add(skill);
             }
         }
@@ -397,6 +397,36 @@ public class JobMatcher {
     }
 
     /** Whole-word match, so "java" does not match "javascript". */
+    /** Other ways job posts write the same skill, so "Spring Boot" in your profile also matches "Spring" or "SpringBoot". */
+    static final java.util.Map<String, List<String>> SYNONYMS = java.util.Map.ofEntries(
+            java.util.Map.entry("spring boot", List.of("springboot", "spring")),
+            java.util.Map.entry("spring", List.of("spring boot", "springboot")),
+            java.util.Map.entry("javascript", List.of("js", "ecmascript", "es6")),
+            java.util.Map.entry("typescript", List.of("ts")),
+            java.util.Map.entry("node.js", List.of("nodejs", "node js", "node")),
+            java.util.Map.entry("react", List.of("react.js", "reactjs")),
+            java.util.Map.entry("postgresql", List.of("postgres", "psql")),
+            java.util.Map.entry("kubernetes", List.of("k8s")),
+            java.util.Map.entry("rest api", List.of("restful", "rest apis", "rest")),
+            java.util.Map.entry("microservices", List.of("micro services", "microservice")),
+            java.util.Map.entry("machine learning", List.of("ml")),
+            java.util.Map.entry("aws", List.of("amazon web services")),
+            java.util.Map.entry("ci/cd", List.of("cicd", "continuous integration")),
+            java.util.Map.entry("hibernate", List.of("jpa")),
+            java.util.Map.entry("mysql", List.of("sql")));
+
+    static boolean skillMentioned(String text, String skill) {
+        if (containsWord(text, skill)) {
+            return true;
+        }
+        for (String alias : SYNONYMS.getOrDefault(skill, List.of())) {
+            if (containsWord(text, alias)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static boolean containsWord(String haystack, String word) {
         if (word.isBlank()) {
             return false;

@@ -92,7 +92,7 @@ public class SmartRecruitersSource implements JobSource {
                         break;
                     }
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("SmartRecruiters company '{}' failed: {}", company, e.getMessage());
             }
         });
@@ -135,7 +135,7 @@ public class SmartRecruitersSource implements JobSource {
                         wanted.putIfAbsent(id, j);
                     }
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("SmartRecruiters search '{}' failed: {}", keyword, e.getMessage());
             }
         });
@@ -151,7 +151,7 @@ public class SmartRecruitersSource implements JobSource {
                 if (full != null && full.has("uuid") && seen.add(Json.text(j, "id"))) {
                     out.add(parse(full, Json.text(j.path("company"), "identifier")));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.debug("SmartRecruiters job {} failed: {}", Json.text(j, "id"), e.getMessage());
             }
         });

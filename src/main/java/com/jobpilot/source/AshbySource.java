@@ -42,7 +42,7 @@ public class AshbySource implements JobSource {
                 if (root != null) {
                     out.addAll(parse(root, board));
                 }
-            } catch (Exception e) {
+            } catch (org.springframework.web.client.RestClientException e) {
                 log.warn("Ashby board '{}' failed: {}", board, e.getMessage());
             }
         });

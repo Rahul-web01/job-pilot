@@ -58,7 +58,7 @@ public class WorkableSource implements JobSource {
                     if (token == null || token.isBlank()) {
                         break;
                     }
-                } catch (Exception e) {
+                } catch (org.springframework.web.client.RestClientException e) {
                     log.warn("Workable search '{}' failed: {}", title, e.getMessage());
                     break;
                 }
