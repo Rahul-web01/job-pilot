@@ -193,10 +193,8 @@ async function workTab(url) {
   try { t = await chrome.tabs.create({ windowId: await workWindow(), url, active: false }); }
   catch (e) { t = await chrome.tabs.create({ url, active: false }); }
   ourTabs.add(t.id);
-  try { // keep JobPilot's window out of your way, unless you opened it yourself to watch
-    const w = await chrome.windows.get(t.windowId);
-    if (t.windowId === workWindowId && !w.focused && w.state !== 'minimized') await chrome.windows.update(w.id, { state: 'minimized' });
-  } catch (e) { /* fine */ }
+  // the work window is minimized once, when it's made; after that it's never minimized again, so when you open it
+  // (Chrome's window list) it stays open. (On Wayland Chrome can't tell whether you're looking at a window.)
   if (starterTab != null) { try { await chrome.tabs.remove(starterTab); } catch (e) { /* gone */ } starterTab = null; }
   rememberWorkUrl(url);
   return t;
