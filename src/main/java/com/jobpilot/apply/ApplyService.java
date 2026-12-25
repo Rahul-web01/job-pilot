@@ -173,7 +173,7 @@ public class ApplyService {
                 continue;
             }
             boolean ai = useAi && aiBudget > 0;
-            AnswerSheet.Item item = FormFiller.answerOne(profile, job, answerer,
+            AnswerSheet.Item item = ValueResolver.answerOne(profile, job, answerer,
                     ai ? (question, kind) -> aiAnswer(question, kind, job, profile) : null,
                     f.label(), f.kind() == null ? "text" : f.kind(), f.required(), f.options());
             if (item.kind() == AnswerSheet.Kind.AI) {

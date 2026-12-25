@@ -45,7 +45,7 @@ class QuestionAnswererTest {
     }
 
     private static String pick(QuestionAnswerer a, String label, String... options) {
-        return FormFiller.best(List.of(options), a.answer(label));
+        return ValueResolver.best(List.of(options), a.answer(label));
     }
 
     @Test
@@ -75,7 +75,7 @@ class QuestionAnswererTest {
                 "Yes, I am currently eligible to work in the country where this role is based.",
                 "No, I am not currently eligible to work in the country where this role is based.")).startsWith("Yes, I am");
         var start = a.answer("When are you available to start full-time?");
-        assertThat(FormFiller.all(List.of("Q4 2026 (October - December)", "Q1 2027 (January - March)",
+        assertThat(ValueResolver.all(List.of("Q4 2026 (October - December)", "Q1 2027 (January - March)",
                 "Q2 2027 (April - June)", "Q3 2027 (July - September)"), start)).containsExactly("Q3 2027 (July - September)");
         assertThat(pick(a, "Degree", "High School", "Associate's Degree", "Bachelor's Degree", "Master's Degree"))
                 .isEqualTo("Bachelor's Degree");
@@ -126,10 +126,10 @@ class QuestionAnswererTest {
 
     @Test
     void onlyOpenQuestionsGoToTheAi() {
-        assertThat(FormFiller.openQuestion("Why do you want to work at Rubrik?")).isTrue();
-        assertThat(FormFiller.openQuestion("Past Internship")).isTrue();
-        assertThat(FormFiller.openQuestion("Are you willing to relocate?")).isFalse();
-        assertThat(FormFiller.openQuestion("Codeforces Rating")).isFalse();
+        assertThat(ValueResolver.openQuestion("Why do you want to work at Rubrik?")).isTrue();
+        assertThat(ValueResolver.openQuestion("Past Internship")).isTrue();
+        assertThat(ValueResolver.openQuestion("Are you willing to relocate?")).isFalse();
+        assertThat(ValueResolver.openQuestion("Codeforces Rating")).isFalse();
     }
 
     @Test
@@ -182,7 +182,7 @@ class QuestionAnswererTest {
     void projectLinksAreLinksNotEssays() {
         var a = new QuestionAnswerer(profile(), job("Docyt", "Noida"));
         assertThat(a.answer("Link to a project you shipped").text()).isEqualTo("https://github.com/asha/ledger");
-        assertThat(FormFiller.openQuestion("Link to a project you shipped")).isFalse();
+        assertThat(ValueResolver.openQuestion("Link to a project you shipped")).isFalse();
     }
 
     @Test
