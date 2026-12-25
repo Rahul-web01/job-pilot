@@ -1,5 +1,13 @@
 package com.jobpilot.apply;
 
+import static com.jobpilot.apply.ValueResolver.all;
+import static com.jobpilot.apply.ValueResolver.answerOne;
+import static com.jobpilot.apply.ValueResolver.best;
+import static com.jobpilot.apply.ValueResolver.listOf;
+import static com.jobpilot.apply.ValueResolver.openQuestion;
+import static com.jobpilot.apply.ValueResolver.rx;
+import static com.jobpilot.apply.ValueResolver.searchText;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
+
 
 import com.jobpilot.job.Job;
 import com.jobpilot.profile.Profile;
@@ -44,11 +53,8 @@ public class FormFiller {
     public record Upload(Path path, String fileName) {
     }
 
-    /** One question found on the page. */
-    record Field(String key, String kind, String label, boolean required, boolean filled, List<String> options) {
-    }
-
     private final Page page;
+    private final FieldDetector detector;
     private final Profile p;
     private final Job job;
     /** (question, kind) → AI-written answer or null. May be null (no AI). */
@@ -63,6 +69,7 @@ public class FormFiller {
 
     public FormFiller(Page page, Profile profile, Job job, BiFunction<String, String, String> ai) {
         this.page = page;
+        this.detector = new FieldDetector(page);
         this.p = profile;
         this.job = job != null ? job : new Job();
         this.ai = ai;
@@ -120,7 +127,7 @@ public class FormFiller {
         answerQuestions();
 
         List<String> needsYou = new ArrayList<>();
-        for (Field f : discover()) {
+        for (FieldDetector.Field f : detector.discover()) {
             if (f.key().toLowerCase(java.util.Locale.ROOT).contains("captcha")) {
                 if (!f.filled() && !needsYou.contains(CAPTCHA)) {
                     needsYou.add(CAPTCHA); // never solved for you
@@ -142,14 +149,14 @@ public class FormFiller {
         List<AnswerSheet.Item> out = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (ElementHandle input : page.querySelectorAll("input[type=file]")) {
-            String hint = fileHint(input);
+            String hint = FieldDetector.fileHint(input);
             String what = hint.contains("cover") ? "Cover letter" : hint.contains("resume") || hint.contains("cv") ? "Resume / CV" : null;
             if (what != null && seen.add(what)) {
                 out.add(AnswerSheet.Item.of(what, "Upload your tailored " + what.toLowerCase(java.util.Locale.ROOT).replace(" / cv", "")
                         + " PDF (download it above)", AnswerSheet.Kind.FILE, hint.contains("*") || what.startsWith("Resume")));
             }
         }
-        for (Field f : discover()) {
+        for (FieldDetector.Field f : detector.discover()) {
             if (f.key().toLowerCase(java.util.Locale.ROOT).contains("captcha")) {
                 if (seen.add("captcha")) {
                     out.add(AnswerSheet.Item.of("Captcha", "Type the characters shown on the form", AnswerSheet.Kind.YOU, true));
@@ -163,89 +170,6 @@ public class FormFiller {
         }
         return out;
     }
-
-    /**
-     * The answer for one question on a form, worked out from your Profile, this job's tailored documents,
-     * your own answers and (for required open questions only) the local AI. Nothing is filled in.
-     *
-     * @param kind "text", "textarea", "select", "radio", "checkbox"…
-     */
-    static AnswerSheet.Item answerOne(Profile p, Job job, QuestionAnswerer answerer, BiFunction<String, String, String> ai,
-            String label, String kind, boolean required, List<String> options) {
-        options = options == null ? List.of() : options;
-        String basic = basic(p, label);
-        if (basic == null && rx("^cover letter").matcher(label.strip()).find() && kind.equals("textarea")) {
-            basic = job.getCoverLetter(); // this job's tailored cover letter
-        }
-        if (basic == null && rx("^(professional )?summary$|^about (you|yourself)$").matcher(label.strip()).find()) {
-            basic = job.getTailoredSummary(); // the summary at the top of your tailored resume
-        }
-        if (basic != null) {
-            return new AnswerSheet.Item(label, basic, AnswerSheet.Kind.PROFILE, required, options);
-        }
-        var a = answerer.answer(label);
-        if (a.answered()) {
-            String text = a.text();
-            if (!options.isEmpty()) {
-                List<String> picks = a.many() ? all(options, a) : listOf(best(options, a));
-                if (!picks.isEmpty()) {
-                    text = String.join(", ", picks);
-                }
-            }
-            return new AnswerSheet.Item(label, text, AnswerSheet.Kind.PROFILE, required, options);
-        }
-        AnswerSheet.Kind k = switch (a.skip()) {
-            case LEGAL -> AnswerSheet.Kind.LEGAL;
-            case DEMOGRAPHIC -> AnswerSheet.Kind.OPTIONAL;
-            default -> AnswerSheet.Kind.YOU;
-        };
-        String text = switch (a.skip()) {
-            case LEGAL -> "Read it and decide yourself";
-            case DEMOGRAPHIC -> "Optional: your choice";
-            case NO_ANSWER -> "Not in your Profile yet: add it under Application answers";
-            default -> null;
-        };
-        if (a.skip() == QuestionAnswerer.Skip.UNKNOWN && ai != null && required
-                && (kind.equals("text") || kind.equals("textarea")) && openQuestion(label)) {
-            String written = ai.apply(label, kind);
-            if (written != null && !written.isBlank()) {
-                k = AnswerSheet.Kind.AI;
-                text = written.strip();
-            }
-        }
-        return new AnswerSheet.Item(label, text, k, required, options);
-    }
-
-    /** Name, email and phone boxes, matched by label the same way filling does. */
-    private static String basic(Profile p, String label) {
-        // "Full Name: *" and "* Phone" are the same questions as "Full name" and "Phone"
-        String l = label.strip().replaceAll("^[*✱✳✲✴＊⁎∗\\s]+", "").replaceAll("[\\s:*✱✳✲✴＊⁎∗]+$", "");
-        if (rx("^first name|given name").matcher(l).find()) {
-            return p.getFirstName();
-        }
-        if (rx("^last name|surname|family name").matcher(l).find()) {
-            return p.getLastName();
-        }
-        if (rx("^((full|your|candidate|applicant)('?s)? )?name$|^name of (the )?(candidate|applicant)$").matcher(l).find()) {
-            return p.getFullName();
-        }
-        if (rx("e-?mail").matcher(l).find() && !rx("\\?").matcher(l).find()) {
-            return p.getEmail();
-        }
-        if (rx("^(phone|mobile)( number)?|^(mobile|phone) (phone|no)").matcher(l).find()) {
-            return p.getPhone();
-        }
-        return null;
-    }
-
-    private static String fileHint(ElementHandle input) {
-        return String.valueOf(input.evaluate(
-                "e => [e.id, e.name, e.getAttribute('aria-label'), e.getAttribute('aria-labelledby') && "
-                        + "document.getElementById(e.getAttribute('aria-labelledby'))?.innerText, "
-                        + "e.closest('fieldset,div[class*=field],div[class*=upload],label')?.innerText]"
-                        + ".filter(Boolean).join(' ').toLowerCase()"));
-    }
-
     private void replace(String css, String value, String what) {
         if (blank(value)) {
             return;
@@ -295,7 +219,7 @@ public class FormFiller {
 
     private void answerQuestions() {
         QuestionAnswerer answerer = new QuestionAnswerer(p, job);
-        for (Field f : discover()) {
+        for (FieldDetector.Field f : detector.discover()) {
             if (f.filled() || f.label().isBlank()) {
                 continue;
             }
@@ -325,21 +249,9 @@ public class FormFiller {
             }
         }
     }
-
-    /** Questions that ask for a written answer ("Why…", "Describe…"), not a fact like a rating or a yes/no. */
-    static boolean openQuestion(String label) {
-        String l = QuestionAnswerer.norm(label);
-        if (l.matches("^(are|do|does|did|will|would|can|could|have|has|is) you\\b.*") || l.matches(".*\\b(link|url)\\b.*")) {
-            return false;
-        }
-        return l.matches(".*\\b(why|describe|tell us|explain|share|what (excites|interests|motivates|attracts|makes)|"
-                + "how (would|do|did|have) you|about yourself|about you|past internship|previous internship|"
-                + "a project|your experience with|additional information|anything else|cover letter|motivation).*");
-    }
-
     // ---- Filling each kind of field ----
 
-    private boolean fillText(Field f, String text) {
+    private boolean fillText(FieldDetector.Field f, String text) {
         try {
             Locator el = page.locator(f.key()).first();
             if (!el.isVisible() || !el.isEditable()) {
@@ -363,7 +275,7 @@ public class FormFiller {
         }
     }
 
-    private boolean chooseNative(Field f, QuestionAnswerer.Answer a) {
+    private boolean chooseNative(FieldDetector.Field f, QuestionAnswerer.Answer a) {
         String best = best(f.options(), a);
         if (best == null) {
             return false;
@@ -377,19 +289,19 @@ public class FormFiller {
     }
 
     /** React-style dropdowns (Greenhouse): click, read the options, pick; type to search long lists. */
-    private boolean chooseCombobox(Field f, QuestionAnswerer.Answer a) {
+    private boolean chooseCombobox(FieldDetector.Field f, QuestionAnswerer.Answer a) {
         String step = "open";
         try {
             Locator input = page.locator(f.key()).first();
             input.scrollIntoViewIfNeeded();
             input.click();
             page.waitForTimeout(400);
-            Locator menu = menuOf(input);
-            List<String> options = texts(menu);
+            Locator menu = detector.menuOf(input);
+            List<String> options = FieldDetector.texts(menu);
             for (int wait = 0; wait < 4 && options.stream().allMatch(String::isEmpty); wait++) {
                 page.waitForTimeout(500); // some lists (degrees) load just after opening
-                menu = menuOf(input);
-                options = texts(menu);
+                menu = detector.menuOf(input);
+                options = FieldDetector.texts(menu);
             }
             List<String> picks = a.many() ? all(options, a) : listOf(best(options, a));
             if (picks.isEmpty() && a.text() != null) {
@@ -397,8 +309,8 @@ public class FormFiller {
                 step = "type";
                 input.pressSequentially(searchText(a.text()), new Locator.PressSequentiallyOptions().setDelay(40));
                 page.waitForTimeout(1500);
-                menu = menuOf(input);
-                options = texts(menu);
+                menu = detector.menuOf(input);
+                options = FieldDetector.texts(menu);
                 picks = a.many() ? all(options, a) : listOf(best(options, a));
             }
             if (picks.isEmpty() && a.prefer().stream().anyMatch(pt -> pt.pattern().equals("^other$"))) {
@@ -407,8 +319,8 @@ public class FormFiller {
                 input.fill("");
                 input.pressSequentially("Other", new Locator.PressSequentiallyOptions().setDelay(40));
                 page.waitForTimeout(1500);
-                menu = menuOf(input);
-                options = texts(menu);
+                menu = detector.menuOf(input);
+                options = FieldDetector.texts(menu);
                 picks = listOf(best(options, a));
             }
             if (Boolean.getBoolean("jobpilot.debug")) {
@@ -425,8 +337,8 @@ public class FormFiller {
                 if (i > 0) {
                     input.click();
                     page.waitForTimeout(300);
-                    menu = menuOf(input);
-                    options = texts(menu);
+                    menu = detector.menuOf(input);
+                    options = FieldDetector.texts(menu);
                 }
                 int at = options.indexOf(picks.get(i));
                 if (at < 0) {
@@ -452,7 +364,7 @@ public class FormFiller {
         }
     }
 
-    private boolean chooseTick(Field f, QuestionAnswerer.Answer a) {
+    private boolean chooseTick(FieldDetector.Field f, QuestionAnswerer.Answer a) {
         List<String> picks = a.many() || f.kind().equals("checkbox") && f.options().size() > 1 ? all(f.options(), a)
                 : listOf(best(f.options(), a));
         if (picks.isEmpty()) {
@@ -470,142 +382,6 @@ public class FormFiller {
         } catch (RuntimeException e) {
             return false;
         }
-    }
-
-    /**
-     * The options of the menu this dropdown opened. Scoped to its own listbox (aria-controls), because pages
-     * also keep hidden option lists around, e.g. the phone-number country picker with 245 entries.
-     */
-    private Locator menuOf(Locator input) {
-        String listbox = input.getAttribute("aria-controls");
-        if (listbox != null && !listbox.isBlank() && page.locator("[id='" + listbox.replace("'", "\\'") + "']").count() > 0) {
-            return page.locator("[id='" + listbox.replace("'", "\\'") + "'] [role=option]");
-        }
-        return page.locator("[role=option]:visible");
-    }
-
-    /** Option texts in order; empty text and "No options" become "" so indexes still match the locator. */
-    private static List<String> texts(Locator opts) {
-        // one snapshot: lists that load as you type change between separate reads
-        List<String> out = new ArrayList<>();
-        for (String raw : opts.allInnerTexts()) {
-            String t = raw.strip();
-            out.add(t.isEmpty() || t.equalsIgnoreCase("no options") || t.toLowerCase().startsWith("loading") ? "" : t);
-        }
-        return out.size() > 300 ? out.subList(0, 300) : out;
-    }
-
-    /** The first option matching the answer's patterns, in the patterns' order. */
-    static String best(List<String> options, QuestionAnswerer.Answer a) {
-        for (Pattern pt : a.prefer()) {
-            for (String o : options) {
-                if (pt.matcher(o.strip()).find()) {
-                    return o;
-                }
-            }
-        }
-        return null;
-    }
-
-    static List<String> all(List<String> options, QuestionAnswerer.Answer a) {
-        List<String> out = new ArrayList<>();
-        for (String o : options) {
-            if (a.prefer().stream().anyMatch(pt -> pt.matcher(o.strip()).find())) {
-                out.add(o);
-            }
-        }
-        return out;
-    }
-
-    /** What to type into a searchable dropdown: the first words are enough and survive small spelling differences. */
-    static String searchText(String text) {
-        String[] words = text.strip().split("\\s+");
-        return words.length <= 2 ? text.strip() : words[0] + " " + words[1];
-    }
-
-    // ---- Finding the questions ----
-
-    @SuppressWarnings("unchecked")
-    List<Field> discover() {
-        Object res = page.evaluate("""
-                () => {
-                  const out = [], seen = new Set();
-                  const clean = s => (s || '').replace(/[\\*✱]/g, '').replace(/\\s+/g, ' ').trim();
-                  const labelOf = e => {
-                    let t = '';
-                    if (e.id) { const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`); if (l) t = l.innerText; }
-                    if (!t && e.getAttribute('aria-labelledby'))
-                      t = e.getAttribute('aria-labelledby').split(' ').map(i => document.getElementById(i)?.innerText || '').join(' ');
-                    if (!t) t = e.getAttribute('aria-label') || '';
-                    if (!t) t = e.closest('fieldset')?.querySelector('legend')?.innerText || '';
-                    if (!t) t = e.closest('.application-question')?.querySelector('.application-label, .text')?.innerText || '';
-                    if (!t) t = e.closest('label')?.innerText || '';
-                    return t;
-                  };
-                  const filledCombo = e => {
-                    let c = e;
-                    for (let i = 0; i < 6 && c; i++) {
-                      c = c.parentElement;
-                      if (c && c.querySelector('[class*="single-value"],[class*="singleValue"],[class*="multi-value"],[class*="multiValue"]')) return true;
-                    }
-                    return false;
-                  };
-                  for (const e of document.querySelectorAll('input, textarea, select')) {
-                    const type = (e.type || '').toLowerCase();
-                    if (['hidden', 'file', 'submit', 'button', 'search', 'image', 'reset'].includes(type)) continue;
-                    if (e.name === 'g-recaptcha-response' || (!e.id && !e.name)) continue;
-                    if (e.closest('[aria-hidden="true"]') || e.closest('.iti__country-container')) continue;
-                    let kind, key, filled, options = [];
-                    if (type === 'radio' || type === 'checkbox') {
-                      if (!e.name || seen.has('n:' + e.name)) continue;
-                      seen.add('n:' + e.name);
-                      key = `input[name="${CSS.escape(e.name)}"]`;
-                      const group = [...document.querySelectorAll(key)];
-                      kind = type;
-                      filled = group.some(g => g.checked);
-                      options = group.map(g => clean((g.id && document.querySelector(`label[for="${CSS.escape(g.id)}"]`)?.innerText)
-                                                     || g.closest('label')?.innerText || g.value));
-                      let label = clean(e.closest('fieldset')?.querySelector('legend')?.innerText
-                                        || e.closest('.application-question')?.querySelector('.application-label, .text')?.innerText
-                                        || (group.length === 1 ? labelOf(e) : ''));
-                      const required = group.some(g => g.required || g.getAttribute('aria-required') === 'true')
-                                       || /\\*|✱/.test(e.closest('fieldset, .application-question')?.innerText?.split('\\n')[0] || '');
-                      out.push({ key, kind, label, required, filled, options });
-                      continue;
-                    }
-                    if (!e.id && seen.has('n:' + e.name)) continue;
-                    key = e.id ? `#${CSS.escape(e.id)}` : `[name="${CSS.escape(e.name)}"]`;
-                    if (seen.has(key)) continue;
-                    seen.add(key);
-                    const rawLabel = labelOf(e);
-                    const label = clean(rawLabel);
-                    const required = e.required || e.getAttribute('aria-required') === 'true' || /[\\*✱]/.test(rawLabel);
-                    if (e.tagName === 'SELECT') {
-                      kind = 'select';
-                      options = [...e.options].map(o => clean(o.text)).filter(t => t && !/^(select|choose|--|please select)/i.test(t));
-                      filled = e.selectedIndex > 0 && !!e.value;
-                    } else if (e.getAttribute('role') === 'combobox' || (e.className || '').toString().includes('select__input')) {
-                      kind = 'combobox';
-                      filled = filledCombo(e);
-                    } else {
-                      kind = e.tagName === 'TEXTAREA' ? 'textarea' : 'text';
-                      filled = !!(e.value && e.value.trim());
-                    }
-                    out.push({ key, kind, label, required, filled, options });
-                  }
-                  return out;
-                }
-                """);
-        List<Field> fields = new ArrayList<>();
-        if (res instanceof List<?> list) {
-            for (Object o : list) {
-                Map<String, Object> m = (Map<String, Object>) o;
-                fields.add(new Field((String) m.get("key"), (String) m.get("kind"), String.valueOf(m.get("label")),
-                        Boolean.TRUE.equals(m.get("required")), Boolean.TRUE.equals(m.get("filled")),
-                        (List<String>) m.getOrDefault("options", List.of())));
-            }
-        }
-        return fields;
     }
 
     // ---- Details and files ----
@@ -656,7 +432,7 @@ public class FormFiller {
     private void upload(Upload resume, Upload coverLetter) {
         List<ElementHandle> inputs = page.querySelectorAll("input[type=file]");
         for (ElementHandle input : inputs) {
-            String hint = fileHint(input);
+            String hint = FieldDetector.fileHint(input);
             boolean isCover = hint.contains("cover");
             boolean isResume = hint.contains("resume") || hint.contains("cv");
             if (!isCover && !isResume) {
@@ -680,19 +456,9 @@ public class FormFiller {
             filled.add(what);
         }
     }
-
-    private static List<String> listOf(String s) {
-        return s == null ? List.of() : List.of(s);
-    }
-
     private static String short60(String s) {
         return s.length() <= 60 ? s : s.substring(0, 57) + "…";
     }
-
-    private static Pattern rx(String s) {
-        return Pattern.compile(s, Pattern.CASE_INSENSITIVE);
-    }
-
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }

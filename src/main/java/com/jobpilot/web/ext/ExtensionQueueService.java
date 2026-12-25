@@ -1,0 +1,151 @@
+package com.jobpilot.web.ext;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+
+import com.jobpilot.apply.LinkApplyService;
+import com.jobpilot.job.Job;
+import com.jobpilot.job.JobRepository;
+import com.jobpilot.job.JobStatus;
+
+/** The in-memory run queue the extension collects from, plus the "Stop all" switch that is remembered in a file. */
+@Service
+public class ExtensionQueueService {
+
+    /** "Stop all" is remembered in this file, so a restart doesn't start applying again. */
+    private static final Path STOP_FILE = Path.of("data", "stopped");
+
+    /** {@code count} best jobs, or exactly the jobs in {@code ids} when given. */
+    public record RunRequest(int count, List<Long> ids) {
+    }
+
+    private final JobRepository jobs;
+
+    /** A run you asked for (from here or the command line) that the extension hasn't picked up yet. */
+    private final AtomicReference<RunRequest> pendingRun = new AtomicReference<>(new RunRequest(0, List.of()));
+
+    public ExtensionQueueService(JobRepository jobs, LinkApplyService links) {
+        this.jobs = jobs;
+        links.onReady(this::queue);
+    }
+
+    /**
+     * The queue lives in memory: after a restart, jobs queued in the last 2 days that never got a result (applied,
+     * skipped, needs login, questions) are put back, instead of staying "tried" without ever being opened.
+     */
+    @EventListener(ApplicationReadyEvent.class)
+    public void restoreQueue() {
+        if (isStopped()) {
+            return;
+        }
+        Instant since = Instant.now().minus(Duration.ofDays(30));
+        List<Long> lost = Stream.of(JobStatus.TAILORED, JobStatus.SHORTLISTED)
+                .flatMap(st -> jobs.findByStatusOrderByScoreDescFoundAtDesc(st).stream())
+                .filter(j -> j.getExtensionTriedAt() != null && j.getExtensionTriedAt().isAfter(since))
+                .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
+                .map(Job::getId).toList();
+        if (!lost.isEmpty()) {
+            pendingRun.set(new RunRequest(0, lost));
+            LoggerFactory.getLogger(ExtensionQueueService.class).info("Put {} unfinished jobs back in the apply queue", lost.size());
+        }
+    }
+
+    public boolean isStopped() {
+        return Files.exists(STOP_FILE);
+    }
+
+    /** Stops everything: the waiting queue is emptied and the extension closes its tabs, until you resume. */
+    public void stopAll() {
+        try {
+            Files.createDirectories(STOP_FILE.getParent());
+            Files.writeString(STOP_FILE, Instant.now().toString());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        pendingRun.set(new RunRequest(0, List.of()));
+    }
+
+    /** Carries on: the jobs that were queued but never finished go back in the queue. */
+    public void resume() {
+        try {
+            Files.deleteIfExists(STOP_FILE);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        restoreQueue();
+    }
+
+    /** One job you chose: goes to the front of the queue, so the extension opens it next. */
+    public void queueFirst(Long id) {
+        try {
+            Files.deleteIfExists(STOP_FILE); // you asked for this job: that ends a stop
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        jobs.findById(id).ifPresent(j -> {
+            j.setExtensionTriedAt(Instant.now());
+            jobs.save(j);
+        });
+        pendingRun.updateAndGet(r -> {
+            List<Long> all = new ArrayList<>();
+            all.add(id);
+            r.ids().stream().filter(x -> !x.equals(id)).forEach(all::add);
+            return new RunRequest(r.count(), all);
+        });
+    }
+
+    /** Adds jobs to the run the extension picks up next (keeping any already waiting). */
+    public void queue(List<Long> ids) {
+        for (Long id : ids) { // remembered, so the auto-sender doesn't send it again
+            jobs.findById(id).ifPresent(j -> {
+                j.setExtensionTriedAt(Instant.now());
+                jobs.save(j);
+            });
+        }
+        pendingRun.updateAndGet(r -> {
+            List<Long> all = new ArrayList<>(r.ids());
+            ids.stream().filter(id -> !all.contains(id)).forEach(all::add);
+            return new RunRequest(r.count(), all); // no cap here: the extension collects 60 at a time
+        });
+    }
+
+    /** Asks the extension to apply to {@code count} jobs; it checks every half minute. */
+    public RunRequest requestRun(RunRequest request) {
+        List<Long> ids = request.ids() == null ? List.of() : request.ids().stream().limit(60).toList();
+        pendingRun.set(new RunRequest(Math.max(0, Math.min(60, request.count())), ids));
+        return pendingRun.get();
+    }
+
+    /** True when no jobs are waiting for the extension to collect. */
+    public boolean nothingWaiting() {
+        RunRequest r = pendingRun.get();
+        return r.count() == 0 && r.ids().isEmpty();
+    }
+
+    /** The extension collects the waiting run (once). */
+    public RunRequest takeRun() {
+        if (isStopped()) {
+            return new RunRequest(0, List.of());
+        }
+        // at most 60 per run: the rest stay waiting for the next collection instead of being dropped
+        RunRequest[] taken = new RunRequest[1];
+        pendingRun.updateAndGet(r -> {
+            taken[0] = new RunRequest(r.count(), r.ids().stream().limit(60).toList());
+            return new RunRequest(0, r.ids().stream().skip(60).toList());
+        });
+        return taken[0];
+    }
+}
