@@ -226,9 +226,10 @@ chrome.windows.onFocusChanged.addListener(async id => {
   try {
     if (workWindowId == null || id !== workWindowId) return;
     const yours = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter(w => w.id !== workWindowId);
-    if (yours.length) { await chrome.windows.update(yours[0].id, { focused: true }); }
-    else { await chrome.windows.create({ focused: true, state: 'maximized' }); }
-    await chrome.windows.update(workWindowId, { state: 'minimized' });
+    if (yours.length) return; // you have a window of your own and chose this one to watch: leave it open for you
+    // no window of yours (Chrome's icon brought up the hidden work window): open a normal one for you, behind which
+    // the work window stays available from Chrome's window list
+    await chrome.windows.create({ focused: true, state: 'maximized' });
   } catch (e) { /* fine */ }
 });
 // Chrome's icon clicked with no window of yours open, while the work window exists: same thing
