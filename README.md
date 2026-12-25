@@ -1,5 +1,7 @@
 <div align="center">
 
+[![CI](https://github.com/Rahul-web01/job-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Rahul-web01/job-pilot/actions/workflows/ci.yml)
+
 # JobPilot
 
 **A free, private job-search assistant that runs on your own computer.**
@@ -331,3 +333,12 @@ MIT. See [LICENSE](LICENSE).
 If you found this useful, consider giving it a ⭐
 
 </div>
+
+
+## Engineering notes
+
+- **CI:** every push runs `mvn verify`: unit tests, a PostgreSQL integration test (Testcontainers) and a JaCoCo coverage report.
+- **Run with Docker:** `docker compose up --build` starts the app with PostgreSQL (schema owned by Flyway migrations in `src/main/resources/db/migration`) and Ollama.
+- **Metrics:** Micrometer timers and counters per source (`/actuator/metrics/jobpilot.source.fetch`); the **Stats** tab shows fetch time, failures, average fit score and form-fill success rate per site.
+- **Ranking:** `RankingStrategy` has keyword, embedding (Ollama `nomic-embed-text`) and hybrid versions. Label jobs on `/ranking`, and each strategy is scored by precision@10.
+- **Resilience:** sources run in parallel on virtual threads with a 4-minute timeout each; temporary HTTP failures (429/5xx/connection) are retried with exponential backoff; one `@ControllerAdvice` maps errors to HTTP answers.
