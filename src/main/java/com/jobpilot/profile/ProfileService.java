@@ -149,6 +149,8 @@ public class ProfileService {
                 case "BREEZY" -> { if (add(p.getBreezyCompanies(), company, p::setBreezyCompanies)) added.add(f); }
                 case "PINPOINT" -> { if (add(p.getPinpointCompanies(), company, p::setPinpointCompanies)) added.add(f); }
                 case "RIPPLING" -> { if (add(p.getRipplingCompanies(), company, p::setRipplingCompanies)) added.add(f); }
+                case "KEKA" -> { if (add(p.getKekaCompanies(), company, p::setKekaCompanies)) added.add(f); }
+                case "SMARTRECRUITERS" -> { if (add(p.getSmartRecruitersCompanies(), company, p::setSmartRecruitersCompanies)) added.add(f); }
                 default -> { }
             }
         }
