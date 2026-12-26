@@ -231,7 +231,7 @@ public class ProfileService {
             if (SECTION.matcher(l).matches()) {
                 points = l.contains("EXPERIENCE") || l.equals("PROJECTS");
             } else if (points && !l.isEmpty() && !l.startsWith("•") && !l.startsWith("-")
-                    && Character.isUpperCase(l.charAt(0)) && !l.contains(" | ") && !l.matches("^(Live|GitHub|Link|Demo):.*")
+                    && (Character.isUpperCase(l.charAt(0)) || Character.isDigit(l.charAt(0))) && !l.contains(" | ") && !l.matches("^(Live|GitHub|Link|Demo):.*")
                     && !l.matches(".*\\b(19|20)\\d\\d\\s*$") && (prev.endsWith(".") || prev.endsWith(")") && !prev.contains(" | ")
                     || prev.contains(" | ") || prev.matches("^(Live|GitHub|Link|Demo):.*") || prev.matches(".*\\b(19|20)\\d\\d\\s*$"))) {
                 l = "• " + l;
