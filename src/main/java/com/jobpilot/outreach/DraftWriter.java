@@ -125,7 +125,7 @@ final class DraftWriter {
         String why = what.isEmpty() ? "" : " " + company + "'s work (" + what + ") is the kind of product I want to build.";
         List<String> mine = Profile.lines(p.getSkills()).stream().limit(4).map(DraftWriter::pretty).toList();
         String skills = mine.size() >= 2 ? "I work mostly with " + join(mine) + "." : "";
-        String proof = proof(p.getResumeText(), (job.getDescription() == null ? "" : job.getDescription()) + " software backend api web app");
+        String proof = proof(p.getResumeText(), (job.getDescription() == null ? "" : job.getDescription()) + " software backend api apis web app java spring boot rest microservices tests");
         String second = (skills + " " + proof.replaceFirst("^For example[,:]? ?", "Recently, ")).strip();
         return opening + why + (second.isEmpty() ? "" : "\n\n" + second)
                 + "\n\nI've attached my resume. If there's a fit now or later, I'd be grateful for a short conversation, or for a pointer to the right person.";
