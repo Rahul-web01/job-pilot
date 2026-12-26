@@ -85,7 +85,8 @@ final class DraftWriter {
             second.append(asks);
         }
         if (!proof.isEmpty()) {
-            second.append(second.isEmpty() ? "" : " ").append(proof);
+            // with nothing before it, "For example" has nothing to be an example of
+            second.append(second.isEmpty() ? proof.replaceFirst("^For example", "The work closest to this role") : " " + proof);
         }
         return first + (second.isEmpty() ? "" : "\n\n" + second) + "\n\n" + closing;
     }
@@ -191,6 +192,10 @@ final class DraftWriter {
         String where = where(bestHeader);
         if (PAST_VERB.matcher(clause).find()) {
             return "For example, " + (where.isEmpty() ? "" : where + ", ") + "I " + Character.toLowerCase(clause.charAt(0)) + clause.substring(1) + ".";
+        }
+        String lower = Character.toLowerCase(clause.charAt(0)) + clause.substring(1);
+        if (where.startsWith("in my project ")) {
+            return "For example, my project " + where.substring("in my project ".length()) + " " + lower + ".";
         }
         return "For example" + (where.isEmpty() ? "" : ", " + where) + ": " + clause + ".";
     }
