@@ -243,7 +243,40 @@ public class AutoSender {
         return candidates(p, statuses, limit, false);
     }
 
+    /**
+     * Sites that have never let an application through: 3+ jobs there ended in "needs you" and none was ever applied.
+     * Their jobs aren't queued (they'd fail again and take the place of jobs that can be applied to).
+     */
+    java.util.Set<String> hopelessHosts() {
+        java.util.Map<String, int[]> tally = new java.util.HashMap<>(); // host -> {applied, stuck}
+        for (Job j : jobs.findAll()) {
+            String h = host(j.getUrl());
+            if (h == null) {
+                continue;
+            }
+            if (j.getFormAppliedAt() != null) {
+                tally.computeIfAbsent(h, k -> new int[2])[0]++;
+            } else if (j.getStatus() == JobStatus.NEEDS_YOU) {
+                tally.computeIfAbsent(h, k -> new int[2])[1]++;
+            }
+        }
+        java.util.Set<String> out = new java.util.HashSet<>();
+        // company application systems stay: their failures are form problems worth fixing, not the site itself
+        tally.forEach((h, c) -> { if (c[0] == 0 && c[1] >= 3 && !h.matches(".*(greenhouse|lever|ashbyhq|smartrecruiters|rippling|workable|recruitee|breezy|pinpointhq|keka|careers-page|myworkdayjobs)\\..*")) out.add(h); });
+        return out;
+    }
+
+    static String host(String url) {
+        try {
+            String h = url == null ? null : java.net.URI.create(url.strip()).getHost();
+            return h == null ? null : h.toLowerCase(java.util.Locale.ROOT).replaceFirst("^www\\.", "");
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit, boolean unfinishedToo) {
+        java.util.Set<String> hopeless = hopelessHosts();
         List<String> focus = Profile.lines(p.getFocusPlaces());
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
@@ -253,6 +286,7 @@ public class AutoSender {
                 .filter(j -> j.getTailorState() != TaskState.RUNNING && (j.getExtensionTriedAt() == null
                         || (unfinishedToo && j.getStatus() != JobStatus.FOUND)))
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
+                .filter(j -> !hopeless.contains(String.valueOf(host(j.getUrl()))))
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
                 // the same check the extension's job list makes: a job it can't see would be marked tried for nothing

@@ -286,7 +286,7 @@ async function runTab(tabId, jobId, opts, name) {
     }
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
-    const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\//.test((await chrome.tabs.get(tabId)).url || '');
+    const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\/|jobs\.workable\.com\/view\/|himalayas\.app\/companies\/[^/]+\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');
     let retriedError = false;
     for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
@@ -591,6 +591,7 @@ async function errorPage(tabId) {
 async function jobClosed(tabId) {
   try {
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
+      if (/greenhouse\.io\/.*[?&]error=true/.test(location.href)) return true; // Greenhouse sends a removed job to its board with error=true
       const t = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).slice(0, 8000);
       return /no longer accepting applications|not accepting applications|this job is no longer available|job (posting )?(has )?(expired|closed)|position (has been )?(filled|closed)|job (you are looking for|you're looking for) (is no longer|doesn't exist|does not exist)|this (job|position|role|posting) (is )?(no longer (open|active|available)|has been (closed|removed|filled))|page (not found|doesn't exist)|\b404\b/i.test(t);
     } });
