@@ -32,7 +32,7 @@ public class JobSearchService {
     }
 
     /** A source that takes longer than this is abandoned for this run, so one slow site never holds up the rest. */
-    static final java.time.Duration SOURCE_TIMEOUT = java.time.Duration.ofMinutes(4);
+    static final java.time.Duration SOURCE_TIMEOUT = java.time.Duration.ofMinutes(12); // big sources (hundreds of company boards) take several minutes
 
     /** Metrics (Micrometer): time per source, jobs fetched / matched / new, failures. See /actuator/metrics. */
     private io.micrometer.core.instrument.MeterRegistry meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
