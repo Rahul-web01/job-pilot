@@ -178,8 +178,14 @@ public class QuestionAnswerer {
             String where = String.join(", ", java.util.stream.Stream.of(p.getCity(), p.getCountry()).filter(QuestionAnswerer::set).toList());
             return where.isEmpty() ? EMPTY : Answer.of(where, Source.PROFILE);
         }
-        if (has(l, "country")) {
-            return set(p.getCountry()) ? Answer.of(p.getCountry(), Source.PROFILE) : EMPTY;
+        if (has(l, "country|where are you (from|based)|where do you live|where are you located")) {
+            return set(p.getCountry()) ? Answer.choose(p.getCountry(), Source.PROFILE, "^" + java.util.regex.Pattern.quote(norm(p.getCountry()))) : EMPTY;
+        }
+        if (has(l, "(preferred|spoken|which) languages|languages (do )?you (speak|know)|languages known")) {
+            return Answer.choose("English, Hindi", Source.PROFILE, "^english", "^hindi");
+        }
+        if (has(l, "(written|spoken|level of|proficiency in) english|english (proficiency|level|fluency|communication)")) {
+            return Answer.choose("Fluent", Source.PROFILE, "fluent|advanced|professional|proficient|excellent|full", "good|upper");
         }
         if (has(l, "^(state|state/province|province|state of residence|current state)$") && set(p.getCity())) {
             String state = STATES.get(norm(p.getCity()));

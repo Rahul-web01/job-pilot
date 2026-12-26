@@ -49,6 +49,14 @@ class QuestionAnswererTest {
     }
 
     @Test
+    void g2iQuestions() {
+        var a = new QuestionAnswerer(profile(), job("G2i", "Remote"));
+        assertThat(pick(a, "Where are you from?", "United States", "India", "Brazil")).isEqualTo("India");
+        assertThat(pick(a, "How would you describe your written English?", "Basic", "Intermediate", "Fluent", "Native")).isEqualTo("Fluent");
+        assertThat(pick(a, "Preferred languages (select up to 5)", "Spanish", "English", "Hindi")).isEqualTo("English");
+    }
+
+    @Test
     void gitlabQuestions() {
         var a = new QuestionAnswerer(profile(), job("GitLab", "Bangalore, India"));
         assertThat(pick(a, "Are you located in India?*", "Yes", "No")).isEqualTo("Yes");
