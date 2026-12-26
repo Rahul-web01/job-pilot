@@ -222,7 +222,17 @@ public class AutoSender {
     /** One-click applications still allowed today (15 a day). */
     int oneClickRoomToday() {
         Instant midnight = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
-        return (int) Math.max(0, ONE_CLICK_PER_DAY - jobs.countBySourceInAndFormAppliedAtAfter(ONE_CLICK, midnight));
+        return (int) Math.max(0, oneClickPerDay() - jobs.countBySourceInAndFormAppliedAtAfter(ONE_CLICK, midnight));
+    }
+
+    /** 15, unless data/one-click-per-day.txt holds another number (0 = no Shine/Apna at all). */
+    int oneClickPerDay() {
+        try {
+            java.nio.file.Path f = java.nio.file.Path.of("data", "one-click-per-day.txt");
+            return java.nio.file.Files.exists(f) ? Integer.parseInt(java.nio.file.Files.readString(f).strip()) : ONE_CLICK_PER_DAY;
+        } catch (java.io.IOException | NumberFormatException e) {
+            return ONE_CLICK_PER_DAY;
+        }
     }
 
     static boolean oneClick(Job j) {
