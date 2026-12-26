@@ -15,7 +15,9 @@ public enum JobStatus {
     /** The job is closed (no longer taking applications), or you skipped it. */
     SKIPPED("Skipped"),
     /** Doesn't fit you (role, place, age, experience): kept out of sight, never on the board. */
-    NOT_FIT("Not a fit");
+    NOT_FIT("Not a fit"),
+    /** A tech company from the company directory, with no job post: emailed with an open application. Hidden from the board. */
+    PROSPECT("Prospect");
 
     private final String label;
 

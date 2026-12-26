@@ -246,7 +246,7 @@ public class OutreachService {
     }
 
     /** Jobs worth an email: applied ones, and shortlisted/tailored ones (the email is your application there). */
-    public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED);
+    public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.PROSPECT);
 
     /** Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
     /**

@@ -21,22 +21,55 @@ import com.jobpilot.job.JobStatus;
 public class EmailSweep {
 
     private static final Logger log = LoggerFactory.getLogger(EmailSweep.class);
-    static final int PER_ROUND = 30;
+    static final int PER_ROUND = 60;
     /** Companies scraped at the same time (each reads its pages in parallel too). */
-    static final int AT_ONCE = 24;
+    public static final int AT_ONCE = 40;
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
     private final AtomicBoolean busy = new AtomicBoolean();
+
+    /** Companies one "Scrape Email" press covers. */
+    public static final int BIG_RUN = 250;
+    private CompanyDirectory directory;
 
     public EmailSweep(JobRepository jobs, EmailFinderService finder) {
         this.jobs = jobs;
         this.finder = finder;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDirectory(CompanyDirectory directory) {
+        this.directory = directory;
+    }
+
+    /**
+     * "Scrape Email": up to {@code max} companies in the background. When fewer than that are waiting, more tech
+     * companies are added from the public startup directory first, so a press always has plenty to scrape.
+     */
+    public int startBig(int max) {
+        int ready = waiting(max).size();
+        Thread.ofVirtual().name("email-sweep-big").start(() -> {
+            if (waiting(max).size() < max && directory != null) {
+                directory.importCompanies();
+            }
+            wanted = max;
+            run(max);
+        });
+        return ready;
+    }
+
+    /** Once a day, top up the companies to scrape from the directory (new startups get added there all the time). */
+    @Scheduled(cron = "0 15 6 * * *")
+    public void dailyDirectory() {
+        if (directory != null && waiting(BIG_RUN).size() < BIG_RUN) {
+            directory.importCompanies();
+        }
+    }
+
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
-        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND)).stream()
+        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT)).stream()
                 .filter(j -> j.getContactsCheckedAt() == null)
                 .limit(max)
                 .toList();

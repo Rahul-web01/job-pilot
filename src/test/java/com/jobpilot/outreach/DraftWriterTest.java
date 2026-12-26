@@ -60,6 +60,16 @@ class DraftWriterTest {
     }
 
     @Test
+    void directoryCompaniesGetAnOpenApplication() {
+        Job j = job("Razorpay", "Payments platform with APIs built in Java and Spring Boot on MySQL.");
+        j.setSource("directory");
+        String body = DraftWriter.middle(j, profile(), "India's full-stack financial solutions company");
+        assertThat(body).contains("Razorpay").contains("India's full-stack financial solutions company")
+                .contains("I work mostly with Java, Spring Boot, MySQL and React").doesNotContain("The role asks for");
+        assertThat(DraftWriter.subject(j, profile())).contains("Razorpay");
+    }
+
+    @Test
     void differentCompaniesGetDifferentWording() {
         long distinct = java.util.stream.Stream.of("Acme", "Zeta", "Globex", "Initech", "Umbrella", "Hooli")
                 .map(c -> DraftWriter.middle(job(c, "Java and Spring Boot"), profile(), "").replace(c, "X").lines().findFirst().orElse(""))

@@ -53,6 +53,9 @@ final class DraftWriter {
 
     /** The middle of the email (between greeting and signature). */
     static String middle(Job job, Profile p, String companyAbout) {
+        if ("directory".equals(job.getSource())) {
+            return openApplication(job, p, companyAbout);
+        }
         int v = variant(job);
         String company = job.getCompany();
         String title = job.getTitle();
@@ -93,12 +96,39 @@ final class DraftWriter {
 
     static String subject(Job job, Profile p) {
         String name = p.getFullName() == null ? "" : p.getFullName().strip();
+        if ("directory".equals(job.getSource())) {
+            List<String> top = Profile.lines(p.getSkills()).stream().limit(2).map(DraftWriter::pretty).toList();
+            return switch (variant(job)) {
+                case 0 -> "Fresher software engineer interested in " + job.getCompany() + (name.isEmpty() ? "" : " – " + name);
+                case 1 -> (name.isEmpty() ? "" : name + ": ") + "entry-level " + String.join(" / ", top) + " developer for " + job.getCompany();
+                default -> "Open application: software engineering roles at " + job.getCompany();
+            };
+        }
         List<String> skills = sharedSkills(job.getTitle() + "\n" + job.getDescription(), p, 2);
         return switch (variant(job)) {
             case 0 -> job.getTitle() + " at " + job.getCompany() + (name.isEmpty() ? "" : " – " + name);
             case 1 -> (name.isEmpty() ? "" : name + ": ") + job.getTitle() + (skills.size() == 2 ? " (" + skills.get(0) + ", " + skills.get(1) + ")" : "");
             default -> "Application for " + job.getTitle() + (name.isEmpty() ? "" : " – " + name);
         };
+    }
+
+    /** An open application to a company with no job post: what they build, what you work with, your closest project. */
+    static String openApplication(Job job, Profile p, String about) {
+        String company = job.getCompany();
+        String what = about != null && about.strip().length() >= 10 && !JOB_BOARD_TEXT.matcher(about).find()
+                ? about.strip().replaceAll("[.!]+$", "") : "";
+        String opening = switch (variant(job)) {
+            case 0 -> "I'm a fresher software engineer, and I'm writing to ask whether " + company + " has any entry-level or internship openings in engineering.";
+            case 1 -> "I'd love to start my career at " + company + ", and wanted to ask if you're open to hiring a fresher software engineer.";
+            default -> "I'm reaching out to see whether " + company + " might have room for an entry-level developer, now or in the coming months.";
+        };
+        String why = what.isEmpty() ? "" : " " + company + "'s work (" + what + ") is the kind of product I want to build.";
+        List<String> mine = Profile.lines(p.getSkills()).stream().limit(4).map(DraftWriter::pretty).toList();
+        String skills = mine.size() >= 2 ? "I work mostly with " + join(mine) + "." : "";
+        String proof = proof(p.getResumeText(), (job.getDescription() == null ? "" : job.getDescription()) + " software backend api web app");
+        String second = (skills + " " + proof.replaceFirst("^For example[,:]? ?", "Recently, ")).strip();
+        return opening + why + (second.isEmpty() ? "" : "\n\n" + second)
+                + "\n\nI've attached my resume. If there's a fit now or later, I'd be grateful for a short conversation, or for a pointer to the right person.";
     }
 
     /** One of 3 styles, fixed per company and role (so a redraft keeps the same voice). */

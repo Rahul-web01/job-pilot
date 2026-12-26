@@ -55,7 +55,7 @@ public class DashboardController {
 
         Map<JobStatus, List<Job>> columns = new LinkedHashMap<>();
         for (JobStatus s : JobStatus.values()) {
-            if (s != JobStatus.SKIPPED && s != JobStatus.NOT_FIT && s != JobStatus.NEEDS_YOU) {
+            if (s != JobStatus.SKIPPED && s != JobStatus.NOT_FIT && s != JobStatus.NEEDS_YOU && s != JobStatus.PROSPECT) {
                 columns.put(s, jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream().filter(filter).toList());
             }
         }
@@ -74,7 +74,7 @@ public class DashboardController {
         model.addAttribute("location", location);
         model.addAttribute("sources", jobs.sources());
         model.addAttribute("filtered", minScore > 0 || !qq.isEmpty() || !source.isEmpty() || !loc.isEmpty());
-        model.addAttribute("statuses", Arrays.stream(JobStatus.values()).filter(s -> s != JobStatus.NEEDS_YOU).toArray(JobStatus[]::new));
+        model.addAttribute("statuses", Arrays.stream(JobStatus.values()).filter(s -> s != JobStatus.NEEDS_YOU && s != JobStatus.PROSPECT).toArray(JobStatus[]::new));
         model.addAttribute("total", jobs.count());
         model.addAttribute("applied", applied);
         model.addAttribute("interviews", interviews);

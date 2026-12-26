@@ -152,10 +152,10 @@ public class OutreachController {
 
     @PostMapping("/outreach/find-all")
     public String findAll(RedirectAttributes flash) {
-        int n = sweep.startNow(100_000);
-        flash.addFlashAttribute("message", n == 0 ? "Every applied and shortlisted company has been searched for emails already."
-                : "Scraping emails at " + n + " companies, 4 at a time. Refresh to watch \"Emails found\" grow, then press "
-                        + "\"Draft emails for all found\".");
+        int n = sweep.startBig(com.jobpilot.outreach.EmailSweep.BIG_RUN);
+        flash.addFlashAttribute("message", "Scraping HR emails at up to " + com.jobpilot.outreach.EmailSweep.BIG_RUN + " companies (your jobs, plus tech "
+                + "companies from the public startup directory when fewer are waiting; " + n + " ready right now), "
+                + com.jobpilot.outreach.EmailSweep.AT_ONCE + " at a time. Refresh to watch \"Emails found\" grow, then press \"Draft emails for all found\".");
         return "redirect:/outreach";
     }
 

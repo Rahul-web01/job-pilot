@@ -57,7 +57,7 @@ public class RankingController {
                 results.add(new Result(s.name(), "-", e.getMessage()));
             }
         }
-        model.addAttribute("tab", "stats");
+        model.addAttribute("tab", "ranking");
         model.addAttribute("results", results);
         model.addAttribute("labelledCount", labels.size());
         model.addAttribute("toLabel", jobs.findTop50ByDescriptionIsNotNullOrderByFoundAtDesc());
