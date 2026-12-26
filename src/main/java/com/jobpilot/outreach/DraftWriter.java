@@ -86,7 +86,7 @@ final class DraftWriter {
         }
         if (!proof.isEmpty()) {
             // with nothing before it, "For example" has nothing to be an example of
-            second.append(second.isEmpty() ? proof.replaceFirst("^For example", "The work closest to this role") : " " + proof);
+            second.append(second.isEmpty() ? proof.replaceFirst("^For example[,:]? ?", "Most relevant to this role: ") : " " + proof);
         }
         return first + (second.isEmpty() ? "" : "\n\n" + second) + "\n\n" + closing;
     }
