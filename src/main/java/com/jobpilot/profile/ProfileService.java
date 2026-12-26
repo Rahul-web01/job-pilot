@@ -200,8 +200,46 @@ public class ProfileService {
         Profile p = get();
         p.setResumeFileName(name);
         p.setResumeUploadedAt(Instant.now());
-        p.setResumeText(text.replace("\r", "").replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").strip());
+        p.setResumeText(cleanResume(text));
         return repo.save(p);
+    }
+
+    private static final java.util.regex.Pattern SPACED = java.util.regex.Pattern.compile("^(?:[A-Z&]{1,2} +){2,}[A-Z&]{1,2}(?: {2,}(?:[A-Z&]{1,2} +)*[A-Z&]{1,2})*$");
+    private static final java.util.regex.Pattern SECTION = java.util.regex.Pattern.compile(
+            "^(SUMMARY|TECHNICAL SKILLS|SKILLS|EXPERIENCE|WORK EXPERIENCE|PROJECTS|EDUCATION|CERTIFICATIONS|ACHIEVEMENTS|AWARDS)$");
+
+    /**
+     * Tidies text pulled from a PDF: letter-spaced headings ("E X P E R I E N C E") become words again, and in
+     * Experience/Projects each sentence that starts a new point gets back the "•" the PDF drew as a shape.
+     */
+    public static String cleanResume(String raw) {
+        String[] lines = raw.replace("\r", "").replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").strip().split("\n");
+        StringBuilder out = new StringBuilder();
+        boolean points = false;
+        String prev = "";
+        for (String line : lines) {
+            String l = line.strip();
+            if (SPACED.matcher(l).matches()) {
+                String joined = java.util.Arrays.stream(l.split(" {2,}")).map(w -> w.replace(" ", ""))
+                        .collect(java.util.stream.Collectors.joining(" "));
+                l = switch (joined) {
+                    case "TECHNICALSKILLS" -> "TECHNICAL SKILLS";
+                    case "WORKEXPERIENCE" -> "WORK EXPERIENCE";
+                    default -> joined;
+                };
+            }
+            if (SECTION.matcher(l).matches()) {
+                points = l.contains("EXPERIENCE") || l.equals("PROJECTS");
+            } else if (points && !l.isEmpty() && !l.startsWith("•") && !l.startsWith("-")
+                    && Character.isUpperCase(l.charAt(0)) && !l.contains(" | ") && !l.matches("^(Live|GitHub|Link|Demo):.*")
+                    && !l.matches(".*\\b(19|20)\\d\\d\\s*$") && (prev.endsWith(".") || prev.endsWith(")") && !prev.contains(" | ")
+                    || prev.contains(" | ") || prev.matches("^(Live|GitHub|Link|Demo):.*") || prev.matches(".*\\b(19|20)\\d\\d\\s*$"))) {
+                l = "• " + l;
+            }
+            out.append(l).append('\n');
+            prev = l;
+        }
+        return out.toString().strip();
     }
 
     /** The original uploaded resume PDF, if there is one. */
