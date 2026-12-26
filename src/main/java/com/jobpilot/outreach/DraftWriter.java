@@ -26,6 +26,28 @@ final class DraftWriter {
             "from", "this", "that", "into", "using", "about", "able", "work", "team", "role", "years", "year", "experience",
             "strong", "good", "knowledge", "skills", "who", "all", "can", "per", "across", "each", "more", "than", "built",
             "developed", "user", "users", "used", "use", "new", "one", "two", "its", "his", "her", "their", "they", "them");
+    /** A "company website" description that is really a job board's (the job was posted there, not on the company's site). */
+    static final Pattern JOB_BOARD_TEXT = Pattern.compile("(?i)\\b(job (search|board|vacanc\\w*|portal|listings?)|vacancies|find (a |your )?(dream )?jobs?|latest jobs|jobs? in india|remote jobs|hiring platform|apply (for|to) jobs)\\b");
+    private static final Pattern RESUME_SECTION = Pattern.compile("(?i)^(experience|work experience|internships?|projects?|professional experience)\\s*:?$");
+    private static final Pattern OTHER_SECTION = Pattern.compile("(?i)^(education|certifications?|achievements?|awards?|skills|technical skills|summary|languages|interests|hobbies)\\s*:?$");
+    private static final java.util.Map<String, String> CASE = java.util.Map.ofEntries(
+            java.util.Map.entry("javascript", "JavaScript"), java.util.Map.entry("typescript", "TypeScript"),
+            java.util.Map.entry("node.js", "Node.js"), java.util.Map.entry("nodejs", "Node.js"), java.util.Map.entry("mysql", "MySQL"),
+            java.util.Map.entry("postgresql", "PostgreSQL"), java.util.Map.entry("mongodb", "MongoDB"), java.util.Map.entry("sql", "SQL"),
+            java.util.Map.entry("rest api", "REST APIs"), java.util.Map.entry("rest apis", "REST APIs"), java.util.Map.entry("html", "HTML"),
+            java.util.Map.entry("css", "CSS"), java.util.Map.entry("aws", "AWS"), java.util.Map.entry("git", "Git"),
+            java.util.Map.entry("github", "GitHub"), java.util.Map.entry("jpa", "JPA"), java.util.Map.entry("dsa", "DSA"),
+            java.util.Map.entry("oop", "OOP"), java.util.Map.entry("api", "API"), java.util.Map.entry("ci/cd", "CI/CD"));
+
+    static String pretty(String skill) {
+        String s = skill.strip();
+        String known = CASE.get(s.toLowerCase(Locale.ROOT));
+        if (known != null) {
+            return known;
+        }
+        return s.equals(s.toLowerCase(Locale.ROOT)) && !s.isEmpty() ? Character.toUpperCase(s.charAt(0)) + s.substring(1) : s;
+    }
+
     private static final Pattern WORD = Pattern.compile("[a-z][a-z0-9+#.]{1,}");
     private static final Pattern PAST_VERB = Pattern.compile("^(?:[A-Z][a-z]+ed|Built|Wrote|Led|Ran|Made|Shipped|Drew|Won|Set|Took)\\b");
 
@@ -93,7 +115,7 @@ final class DraftWriter {
                         .replaceAll("\\s+", " ") + ", and that's the kind of product I'd like to work on.";
             }
         }
-        if (about != null && about.strip().length() >= 15) {
+        if (about != null && about.strip().length() >= 15 && !JOB_BOARD_TEXT.matcher(about).find()) {
             String a = about.strip().replaceAll("\\s+", " ");
             if (a.length() > 120) {
                 a = a.substring(0, a.lastIndexOf(' ', 120) > 0 ? a.lastIndexOf(' ', 120) : 120) + "…";
@@ -112,7 +134,7 @@ final class DraftWriter {
             String k = s.toLowerCase(Locale.ROOT).strip();
             int at = indexOfWord(text, k);
             if (!k.isEmpty() && at >= 0) {
-                found.add(at + "\u0000" + s.strip());
+                found.add(at + "\u0000" + pretty(s));
             }
         }
         return found.stream().sorted(Comparator.comparingInt(x -> Integer.parseInt(x.substring(0, x.indexOf('\u0000')))))
@@ -129,13 +151,26 @@ final class DraftWriter {
         String best = "";
         String bestHeader = "";
         int bestScore = 1; // at least 2 shared words
+        boolean inWork = false; // only Experience and Projects count: not education, certificates or awards
         for (String raw : resume.split("\n")) {
             String line = raw.strip();
             if (line.isEmpty()) {
                 continue;
             }
+            if (RESUME_SECTION.matcher(line).matches()) {
+                inWork = true;
+                continue;
+            }
+            if (OTHER_SECTION.matcher(line).matches()) {
+                inWork = false;
+                continue;
+            }
+            if (!inWork) {
+                continue;
+            }
             if (!line.startsWith("•") && !line.startsWith("-")) {
-                if (line.contains(" – ") || line.contains(" | ")) {
+                boolean linkLine = line.matches("(?i)^(live|github|demo|github & demo|link|links)\\b.*") || line.contains("http");
+                if (!linkLine && (line.contains(" – ") || line.contains(" | "))) {
                     header = line;
                 }
                 continue;

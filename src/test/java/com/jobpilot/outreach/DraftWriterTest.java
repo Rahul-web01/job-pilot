@@ -51,6 +51,15 @@ class DraftWriterTest {
     }
 
     @Test
+    void ignoresJobBoardDescriptionsAndCertificatesAndFixesSkillCase() {
+        Profile p = profile();
+        p.setSkills("python\njavascript\ngit");
+        p.setResumeText(RESUME + "Certifications\n• Software Engineering Job Simulation – python javascript git badge\n");
+        String body = DraftWriter.middle(job("Bizongo", "python javascript git"), p, "Explore 5 Lacs+ latest job vacancies in India");
+        assertThat(body).doesNotContain("vacancies").doesNotContain("Simulation").contains("Python, JavaScript and Git");
+    }
+
+    @Test
     void differentCompaniesGetDifferentWording() {
         long distinct = java.util.stream.Stream.of("Acme", "Zeta", "Globex", "Initech", "Umbrella", "Hooli")
                 .map(c -> DraftWriter.middle(job(c, "Java and Spring Boot"), profile(), "").replace(c, "X").lines().findFirst().orElse(""))
