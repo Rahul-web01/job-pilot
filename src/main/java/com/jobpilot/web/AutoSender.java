@@ -215,6 +215,20 @@ public class AutoSender {
         extension.queueFirst(id);
     }
 
+    /** Job sites where "Apply" is one click: they get few replies, so they're capped and come after company sites. */
+    static final java.util.Set<String> ONE_CLICK = java.util.Set.of("shine", "apna");
+    static final int ONE_CLICK_PER_DAY = 15;
+
+    /** One-click applications still allowed today (15 a day). */
+    int oneClickRoomToday() {
+        Instant midnight = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
+        return (int) Math.max(0, ONE_CLICK_PER_DAY - jobs.countBySourceInAndFormAppliedAtAfter(ONE_CLICK, midnight));
+    }
+
+    static boolean oneClick(Job j) {
+        return j.getSource() != null && ONE_CLICK.contains(j.getSource());
+    }
+
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit) {
         return candidates(p, statuses, limit, false);
     }
@@ -235,8 +249,18 @@ public class AutoSender {
                 .filter(j -> "link".equals(j.getSource())
                         || com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) != null)
                 // tailored jobs go first; the rest use your original resume rather than waiting hours for the local AI
-                .sorted(java.util.Comparator.comparing((Job j) -> j.getTailorState() != TaskState.DONE)
+                // company sites first (their forms get read and confirmed); one-click sites last, at most 15 a day
+                .sorted(java.util.Comparator.comparing(AutoSender::oneClick)
+                        .thenComparing((Job j) -> j.getTailorState() != TaskState.DONE)
                         .thenComparing(j -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
+                .filter(new java.util.function.Predicate<Job>() {
+                    private int room = oneClickRoomToday();
+
+                    @Override
+                    public boolean test(Job j) {
+                        return !oneClick(j) || room-- > 0;
+                    }
+                })
                 .limit(limit)
                 .map(Job::getId)
                 .toList();
