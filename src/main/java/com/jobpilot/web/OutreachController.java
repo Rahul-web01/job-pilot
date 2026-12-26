@@ -119,6 +119,13 @@ public class OutreachController {
     }
 
     /** Deletes drafts to addresses whose mail server says they don't exist (nothing is sent), in the background. */
+    @PostMapping("/outreach/redraft")
+    public String redraft(RedirectAttributes flash) {
+        Thread.ofVirtual().name("redraft").start(outreach::redraftAll);
+        flash.addFlashAttribute("message", "Rewriting every unsent draft for its own company and role. Refresh in a minute.");
+        return "redirect:/outreach";
+    }
+
     @PostMapping("/outreach/clean")
     public String clean(RedirectAttributes flash) {
         Thread.ofVirtual().name("clean-drafts").start(() -> {

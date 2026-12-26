@@ -67,7 +67,7 @@ public class OutreachService {
         e.setContactId(c.getId());
         e.setToEmail(c.getEmail());
         e.setToName(c.getName());
-        e.setSubject(subject(job, p));
+        e.setSubject(DraftWriter.subject(job, p));
         e.setStatus(OutreachStatus.DRAFTING);
         e.setCreatedAt(Instant.now());
         OutreachEmail saved = emails.save(e);
@@ -81,21 +81,21 @@ public class OutreachService {
         Contact c = contacts.findById(e.getContactId()).orElse(null);
         Profile p = profiles.get();
         if (!p.isAiWriting()) { // instant: no waiting for the local AI
-            e.setBody(compose(c, job, p, templateMiddle(job, p)));
+            e.setBody(compose(c, job, p, DraftWriter.middle(job, p, about(job))));
             e.setStatus(OutreachStatus.DRAFT);
             e.setError(null);
             emails.save(e);
             return;
         }
         try {
-            String middle = ollama.generate(p, prompt(job, c, p), 260);
+            String middle = ollama.generate(p, prompt(job, c, p, about(job)), 260);
             e.setBody(compose(c, job, p, cleanMiddle(middle)));
             e.setStatus(OutreachStatus.DRAFT);
             e.setError(null);
         } catch (Exception ex) {
             log.warn("Drafting email {} failed", emailId, ex);
             // Fall back to a plain template so you can still edit and send
-            e.setBody(compose(c, job, p, templateMiddle(job, p)));
+            e.setBody(compose(c, job, p, DraftWriter.middle(job, p, about(job))));
             e.setStatus(OutreachStatus.DRAFT);
             e.setError("Simple template (the local AI didn't answer): check it before sending.");
         }
@@ -426,10 +426,11 @@ public class OutreachService {
         return s.toString();
     }
 
-    private static String prompt(Job job, Contact c, Profile p) {
+    private static String prompt(Job job, Contact c, Profile p, String about) {
         String to = c != null && c.getRole() != null ? "a " + c.getRole() : "the hiring team";
         return """
                 JOB: %s at %s (%s)
+                WHAT THE COMPANY SAYS ABOUT ITSELF: %s
                 JOB DESCRIPTION:
                 %s
 
@@ -441,11 +442,14 @@ public class OutreachService {
                 Reply with the text only: no greeting, no sign-off, no subject line, no notes.
 
                 Write the middle of a short cold email from the candidate to %s at %s, in 2 short paragraphs,
-                70-110 words in total. Paragraph 1: they are interested in (or have applied for) this role, in one or
-                two sentences. Paragraph 2: one or two specific results from the resume that match the job, then ask
-                politely whether they could consider the attached resume or share it with the hiring manager.
-                Plain, warm, confident English. No flattery, no clichés.
+                70-110 words in total. It must be written for THIS company only:
+                Paragraph 1: interest in this role, plus one concrete thing about what this company does or builds
+                (from the company description or the job description), in your own words.
+                Paragraph 2: the one resume project or internship that best matches this job's main requirement,
+                with its concrete result, then a polite ask to consider the attached resume.
+                Don't start with "I am writing to" or "I hope this finds you well". No flattery, no clichés.
                 """.formatted(job.getTitle(), job.getCompany(), job.getLocation(),
+                about == null || about.isBlank() ? "(unknown)" : about,
                 cut(job.getDescription(), 4000), p.getFullName(), cut(p.getResumeText(), 6000), to, job.getCompany());
     }
 
@@ -459,16 +463,53 @@ public class OutreachService {
         return out.strip();
     }
 
-    private static String templateMiddle(Job job, Profile p) {
-        String who = com.jobpilot.tailor.TailorService.whoLine(p.getResumeText());
-        String jd = (job.getTitle() + " " + job.getDescription()).toLowerCase(Locale.ROOT);
-        List<String> skills = com.jobpilot.tailor.TailorService.matchedSkills(job, p, 4).stream()
-                .filter(s -> jd.contains(s.toLowerCase(Locale.ROOT))).toList();
-        return "I applied for the " + job.getTitle() + " role at " + job.getCompany() + " and wanted to reach out directly."
-                + (who.isEmpty() ? "" : " " + (who.endsWith(".") ? who : who + "."))
-                + (skills.size() >= 2 ? " The role asks for " + String.join(", ", skills) + ", which I've used in my own projects." : "")
-                + "\n\nI've attached my resume and a cover letter. Would you be open to considering me, "
-                + "or passing them on to the hiring manager?";
+    /** The company's own description from its website (meta description), fetched once and kept on the job. */
+    String about(Job job) {
+        if (job.getCompanyAbout() != null) {
+            return job.getCompanyAbout();
+        }
+        String about = "";
+        String domain = job.getCompanyDomain();
+        if (domain != null && !domain.isBlank() && !Domains.jobSiteAddress("x@" + domain)) {
+            try {
+                var doc = org.jsoup.Jsoup.connect("https://" + domain).timeout(8000).followRedirects(true)
+                        .userAgent("Mozilla/5.0 (JobPilot personal job search)").get();
+                for (String q : new String[] { "meta[name=description]", "meta[property=og:description]" }) {
+                    var el = doc.selectFirst(q);
+                    if (el != null && el.attr("content").strip().length() >= 15) {
+                        about = el.attr("content").strip();
+                        break;
+                    }
+                }
+            } catch (java.io.IOException | IllegalArgumentException e) {
+                log.debug("No description for {}: {}", domain, e.getMessage());
+            }
+        }
+        job.setCompanyAbout(about);
+        jobs.save(job);
+        return about;
+    }
+
+    /** Rewrites every unsent draft with the current writer (company-specific text, new subject). */
+    public int redraftAll() {
+        int n = 0;
+        Profile p = profiles.get();
+        for (OutreachEmail e : emails.findByStatusOrderByCreatedAtDesc(OutreachStatus.DRAFT)) {
+            if (e.getFollowUpOfId() != null) {
+                continue; // follow-ups keep their own short text
+            }
+            Job job = jobs.findById(e.getJobId()).orElse(null);
+            if (job == null) {
+                continue;
+            }
+            Contact c = e.getContactId() == null ? null : contacts.findById(e.getContactId()).orElse(null);
+            e.setSubject(DraftWriter.subject(job, p));
+            e.setBody(compose(c, job, p, DraftWriter.middle(job, p, about(job))));
+            e.setError(null);
+            emails.save(e);
+            n++;
+        }
+        return n;
     }
 
     private static String friendly(Exception ex) {

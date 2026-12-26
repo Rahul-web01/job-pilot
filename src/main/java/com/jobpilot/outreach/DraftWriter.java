@@ -1,0 +1,216 @@
+package com.jobpilot.outreach;
+
+import com.jobpilot.job.Job;
+import com.jobpilot.profile.Profile;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Writes a cold email that is specific to one company and one role, without the AI:
+ * what the company does (from the job post or its website), what the role asks for, and the resume project or
+ * internship that matches it best. Openings, closings and subjects vary per company so no two emails read the same.
+ * Everything comes from the job post and the resume: nothing is invented.
+ */
+final class DraftWriter {
+
+    private DraftWriter() {
+    }
+
+    private static final Set<String> STOP = Set.of("the", "and", "for", "with", "you", "your", "our", "are", "will", "have",
+            "from", "this", "that", "into", "using", "about", "able", "work", "team", "role", "years", "year", "experience",
+            "strong", "good", "knowledge", "skills", "who", "all", "can", "per", "across", "each", "more", "than", "built",
+            "developed", "user", "users", "used", "use", "new", "one", "two", "its", "his", "her", "their", "they", "them");
+    private static final Pattern WORD = Pattern.compile("[a-z][a-z0-9+#.]{1,}");
+    private static final Pattern PAST_VERB = Pattern.compile("^(?:[A-Z][a-z]+ed|Built|Wrote|Led|Ran|Made|Shipped|Drew|Won|Set|Took)\\b");
+
+    /** The middle of the email (between greeting and signature). */
+    static String middle(Job job, Profile p, String companyAbout) {
+        int v = variant(job);
+        String company = job.getCompany();
+        String title = job.getTitle();
+        boolean applied = job.getFormAppliedAt() != null;
+        String jd = job.getTitle() + "\n" + (job.getDescription() == null ? "" : job.getDescription());
+
+        String opening = switch (v) {
+            case 0 -> applied ? "I've applied for the " + title + " role at " + company + " and wanted to introduce myself directly."
+                    : "I'd like to be considered for the " + title + " role at " + company + ".";
+            case 1 -> applied ? "My application for " + company + "'s " + title + " opening is in, and I wanted to put a face to it."
+                    : "I came across the " + title + " opening at " + company + " and wanted to reach out directly.";
+            default -> applied ? "I recently applied for the " + title + " position at " + company + ", and I'm writing to say why I think I'd be a good fit."
+                    : "I'm writing about the " + title + " position at " + company + ".";
+        };
+        String why = companyLine(company, jd, companyAbout);
+        List<String> skills = sharedSkills(jd, p, 3);
+        String asks = skills.size() >= 2 ? "The role asks for " + join(skills) + ", which is exactly what I've been building with." : "";
+        String proof = proof(p.getResumeText(), jd);
+        String closing = switch (v) {
+            case 0 -> "My resume is attached. Would you be open to a short call, or to passing it to the hiring manager for this role?";
+            case 1 -> "I've attached my resume and a cover letter. If it looks like a fit, I'd really value a chance to talk.";
+            default -> "My resume is attached, and I'm happy to do a technical round or a take-home task whenever it suits you.";
+        };
+        StringBuilder first = new StringBuilder(opening);
+        if (!why.isEmpty()) {
+            first.append(' ').append(why);
+        }
+        StringBuilder second = new StringBuilder();
+        if (!asks.isEmpty()) {
+            second.append(asks);
+        }
+        if (!proof.isEmpty()) {
+            second.append(second.isEmpty() ? "" : " ").append(proof);
+        }
+        return first + (second.isEmpty() ? "" : "\n\n" + second) + "\n\n" + closing;
+    }
+
+    static String subject(Job job, Profile p) {
+        String name = p.getFullName() == null ? "" : p.getFullName().strip();
+        List<String> skills = sharedSkills(job.getTitle() + "\n" + job.getDescription(), p, 2);
+        return switch (variant(job)) {
+            case 0 -> job.getTitle() + " at " + job.getCompany() + (name.isEmpty() ? "" : " – " + name);
+            case 1 -> (name.isEmpty() ? "" : name + ": ") + job.getTitle() + (skills.size() == 2 ? " (" + skills.get(0) + ", " + skills.get(1) + ")" : "");
+            default -> "Application for " + job.getTitle() + (name.isEmpty() ? "" : " – " + name);
+        };
+    }
+
+    /** One of 3 styles, fixed per company and role (so a redraft keeps the same voice). */
+    static int variant(Job job) {
+        return Math.floorMod((job.getCompany() + "|" + job.getTitle()).hashCode(), 3);
+    }
+
+    /** A sentence about what the company does: from the job post ("Acme is a…"), or its website's own description. */
+    static String companyLine(String company, String jd, String about) {
+        if (company != null && !company.isBlank() && jd != null) {
+            Matcher m = Pattern.compile("(?i)\\b" + Pattern.quote(company.strip())
+                    + "\\b\\s+(is|are|builds|helps|provides|offers|develops|creates|enables|powers|makes|delivers)\\b([^.\\n]{12,170})[.\\n]").matcher(jd);
+            if (m.find()) {
+                return "I read that " + company.strip() + " " + m.group(1).toLowerCase(Locale.ROOT) + " " + m.group(2).strip()
+                        .replaceAll("\\s+", " ") + ", and that's the kind of product I'd like to work on.";
+            }
+        }
+        if (about != null && about.strip().length() >= 15) {
+            String a = about.strip().replaceAll("\\s+", " ");
+            if (a.length() > 120) {
+                a = a.substring(0, a.lastIndexOf(' ', 120) > 0 ? a.lastIndexOf(' ', 120) : 120) + "…";
+            }
+            a = a.replaceAll("[.!]+$", "");
+            return "What " + company + " is doing (\"" + a + "\") is the kind of work I'd like to be part of.";
+        }
+        return "";
+    }
+
+    /** Your skills that the job post mentions, in the order the post mentions them. */
+    static List<String> sharedSkills(String jd, Profile p, int max) {
+        String text = jd == null ? "" : jd.toLowerCase(Locale.ROOT);
+        List<String> found = new ArrayList<>();
+        for (String s : Profile.lines(p.getSkills())) {
+            String k = s.toLowerCase(Locale.ROOT).strip();
+            int at = indexOfWord(text, k);
+            if (!k.isEmpty() && at >= 0) {
+                found.add(at + "\u0000" + s.strip());
+            }
+        }
+        return found.stream().sorted(Comparator.comparingInt(x -> Integer.parseInt(x.substring(0, x.indexOf('\u0000')))))
+                .map(x -> x.substring(x.indexOf('\u0000') + 1)).distinct().limit(max).toList();
+    }
+
+    /** The resume bullet that overlaps most with the job post, phrased as one sentence about you. */
+    static String proof(String resume, String jd) {
+        if (resume == null || jd == null) {
+            return "";
+        }
+        Set<String> jdWords = words(jd);
+        String header = "";
+        String best = "";
+        String bestHeader = "";
+        int bestScore = 1; // at least 2 shared words
+        for (String raw : resume.split("\n")) {
+            String line = raw.strip();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (!line.startsWith("•") && !line.startsWith("-")) {
+                if (line.contains(" – ") || line.contains(" | ")) {
+                    header = line;
+                }
+                continue;
+            }
+            String bullet = line.replaceFirst("^[•\\-]\\s*", "");
+            Set<String> w = words(bullet);
+            w.retainAll(jdWords);
+            if (w.size() > bestScore) {
+                bestScore = w.size();
+                best = bullet;
+                bestHeader = header;
+            }
+        }
+        if (best.isEmpty()) {
+            return "";
+        }
+        String clause = shorten(best);
+        String where = where(bestHeader);
+        if (PAST_VERB.matcher(clause).find()) {
+            return "For example, " + (where.isEmpty() ? "" : where + ", ") + "I " + Character.toLowerCase(clause.charAt(0)) + clause.substring(1) + ".";
+        }
+        return "For example" + (where.isEmpty() ? "" : ", " + where) + ": " + clause + ".";
+    }
+
+    /** "Java Full Stack Intern, Adyapan – …" → "during my internship at Adyapan"; "JobPilot – Private AI…" → "in my project JobPilot". */
+    static String where(String header) {
+        if (header == null || header.isBlank()) {
+            return "";
+        }
+        String h = header.split(" \\| ")[0].strip();
+        Matcher intern = Pattern.compile("(?i)intern[^,]*,\\s*([^–|]+)").matcher(h);
+        if (intern.find()) {
+            return "during my internship at " + intern.group(1).strip();
+        }
+        String name = h.split(" – ")[0].strip();
+        return name.length() > 40 ? "" : "in my project " + name;
+    }
+
+    private static String shorten(String bullet) {
+        String s = bullet.strip().replaceAll("\\s+", " ");
+        int cut = s.length();
+        for (String stop : new String[] { "; ", " (", ", with ", ", using " }) {
+            int i = s.indexOf(stop);
+            if (i > 40 && i < cut) {
+                cut = i;
+            }
+        }
+        s = s.substring(0, cut);
+        if (s.length() > 190) {
+            s = s.substring(0, s.lastIndexOf(' ', 190));
+        }
+        return s.replaceAll("[.,;:]+$", "");
+    }
+
+    private static Set<String> words(String text) {
+        Set<String> out = new LinkedHashSet<>();
+        Matcher m = WORD.matcher(text.toLowerCase(Locale.ROOT));
+        while (m.find()) {
+            String w = m.group().replaceAll("[.]+$", "");
+            if (w.length() > 2 && !STOP.contains(w)) {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
+    private static int indexOfWord(String text, String word) {
+        Matcher m = Pattern.compile("(?<![a-z0-9])" + Pattern.quote(word) + "(?![a-z0-9])").matcher(text);
+        return m.find() ? m.start() : -1;
+    }
+
+    private static String join(List<String> items) {
+        if (items.size() <= 1) {
+            return String.join("", items);
+        }
+        return String.join(", ", items.subList(0, items.size() - 1)) + " and " + items.get(items.size() - 1);
+    }
+}
