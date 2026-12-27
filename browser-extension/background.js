@@ -659,7 +659,10 @@ async function doJob(run, j) {
     lastTabOf.delete(j.id);
     const close = async () => { for (const id of new Set([tab.id, last])) { try { await chrome.tabs.remove(id); } catch (e) { /* already closed */ } } };
     if (result === 'login') {
-      const host = hostOf(j.applyUrl);
+      // the site that asked for the sign-in: a LinkedIn job can lead to a company site (Taleo, Workday) that wants an
+      // account, and that must not hold up every other LinkedIn job
+      let host = hostOf(j.applyUrl);
+      try { host = hostOf((await chrome.tabs.get(last)).url) || host; } catch (e) { /* tab gone */ }
       signInHosts.add(host);
       // the job stays waiting (not given up): once you've signed in to that site in your own Chrome window, the next
       // round applies to all its jobs. The tab is closed so nothing piles up or pops up.
