@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  * Job sites that signed you out. The extension skips their jobs until you sign in again, so the board shows
  * a banner naming them (otherwise "Apply all" seems to do nothing). Read from the extension's log lines.
  */
-final class SignInNotice {
+public final class SignInNotice {
 
     private static final Pattern WANTS = Pattern.compile("^([\\w.-]+\\.[a-z]{2,}): wants you signed in");
     private static final Pattern APPLIED = Pattern.compile("\\(([\\w.-]+\\.[a-z]{2,}) shows this job as Applied\\)|^.*: ([\\w.-]+\\.[a-z]{2,}) shows this job as Applied");
@@ -35,7 +35,7 @@ final class SignInNotice {
     }
 
     /** Sites that asked for a sign-in in the last 6 hours and haven't accepted an application since. */
-    static List<String> sites() {
+    public static List<String> sites() {
         Instant cutoff = Instant.now().minus(Duration.ofHours(6));
         waiting.values().removeIf(t -> t.isBefore(cutoff));
         return waiting.keySet().stream().sorted().toList();

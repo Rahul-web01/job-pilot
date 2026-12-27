@@ -79,7 +79,12 @@ public class BoardImportService {
                         b.location(), b.url(), b.text() == null ? "" : b.text().length() > 20_000 ? b.text().substring(0, 20_000) : b.text(),
                         b.postedDays() == null ? null : Instant.now().minus(Duration.ofDays(b.postedDays()))))
                 .toList();
-        List<Long> good = search.addFromBrowser(postings, profiles.get().getAutoMinScore());
+        // a job on a site that signed you out waits (its run would end at once); Glassdoor pages are never job pages
+        java.util.Set<String> waiting = new java.util.HashSet<>(com.jobpilot.web.SignInNotice.sites());
+        List<Long> good = search.addFromBrowser(postings.stream().filter(p -> !p.url().contains("glassdoor.")).toList(),
+                profiles.get().getAutoMinScore()).stream()
+                .filter(id -> jobs.findById(id).map(j -> !waiting.contains(String.valueOf(com.jobpilot.web.AutoSender.host(j.getUrl())))).orElse(false))
+                .toList();
         links.tailorAndSend(good);
         return Map.of("read", postings.size(), "applying", good.size());
     }

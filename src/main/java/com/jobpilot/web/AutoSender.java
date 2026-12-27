@@ -266,7 +266,7 @@ public class AutoSender {
         return out;
     }
 
-    static String host(String url) {
+    public static String host(String url) {
         try {
             String h = url == null ? null : java.net.URI.create(url.strip()).getHost();
             return h == null ? null : h.toLowerCase(java.util.Locale.ROOT).replaceFirst("^www\\.", "");

@@ -117,7 +117,7 @@ public class BoardSearch {
             out.add(new Search("hirist", "https://www.hirist.tech/search/" + s + "?minexp=0&maxexp=1"));
             out.add(new Search("freshersworld", "https://www.freshersworld.com/jobs/jobsearch/" + s + "-jobs"));
             out.add(new Search("instahyre", "https://www.instahyre.com/search-jobs/?q=" + qw + "&years=0"));
-            out.add(new Search("glassdoor", "https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword=" + qw + "&locT=N&locId=115&fromAge=7"));
+            // no Glassdoor: its cards link to search pages, not jobs, and applying there needs your sign-in (0 of 25 went through)
             out.add(new Search("indeed", "https://in.indeed.com/jobs?q=" + URLEncoder.encode(w, StandardCharsets.UTF_8)
                     + "&l=India&fromage=7&sort=date"));
         }
