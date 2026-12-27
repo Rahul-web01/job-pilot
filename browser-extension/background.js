@@ -591,7 +591,9 @@ async function errorPage(tabId) {
 async function jobClosed(tabId) {
   try {
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
-      if (/greenhouse\.io\/.*[?&]error=true/.test(location.href)) return true; // Greenhouse sends a removed job to its board with error=true
+      if (/greenhouse\.io\/.*[?&]error=true/.test(location.href)) return true;
+      // a LinkedIn job with no Apply button at all (neither Easy Apply nor the company's site) has stopped taking applications
+      if (/linkedin\.com\/jobs\/view/.test(location.href) && ![...document.querySelectorAll('a, button')].some(e => /\bapply\b/i.test((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')) && e.getBoundingClientRect().width > 0)) return true; // Greenhouse sends a removed job to its board with error=true
       const t = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).slice(0, 8000);
       return /no longer accepting applications|not accepting applications|this job is no longer available|job (posting )?(has )?(expired|closed)|position (has been )?(filled|closed)|job (you are looking for|you're looking for) (is no longer|doesn't exist|does not exist)|this (job|position|role|posting) (is )?(no longer (open|active|available)|has been (closed|removed|filled))|page (not found|doesn't exist)|\b404\b/i.test(t);
     } });
