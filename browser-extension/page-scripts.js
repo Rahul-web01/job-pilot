@@ -468,6 +468,13 @@ function clickApply() {
     || !/(linkedin|naukri)\./.test(location.hostname));
   let hit = null;
   for (const re of ranked) { hit = all.find(el => re.test(label(el))); if (hit) break; }
+  // LinkedIn's company-site button: its words can carry hidden text ("Apply Apply to … on company website"), so
+  // also find it by its description or its own marks, never the Easy Apply one
+  if (!hit && /(^|\.)linkedin\.com$/.test(location.hostname)) {
+    hit = all.find(el => /on (the )?company('?s)? (site|website)/i.test((el.getAttribute('aria-label') || '') + ' ' + label(el))
+      || (/jobs-apply-button|job-apply-button|externalApply/i.test((el.className && el.className.baseVal === undefined ? el.className : '') + ' ' + (el.getAttribute('data-view-name') || '') + ' ' + (el.href || ''))
+        && !/easy apply/i.test(label(el) + ' ' + (el.getAttribute('aria-label') || ''))));
+  }
   if (!hit) return null;
   if (hit.tagName === 'A' && hit.target === '_blank' && hit.href) { location.href = hit.href; return label(hit); }
   // a full mouse press (some sites, e.g. Wellfound, open their form on pointer events, not a bare click)
@@ -542,7 +549,7 @@ function visibleButtons() {
   return deepAll('a, button, [role=button], input[type=submit]').filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
     .map(e => ([e.innerText, e.value, e.getAttribute('aria-label'), e.textContent, e.getRootNode().host && e.getRootNode().host.innerText]
       .map(t => (t || '').replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 40)).filter(Boolean)
-    .filter((t, i, a) => a.indexOf(t) === i).slice(0, 25);
+    .filter((t, i, a) => a.indexOf(t) === i).slice(0, 60);
 }
 
 
