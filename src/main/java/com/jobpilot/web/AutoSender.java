@@ -277,6 +277,8 @@ public class AutoSender {
 
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit, boolean unfinishedToo) {
         java.util.Set<String> hopeless = hopelessHosts();
+        // sites that signed you out: their jobs wait until you sign in again, instead of filling the run and ending it at once
+        hopeless.addAll(SignInNotice.sites());
         List<String> focus = Profile.lines(p.getFocusPlaces());
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
