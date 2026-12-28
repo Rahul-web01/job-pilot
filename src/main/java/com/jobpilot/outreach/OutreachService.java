@@ -267,6 +267,9 @@ public class OutreachService {
         }
     }
 
+    static final java.util.regex.Pattern HIRING_INBOX = java.util.regex.Pattern.compile(
+            "^(hr|hrd|hr\\.[a-z]+|careers?|jobs?|recruit[a-z]*|talent[a-z]*|hiring|people|humanresources|resume|cv|apply|placements?|info|contact|hello|team|office|admin)[0-9._-]*@");
+
     public int draftAll() {
         java.util.Set<Long> done = new java.util.HashSet<>();
         java.util.Set<String> addressed = new java.util.HashSet<>();
@@ -282,6 +285,8 @@ public class OutreachService {
                     .filter(c -> !Domains.jobSiteAddress(c.getEmail()))
                     // guessed inboxes (careers@, hr@) bounced for 94 of 223 emails: bulk drafts use only published addresses
                     .filter(c -> c.getSource() != ContactSource.GUESSED)
+                    // only a company's hiring or general inbox: never a person's own address, support or sales desks
+                    .filter(c -> HIRING_INBOX.matcher(c.getEmail().toLowerCase(Locale.ROOT)).find())
                     .filter(c -> !addressed.contains(c.getEmail().toLowerCase(Locale.ROOT)))
                     .findFirst();
             if (best.isPresent()) {
