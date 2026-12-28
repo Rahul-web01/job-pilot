@@ -20,7 +20,14 @@ public final class Domains {
             "myworkdayjobs.com", "icims.com", "linkedin.com", "indeed.com", "naukri.com", "wellfound.com",
             // job boards and hiring tools JobPilot also uses: their own inboxes are not the company's
             "himalayas.app", "careers-page.com", "manatal.com", "keka.com", "zohorecruit.com", "zohorecruit.in",
-            "breezy.hr", "recruitee.com", "pinpointhq.com", "dover.com", "jobicy.com", "remoteok.com");
+            "breezy.hr", "recruitee.com", "pinpointhq.com", "dover.com", "jobicy.com", "remoteok.com",
+            // Indian and other job sites the extension reads: a job found there is not that site's own opening
+            "shine.com", "apna.co", "apna.com", "glassdoor.co.in", "glassdoor.com", "foundit.in", "monsterindia.com",
+            "timesjobs.com", "hirist.tech", "hirist.com", "instahyre.com", "freshersworld.com", "cutshort.io",
+            "weworkremotely.com", "arbeitnow.com", "rippling.com", "internshala.com", "myinternships.in", "ycombinator.com",
+            "workatastartup.com", "hiring.cafe", "hiringcafe.com", "google.com", "jobs.google.com", "simplyhired.com",
+            "talentvelo.in", "unojobs.com", "jobdha.com", "careerscan.in", "careerfit.ai", "wherewework.com",
+            "freshershunt.in", "yohire.in", "techible.io", "talynce.com", "mailermen.com", "associative.in");
 
     private static final Set<String> TWO_PART_SUFFIXES = Set.of("co.in", "co.uk", "com.au", "co.jp", "com.br", "com.sg");
 

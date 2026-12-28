@@ -1177,3 +1177,31 @@ async function reloadIfChanged() {
   } catch (e) { /* ignore */ }
 }
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') reloadIfChanged(); });
+
+
+// ---- what only you can do: desktop notifications (sign in to a site, drafts ready to send) ----------------------
+
+const NOTIFY_EVERY = 3 * 60 * 60 * 1000; // the same reminder at most every 3 hours
+async function checkAttention() {
+  try {
+    const items = await (await api('/api/ext/attention')).json();
+    const { notified = {} } = await chrome.storage.local.get('notified');
+    const now = Date.now();
+    for (const it of items) {
+      if (notified[it.key] && now - notified[it.key] < NOTIFY_EVERY) continue;
+      notified[it.key] = now;
+      chrome.notifications.create('jp|' + it.open + '|' + now, { type: 'basic', iconUrl: 'icon128.png', title: 'JobPilot: ' + it.title, message: it.message, priority: 2 });
+    }
+    await chrome.storage.local.set({ notified });
+  } catch (e) { /* JobPilot not running */ }
+}
+chrome.notifications.onClicked.addListener(async id => {
+  const url = id.split('|')[1];
+  if (!url) return;
+  const yours = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter(w => w.id !== workWindowId);
+  if (yours.length) await chrome.tabs.create({ windowId: yours[0].id, url, active: true }); else await chrome.windows.create({ url, focused: true });
+  chrome.notifications.clear(id);
+});
+chrome.alarms.create('attention', { periodInMinutes: 20 });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'attention') checkAttention(); });
+setTimeout(checkAttention, 60 * 1000);
