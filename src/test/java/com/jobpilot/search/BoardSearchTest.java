@@ -14,10 +14,10 @@ class BoardSearchTest {
         p.setBoardSearches("java developer\nSDE intern");
         BoardSearch b = new BoardSearch();
         var all = BoardSearch.searches(p);
-        assertThat(all).extracting(BoardSearch.Search::board).containsOnly("linkedin", "naukri", "wellfound", "hiringcafe", "google", "indeed", "foundit", "timesjobs", "hirist", "freshersworld", "instahyre");
+        assertThat(all).extracting(BoardSearch.Search::board).containsOnly("naukri", "wellfound", "hiringcafe", "google", "indeed", "foundit", "timesjobs", "hirist", "freshersworld", "instahyre");
         assertThat(all).extracting(BoardSearch.Search::url)
                 .contains("https://www.naukri.com/sde-intern-jobs?experience=0&jobAge=7")
-                .anyMatch(u -> u.startsWith("https://www.linkedin.com/jobs/search/?keywords=java+developer&location=India"));
+                .noneMatch(u -> u.contains("linkedin.com")); // LinkedIn comes from its public job list instead
         // handed out a few at a time, each once
         java.util.List<BoardSearch.Search> got = new java.util.ArrayList<>();
         for (var chunk = b.due(p); !chunk.isEmpty(); chunk = b.due(p)) {
@@ -36,7 +36,7 @@ class BoardSearchTest {
         p.setBoardSearches("java developer");
         p.setFocusPlaces("hyderabad");
         var all = BoardSearch.searches(p);
-        assertThat(all.get(0).url()).contains("geoId=105556991").contains("Hyderabad".toLowerCase());
+        assertThat(all.get(0).url()).isEqualTo("https://www.naukri.com/java-developer-jobs-in-hyderabad?experience=0&jobAge=7");
         assertThat(all).extracting(BoardSearch.Search::url).contains("https://www.naukri.com/java-developer-jobs-in-hyderabad?experience=0&jobAge=7");
     }
 }

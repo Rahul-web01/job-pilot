@@ -598,8 +598,12 @@ async function applyQueue(count, opts, ids) {
 
 /** True when the internet works (a phone hotspot can drop for a while). */
 async function online() {
-  try { await fetch('https://www.google.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(8000) }); return true; }
-  catch (e) { return false; }
+  // a slow phone hotspot can take 7+ s to answer: try two sites, 20 s each, before calling the internet down
+  for (const url of ['https://www.google.com/generate_204', 'https://www.cloudflare.com/cdn-cgi/trace']) {
+    try { await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(20000) }); return true; }
+    catch (e) { /* try the next */ }
+  }
+  return false;
 }
 
 /** Waits (up to an hour) for the internet to come back, so jobs aren't written off while offline. */
@@ -634,7 +638,7 @@ async function jobClosed(tabId) {
 }
 
 /** Works through a saved queue from where it got to; the progress is saved after every job so a restart can resume. */
-const PARALLEL_TABS = 1; // one background tab at a time, as you asked
+const PARALLEL_TABS = 6; // six job tabs at once (you asked for 6 at a time)
 /** Which tab each job ended up in (a form can open in a new tab). */
 const lastTabOf = new Map();
 let givenUpChain = Promise.resolve();
@@ -734,9 +738,37 @@ async function doJob(run, j) {
   return result;
 }
 
+/** Jobs that arrived while job sites were being read: they start the moment that ends (never dropped). */
+let waitingJobs = [];
+let currentRun = null;
+chrome.storage.local.get('waitingJobs').then(r => { if (r.waitingJobs && r.waitingJobs.length) waitingJobs = r.waitingJobs; });
+
+async function startWaiting() {
+  if (running || !waitingJobs.length) return;
+  const jobs = waitingJobs.splice(0);
+  await chrome.storage.local.set({ waitingJobs: [] });
+  const l = await lookup('');
+  runQueue({ jobs, next: 0, opts: { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto, background: true, skipPlaces: l.skipPlaces || [] },
+    tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
+}
+
 async function runQueue(run) {
-  if (running) { await log('Already working, wait for it to finish.', 'warn'); return; }
+  if (running) {
+    if (currentRun) { // a run is going on: its tabs take these too
+      const have = new Set(currentRun.jobs.map(j => j.id));
+      const more = run.jobs.filter(j => !have.has(j.id));
+      currentRun.jobs.push(...more);
+      if (more.length) await log(`Added ${more.length} jobs to the run going on.`);
+    } else { // job sites are being read: these start right after
+      const have = new Set(waitingJobs.map(j => j.id));
+      waitingJobs.push(...run.jobs.filter(j => !have.has(j.id)));
+      await chrome.storage.local.set({ waitingJobs });
+      await log(`Reading job sites first; ${waitingJobs.length} jobs start right after.`);
+    }
+    return;
+  }
   running = true;
+  currentRun = run;
   signInHosts.clear(); // a new round: sites you've signed in to since are tried again
   backgroundRun = run.opts.background !== false;
   run.opts = { ...run.opts, background: backgroundRun };
@@ -783,8 +815,10 @@ async function runQueue(run) {
     backgroundRun = false;
     ourTabs.clear();
     running = false;
+    currentRun = null;
     await chrome.storage.local.set({ running: false });
   }
+  startWaiting();
 }
 
 /** Chrome restarted the extension in the middle of a run: carry on with the jobs that were left. */
@@ -1120,7 +1154,15 @@ async function stopRequested() {
 // while working, look every 3 s for a Stop
 setInterval(async () => { if ((running || readingSince) && await stopRequested()) stopNow(false); }, 3000);
 
+let polling = false;
 async function pollRunRequest() {
+  if (running || polling) return;
+  polling = true;
+  try { await pollOnce(); } finally { polling = false; }
+  startWaiting();
+}
+
+async function pollOnce() {
   if (running) return;
   if (await stopRequested()) return;
   // jobs to apply to come first; the job-site searches are handed out in small chunks in between

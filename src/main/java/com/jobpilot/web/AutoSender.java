@@ -216,7 +216,7 @@ public class AutoSender {
     }
 
     /** Job sites where "Apply" is one click: they get few replies, so they're capped and come after company sites. */
-    static final java.util.Set<String> ONE_CLICK = java.util.Set.of("shine", "apna");
+    public static final java.util.Set<String> ONE_CLICK = java.util.Set.of("shine", "apna");
     static final int ONE_CLICK_PER_DAY = 15;
 
     /** One-click applications still allowed today (15 a day). */
@@ -227,6 +227,10 @@ public class AutoSender {
 
     /** 15, unless data/one-click-per-day.txt holds another number (0 = no Shine/Apna at all). */
     int oneClickPerDay() {
+        return oneClickPerDayLimit();
+    }
+
+    public static int oneClickPerDayLimit() {
         try {
             java.nio.file.Path f = java.nio.file.Path.of("data", "one-click-per-day.txt");
             return java.nio.file.Files.exists(f) ? Integer.parseInt(java.nio.file.Files.readString(f).strip()) : ONE_CLICK_PER_DAY;

@@ -146,6 +146,41 @@ public class ExtensionQueueService {
             taken[0] = new RunRequest(r.count(), r.ids().stream().limit(60).toList());
             return new RunRequest(0, r.ids().stream().skip(60).toList());
         });
-        return taken[0];
+        return new RunRequest(taken[0].count(), withinOneClickCap(taken[0].ids()));
+    }
+
+    /** Shine/Apna jobs handed to the extension today, so jobs found on those sites can't pass the daily cap. */
+    private java.time.LocalDate handedDay = java.time.LocalDate.now();
+    private int handedToday;
+
+    /**
+     * Every way a job reaches the extension ends here, so the one-click cap (data/one-click-per-day.txt, 15) holds
+     * for all of them: jobs found on Shine pages, restored after a restart, or queued by the auto-sender.
+     */
+    synchronized List<Long> withinOneClickCap(List<Long> ids) {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (!today.equals(handedDay)) {
+            handedDay = today;
+            handedToday = 0;
+        }
+        Instant midnight = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
+        long room = Math.max(0, com.jobpilot.web.AutoSender.oneClickPerDayLimit()
+                - Math.max(handedToday, jobs.countBySourceInAndFormAppliedAtAfter(com.jobpilot.web.AutoSender.ONE_CLICK, midnight)));
+        List<Long> out = new ArrayList<>();
+        for (Long id : ids) {
+            Job j = jobs.findById(id).orElse(null);
+            boolean oneClick = j != null && j.getSource() != null && com.jobpilot.web.AutoSender.ONE_CLICK.contains(j.getSource());
+            if (!oneClick) {
+                out.add(id);
+            } else if (room > 0) {
+                room--;
+                handedToday++;
+                out.add(id);
+            } else { // over today's cap: left untried, so it can go tomorrow
+                j.setExtensionTriedAt(null);
+                jobs.save(j);
+            }
+        }
+        return out;
     }
 }

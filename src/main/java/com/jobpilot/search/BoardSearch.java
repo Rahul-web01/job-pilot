@@ -26,7 +26,7 @@ public class BoardSearch {
     public static final int PAGES_PER_SITE = 150;
 
     /** What's searched for on each site when your profile doesn't say. */
-    static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
+    public static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
             "software developer intern", "full stack developer fresher", "associate software engineer", "graduate engineer trainee",
             "python developer fresher", "react developer fresher", "software engineer trainee", "systems engineer fresher",
             "programmer analyst trainee", "sdet fresher", "spring boot developer fresher", "data engineer fresher");
@@ -81,9 +81,7 @@ public class BoardSearch {
         List<Search> out = new ArrayList<>();
         for (String w : words) {
             String q = URLEncoder.encode(w, StandardCharsets.UTF_8);
-            // entry level + internships, posted in the last week, newest first
-            out.add(new Search("linkedin", "https://www.linkedin.com/jobs/search/?keywords=" + q
-                    + "&location=India&geoId=102713980&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
+            // LinkedIn is read from its public job list on the server (LinkedInGuestSource): its signed-in pages show 1 job
             out.add(new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs?experience=0&jobAge=7"));
         }
         // your focus places first-class: their own searches on each site (LinkedIn knows big Indian cities by number)
@@ -91,12 +89,9 @@ public class BoardSearch {
             String geo = CITY_GEO.get(place.toLowerCase(Locale.ROOT));
             for (String w : words) {
                 String q = URLEncoder.encode(w, StandardCharsets.UTF_8);
-                out.add(0, new Search("linkedin", "https://www.linkedin.com/jobs/search/?keywords=" + q + "&location="
-                        + URLEncoder.encode(place + ", India", StandardCharsets.UTF_8) + (geo == null ? "" : "&geoId=" + geo)
-                        + "&f_TPR=r604800&f_E=1%2C2&sortBy=DD"));
-                out.add(1, new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs-in-" + slug(place) + "?experience=0&jobAge=7"));
+                out.add(0, new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs-in-" + slug(place) + "?experience=0&jobAge=7"));
                 String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " " + place + "\",\"dateFetchedPastNDays\":14}";
-                out.add(2, new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
+                out.add(1, new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
             }
         }
         // hiring.cafe: jobs gathered from companies' own hiring sites, each linking straight to the company's form
