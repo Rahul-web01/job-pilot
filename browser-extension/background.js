@@ -697,6 +697,8 @@ async function doJob(run, j) {
       // account, and that must not hold up every other LinkedIn job
       let host = hostOf(j.applyUrl);
       try { host = hostOf((await chrome.tabs.get(last)).url) || host; } catch (e) { /* tab gone */ }
+      // what the page said, so a wrong "sign in" reading can be told apart from a real one
+      try { const said = await readOne(last, () => (document.body && document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 400), []); if (said) await log(`${host} page text: ${said}`); } catch (e) { /* ignore */ }
       signInHosts.add(host);
       // the job stays waiting (not given up): once you've signed in to that site in your own Chrome window, the next
       // round applies to all its jobs. The tab is closed so nothing piles up or pops up.
