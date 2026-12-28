@@ -253,7 +253,7 @@ public class OutreachService {
      * Every 30 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
      * so there are always drafts waiting. Nothing is sent: you read them and press Send all.
      */
-    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 5 * 60_000, fixedDelay = 30 * 60_000)
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay = 3 * 60_000, fixedDelay = 10 * 60_000)
     public void autoDraft() {
         try {
             long waiting = emails.findAllByOrderByIdDesc().stream()
