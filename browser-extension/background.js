@@ -416,7 +416,7 @@ async function runTab(tabId, jobId, opts, name) {
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
       return 'skipped';
     }
-    let fixedOnce = false;
+    let fixedOnce = false, phoneFixed = false;
     let noteWritten = false;
     if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) noteWritten = await writeNote(tabId, jobId, name);
     for (let step = 1; step <= 6; step++) {
@@ -476,6 +476,12 @@ async function runTab(tabId, jobId, opts, name) {
       if (after.challenge) { await log(`${name}: the site wants a human check before it accepts. Do it and press Submit, then "I submitted it".`, 'warn'); return 'needs-you'; }
       if (after.errors.length) {
         await log(`${name}: the site refused: ${after.errors.join(' | ')}`, 'warn');
+        // "not a valid phone number": many forms have their own +91 box and want just the 10 digits
+        if (!phoneFixed && /phone|mobile/i.test(after.errors.join(' '))) {
+          phoneFixed = true;
+          const n = (await inPage(tabId, tenDigitPhone, [], false)).map(x => x.result).find(Boolean);
+          if (n) { await log(`${name}: wrote the phone as 10 digits; trying again.`); await sleep(1500); continue; }
+        }
         // once per form: fill what it just asked for (an entry it opened, a box it now marks required), save, go on
         if (!fixedOnce) {
           fixedOnce = true;
@@ -1249,3 +1255,21 @@ chrome.notifications.onClicked.addListener(async id => {
 chrome.alarms.create('attention', { periodInMinutes: 20 });
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'attention') checkAttention(); });
 setTimeout(checkAttention, 60 * 1000);
+
+/** Rewrites filled phone boxes as the bare 10-digit Indian number (the form has its own country code). */
+function tenDigitPhone() {
+  let n = 0;
+  for (const el of document.querySelectorAll('input[type=tel], input[name*=phone i], input[id*=phone i], input[name*=mobile i], input[id*=mobile i]')) {
+    const digits = (el.value || '').replace(/\D/g, '');
+    if (digits.length < 10) continue;
+    const ten = digits.slice(-10);
+    if (el.value === ten) continue;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    set.call(el, ten);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.dispatchEvent(new Event('blur', { bubbles: true }));
+    n++;
+  }
+  return n;
+}

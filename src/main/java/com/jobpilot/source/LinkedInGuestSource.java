@@ -35,7 +35,9 @@ public class LinkedInGuestSource implements JobSource {
     private static final String LIST = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?location=India"
             + "&f_TPR=r1209600&f_E=1%2C2&keywords=";
     private static final String POSTING = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/";
-    static final int PAGES = 4;
+    static final int PAGES = 3;
+    /** Job pages read per search round: LinkedIn slows down (429) anyone reading faster than a person. */
+    static final int MAX_POSTINGS = 160;
     private static final Pattern ID = Pattern.compile("jobPosting:(\\d+)");
 
     @Override
@@ -53,7 +55,7 @@ public class LinkedInGuestSource implements JobSource {
             words = BoardSearch.DEFAULT_SEARCHES;
         }
         Map<String, Card> cards = Collections.synchronizedMap(new LinkedHashMap<>());
-        Parallel.each(words, 2, (String w) -> {
+        Parallel.each(words, 1, (String w) -> {
             for (int page = 0; page < PAGES; page++) {
                 Document d = get(LIST + java.net.URLEncoder.encode(w, java.nio.charset.StandardCharsets.UTF_8) + "&start=" + page * 10);
                 if (d == null) {
@@ -67,10 +69,10 @@ public class LinkedInGuestSource implements JobSource {
             }
         });
         List<Card> todo = new ArrayList<>(cards.values()).stream()
-                .filter(c -> c.title() != null && JobMatcher.worthOpening(c.title(), profile)).toList();
+                .filter(c -> c.title() != null && JobMatcher.worthOpening(c.title(), profile)).limit(MAX_POSTINGS).toList();
         List<JobPosting> out = Collections.synchronizedList(new ArrayList<>());
         int[] easy = {0};
-        Parallel.each(todo, 3, (Card c) -> {
+        Parallel.each(todo, 2, (Card c) -> {
             Document d = get(POSTING + c.id());
             if (d == null) {
                 return;
@@ -126,16 +128,16 @@ public class LinkedInGuestSource implements JobSource {
 
     /** One page, waiting and trying again once when LinkedIn says "too many requests". */
     private static Document get(String url) {
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
             try {
-                Thread.sleep(700 + (long) (Math.random() * 800));
+                Thread.sleep(1500 + (long) (Math.random() * 1500));
                 return Jsoup.connect(url).userAgent(UA).timeout(20_000).get();
             } catch (org.jsoup.HttpStatusException e) {
                 if (e.getStatusCode() != 429) {
                     return null;
                 }
                 try {
-                    Thread.sleep(20_000);
+                    Thread.sleep(15_000L * (attempt + 1));
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     return null;
