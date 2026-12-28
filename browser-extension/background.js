@@ -185,8 +185,20 @@ async function workWindow() {
   try { await chrome.windows.update(w.id, { state: 'minimized' }); } catch (e) { /* fine */ } // some desktops ignore it the first time
   starterTab = w.tabs && w.tabs[0] ? w.tabs[0].id : null;
   await chrome.storage.session.set({ workWindowId });
+  await ensureYourWindow();
   return workWindowId;
 }
+/**
+ * A window that starts minimized never appears on Wayland, so if it is Chrome's only window, clicking Chrome's icon
+ * shows nothing. Whenever that could happen (start-up, a new work window), make sure you have a normal window of your own.
+ */
+async function ensureYourWindow() {
+  try {
+    const yours = (await chrome.windows.getAll({ windowTypes: ['normal'] })).filter(w => w.id !== workWindowId);
+    if (!yours.length) await chrome.windows.create({ focused: true, state: 'maximized' });
+  } catch (e) { /* fine */ }
+}
+chrome.runtime.onStartup.addListener(() => setTimeout(ensureYourWindow, 8000));
 /** A tab for JobPilot's own work, in its minimized window. Its address is remembered so Chrome can't reopen it later. */
 async function workTab(url) {
   let t;
