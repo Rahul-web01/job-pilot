@@ -180,9 +180,12 @@ let starterTab = null;
 async function workWindow() {
   if (workWindowId == null) workWindowId = (await chrome.storage.session.get('workWindowId')).workWindowId ?? null;
   if (workWindowId != null) { try { await chrome.windows.get(workWindowId); return workWindowId; } catch (e) { workWindowId = null; } }
-  const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized' });
+  // made as a normal window first, then minimized once it is on screen: a window created minimized is never drawn on
+  // Wayland, so it could never be opened (GNOME counts it on the dock but can't show it)
+  const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'normal' });
   workWindowId = w.id;
-  try { await chrome.windows.update(w.id, { state: 'minimized' }); } catch (e) { /* fine */ } // some desktops ignore it the first time
+  await sleep(1500);
+  try { await chrome.windows.update(w.id, { state: 'minimized' }); } catch (e) { /* fine */ }
   starterTab = w.tabs && w.tabs[0] ? w.tabs[0].id : null;
   await chrome.storage.session.set({ workWindowId });
   await ensureYourWindow();
@@ -199,6 +202,23 @@ async function ensureYourWindow() {
   } catch (e) { /* fine */ }
 }
 chrome.runtime.onStartup.addListener(() => setTimeout(ensureYourWindow, 8000));
+/** Work windows made by older versions (created minimized, so never drawn): closed, so no window is stuck out of reach. */
+async function closeStuckWorkWindows() {
+  try {
+    const { workUrls = [] } = await chrome.storage.local.get('workUrls');
+    const known = new Set(workUrls);
+    const saved = (await chrome.storage.session.get('workWindowId')).workWindowId;
+    for (const w of await chrome.windows.getAll({ populate: true, windowTypes: ['normal'] })) {
+      if (w.state !== 'minimized') continue;
+      const onlyWork = (w.tabs || []).every(t => known.has(t.url) || known.has(t.pendingUrl) || /^(about:blank|chrome:\/\/newtab)/.test(t.url || t.pendingUrl || ''));
+      if (w.id === saved || onlyWork) { try { await chrome.windows.remove(w.id); } catch (e) { /* gone */ } }
+    }
+    workWindowId = null;
+    await chrome.storage.session.remove('workWindowId');
+    await ensureYourWindow();
+  } catch (e) { /* fine */ }
+}
+chrome.runtime.onInstalled.addListener(() => closeStuckWorkWindows());
 /** A tab for JobPilot's own work, in its minimized window. Its address is remembered so Chrome can't reopen it later. */
 async function workTab(url) {
   let t;
