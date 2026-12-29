@@ -1,5 +1,6 @@
 package com.jobpilot.job;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -39,4 +40,18 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     @Query("select distinct j.source from Job j order by j.source")
     List<String> sources();
+
+    /** Only the score columns of one job. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update Job j set j.score = :score, j.matchedSkills = :skills where j.id = :id")
+    int updateScore(@org.springframework.data.repository.query.Param("id") Long id, @org.springframework.data.repository.query.Param("score") int score,
+            @org.springframework.data.repository.query.Param("skills") String skills);
+
+    /** Moves a job to another status only if it still has the status it was read with; 1 when it moved. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    @Query("update Job j set j.status = :to, j.statusChangedAt = :at where j.id = :id and j.status = :from")
+    int moveStatus(@org.springframework.data.repository.query.Param("id") Long id, @org.springframework.data.repository.query.Param("from") JobStatus from,
+            @org.springframework.data.repository.query.Param("to") JobStatus to, @org.springframework.data.repository.query.Param("at") Instant at);
 }

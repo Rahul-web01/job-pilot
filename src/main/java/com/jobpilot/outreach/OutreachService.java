@@ -71,9 +71,24 @@ public class OutreachService {
         e.setStatus(OutreachStatus.DRAFTING);
         e.setCreatedAt(Instant.now());
         OutreachEmail saved = emails.save(e);
-        Thread.ofVirtual().name("outreach-" + saved.getId()).start(() -> write(saved.getId()));
+        Thread.ofVirtual().name("outreach-" + saved.getId()).start(() -> {
+            // at most 2 drafts ask the local AI at once: 100 at a time would only make each wait (and time out)
+            try {
+                WRITERS.acquire();
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            try {
+                write(saved.getId());
+            } finally {
+                WRITERS.release();
+            }
+        });
         return saved;
     }
+
+    private static final java.util.concurrent.Semaphore WRITERS = new java.util.concurrent.Semaphore(2);
 
     private void write(long emailId) {
         OutreachEmail e = emails.findById(emailId).orElseThrow();
@@ -102,7 +117,7 @@ public class OutreachService {
         emails.save(e);
     }
 
-    /** A short, polite follow-up in the same email thread. No AI needed. */
+    /* A short, polite follow-up in the same email thread. No AI needed. */
     /** True when this sent email already has a follow-up (drafted or sent): one follow-up per email. */
     public boolean hasFollowUp(long emailId) {
         return emails.existsByFollowUpOfId(emailId);
@@ -248,9 +263,9 @@ public class OutreachService {
     /** Jobs worth an email: applied ones, and shortlisted/tailored ones (the email is your application there). */
     public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.PROSPECT);
 
-    /** Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
+    /* Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
     /**
-     * Every 30 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
+     * Every 10 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
      * so there are always drafts waiting. Nothing is sent: you read them and press Send all.
      */
     @org.springframework.scheduling.annotation.Scheduled(initialDelay = 3 * 60_000, fixedDelay = 10 * 60_000)
@@ -258,8 +273,8 @@ public class OutreachService {
         try {
             long waiting = emails.findAllByOrderByIdDesc().stream()
                     .filter(x -> x.getStatus() == OutreachStatus.DRAFT || x.getStatus() == OutreachStatus.DRAFTING).count();
-            if (waiting < 120) { // enough ready for 100 emails a day
-                int n = draftAll();
+            if (waiting < 120) { // enough ready for 100 emails a day, and no more
+                int n = draftAll((int) (120 - waiting));
                 if (n > 0) log.info("Auto-draft: writing {} emails for you to read", n);
             }
         } catch (Exception e) {
@@ -271,6 +286,11 @@ public class OutreachService {
             "^(hr|hrd|hr\\.[a-z]+|careers?|jobs?|recruit[a-z]*|talent[a-z]*|hiring|people|humanresources|resume|cv|apply|placements?|info|contact|hello|team|office|admin)[0-9._-]*@");
 
     public int draftAll() {
+        return draftAll(Integer.MAX_VALUE);
+    }
+
+    /** Drafts for at most {@code limit} jobs. */
+    public int draftAll(int limit) {
         java.util.Set<Long> done = new java.util.HashSet<>();
         java.util.Set<String> addressed = new java.util.HashSet<>();
         emails.findAll().forEach(x -> {
@@ -279,6 +299,7 @@ public class OutreachService {
         });
         int n = 0;
         for (Job j : jobs.findByStatusInOrderByStatusChangedAtDesc(EMAILABLE)) {
+            if (n >= limit) break;
             if (done.contains(j.getId())) continue;
             // the best real company address not written to before (one email per company, not one per job)
             var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()

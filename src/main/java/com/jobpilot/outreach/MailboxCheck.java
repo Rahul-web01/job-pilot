@@ -11,7 +11,6 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import javax.naming.directory.Attribute;
 import javax.naming.directory.InitialDirContext;
@@ -25,7 +24,13 @@ public final class MailboxCheck {
     /** CATCH_ALL: the company accepts mail for every address, so it doesn't bounce (but may not reach a person). */
     public enum Result { EXISTS, MISSING, CATCH_ALL, UNKNOWN }
 
-    private static final Map<String, Result> CACHE = new ConcurrentHashMap<>();
+    /** Answers already known (at most 20,000). UNKNOWN isn't kept: a network hiccup shouldn't stick till restart. */
+    private static final Map<String, Result> CACHE = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(256, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Result> eldest) {
+            return size() > 20_000;
+        }
+    });
     private static final int TIMEOUT_MS = 8000;
 
     private MailboxCheck() {
@@ -34,7 +39,11 @@ public final class MailboxCheck {
     public static Result check(String email) {
         if (email == null || !email.contains("@")) return Result.MISSING;
         String key = email.strip().toLowerCase(Locale.ROOT);
-        return CACHE.computeIfAbsent(key, MailboxCheck::ask);
+        Result known = CACHE.get(key);
+        if (known != null) return known;
+        Result r = ask(key); // outside any lock: checks of other addresses don't wait for this one
+        if (r != Result.UNKNOWN) CACHE.put(key, r);
+        return r;
     }
 
     /** Several addresses at one company in one connection; also tells if the server accepts anything. */
@@ -89,8 +98,12 @@ public final class MailboxCheck {
             env.put("com.sun.jndi.dns.timeout.initial", "2000");
             env.put("com.sun.jndi.dns.timeout.retries", "1");
             var ctx = new InitialDirContext(env);
-            Attribute mx = ctx.getAttributes(domain, new String[] { "MX" }).get("MX");
-            ctx.close();
+            Attribute mx;
+            try {
+                mx = ctx.getAttributes(domain, new String[] { "MX" }).get("MX");
+            } finally {
+                ctx.close();
+            }
             if (mx != null) {
                 for (int i = 0; i < mx.size(); i++) {
                     String[] parts = mx.get(i).toString().trim().split("\\s+");

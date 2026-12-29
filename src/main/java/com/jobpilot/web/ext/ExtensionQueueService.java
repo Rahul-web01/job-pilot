@@ -26,7 +26,11 @@ import com.jobpilot.job.JobStatus;
 public class ExtensionQueueService {
 
     /** "Stop all" is remembered in this file, so a restart doesn't start applying again. */
-    private static final Path STOP_FILE = Path.of("data", "stopped");
+    private static final Path STOP_FILE_NAME = Path.of("stopped");
+
+    private static Path stopFile() {
+        return com.jobpilot.DataDir.get().resolve(STOP_FILE_NAME);
+    }
 
     /** {@code count} best jobs, or exactly the jobs in {@code ids} when given. */
     public record RunRequest(int count, List<Long> ids) {
@@ -37,13 +41,21 @@ public class ExtensionQueueService {
     /** A run you asked for (from here or the command line) that the extension hasn't picked up yet. */
     private final AtomicReference<RunRequest> pendingRun = new AtomicReference<>(new RunRequest(0, List.of()));
 
+    private final LinkApplyService links;
+
     public ExtensionQueueService(JobRepository jobs, LinkApplyService links) {
         this.jobs = jobs;
+        this.links = links;
+    }
+
+    /** Jobs found on job sites come here once they're tailored (registered after construction, not from it). */
+    @jakarta.annotation.PostConstruct
+    void listenForBoardJobs() {
         links.onReady(this::queue);
     }
 
     /**
-     * The queue lives in memory: after a restart, jobs queued in the last 2 days that never got a result (applied,
+     * The queue lives in memory: after a restart, jobs queued in the last 30 days that never got a result (applied,
      * skipped, needs login, questions) are put back, instead of staying "tried" without ever being opened.
      */
     @EventListener(ApplicationReadyEvent.class)
@@ -64,24 +76,34 @@ public class ExtensionQueueService {
     }
 
     public boolean isStopped() {
-        return Files.exists(STOP_FILE);
+        return Files.exists(stopFile());
     }
 
     /** Stops everything: the waiting queue is emptied and the extension closes its tabs, until you resume. */
     public void stopAll() {
         try {
-            Files.createDirectories(STOP_FILE.getParent());
-            Files.writeString(STOP_FILE, Instant.now().toString());
+            Files.createDirectories(stopFile().getParent());
+            Files.writeString(stopFile(), Instant.now().toString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        pendingRun.set(new RunRequest(0, List.of()));
+        untry(pendingRun.getAndSet(new RunRequest(0, List.of())).ids());
+    }
+
+    /** Jobs taken out of the queue without being opened: the auto-sender may pick them again. */
+    private void untry(List<Long> ids) {
+        for (Long id : ids) {
+            jobs.findById(id).ifPresent(j -> {
+                j.setExtensionTriedAt(null);
+                jobs.save(j);
+            });
+        }
     }
 
     /** Carries on: the jobs that were queued but never finished go back in the queue. */
     public void resume() {
         try {
-            Files.deleteIfExists(STOP_FILE);
+            Files.deleteIfExists(stopFile());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -91,7 +113,7 @@ public class ExtensionQueueService {
     /** One job you chose: goes to the front of the queue, so the extension opens it next. */
     public void queueFirst(Long id) {
         try {
-            Files.deleteIfExists(STOP_FILE); // you asked for this job: that ends a stop
+            Files.deleteIfExists(stopFile()); // you asked for this job: that ends a stop
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -125,7 +147,8 @@ public class ExtensionQueueService {
     /** Asks the extension to apply to {@code count} jobs; it checks every half minute. */
     public RunRequest requestRun(RunRequest request) {
         List<Long> ids = request.ids() == null ? List.of() : request.ids().stream().limit(60).toList();
-        pendingRun.set(new RunRequest(Math.max(0, Math.min(60, request.count())), ids));
+        RunRequest old = pendingRun.getAndSet(new RunRequest(Math.max(0, Math.min(60, request.count())), ids));
+        untry(old.ids().stream().filter(id -> !ids.contains(id)).toList());
         return pendingRun.get();
     }
 

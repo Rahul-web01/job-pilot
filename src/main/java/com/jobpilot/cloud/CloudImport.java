@@ -89,10 +89,14 @@ public class CloudImport {
             Path file = to.resolve("found-jobs.json");
             if (dl.code == 0 && Files.exists(file)) {
                 added += search.importPostings(CloudSearch.read(Files.readString(file)));
-            }
-            done.add(id);
-            try (var files = Files.walk(to)) {
-                files.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+                done.add(id);
+            } else if (dl.code == 0 || dl.out.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(no (valid )?artifact|expired).*")) {
+                done.add(id); // the run has nothing to import, now or later
+            } // otherwise (network, timeout): tried again next time
+            if (Files.exists(to)) {
+                try (var files = Files.walk(to)) {
+                    files.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+                }
             }
         }
         Files.write(doneFile, done.subList(Math.max(0, done.size() - 200), done.size()));
@@ -113,11 +117,19 @@ public class CloudImport {
         } else {
             p.getOutputStream().close();
         }
-        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        // read on another thread, so the 2-minute limit holds even when gh hangs without exiting
+        var out = new java.util.concurrent.CompletableFuture<String>();
+        Thread.ofVirtual().start(() -> {
+            try {
+                out.complete(new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+            } catch (java.io.IOException e) {
+                out.complete("");
+            }
+        });
         if (!p.waitFor(120, TimeUnit.SECONDS)) {
             p.destroyForcibly();
             return new Result(-1, "timed out");
         }
-        return new Result(p.exitValue(), out);
+        return new Result(p.exitValue(), out.get(10, TimeUnit.SECONDS));
     }
 }

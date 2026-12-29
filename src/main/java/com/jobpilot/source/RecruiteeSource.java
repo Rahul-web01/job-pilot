@@ -73,7 +73,7 @@ public class RecruiteeSource implements JobSource {
             }
             String description = Json.htmlToText(Json.text(j, "description"), false) + "\n\n"
                     + Json.htmlToText(Json.text(j, "requirements"), false);
-            out.add(new JobPosting("recruitee", company + "/" + j.path("id").asText(), company,
+            out.add(new JobPosting("recruitee", company + "/" + j.path("id").asString(), company,
                     Json.text(j, "company_name") != null ? Json.text(j, "company_name") : company,
                     title.strip(), place, url, description.strip(), date(Json.text(j, "published_at"))));
         }

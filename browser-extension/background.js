@@ -18,10 +18,20 @@ async function tabJobs() {
   return (await chrome.storage.session.get('tabJobs')).tabJobs || {};
 }
 
-async function setTabJob(tabId, jobId) {
-  const all = await tabJobs();
-  if (jobId == null) delete all[tabId]; else all[tabId] = jobId;
-  await chrome.storage.session.set({ tabJobs: all });
+/** Storage updates that read, change and write the same key run one at a time, or parallel tabs lose entries. */
+let storageChain = Promise.resolve();
+function serial(fn) {
+  const next = storageChain.then(fn, fn);
+  storageChain = next.catch(() => {});
+  return next;
+}
+
+function setTabJob(tabId, jobId) {
+  return serial(async () => {
+    const all = await tabJobs();
+    if (jobId == null) delete all[tabId]; else all[tabId] = jobId;
+    await chrome.storage.session.set({ tabJobs: all });
+  });
 }
 
 async function lookup(url) {
@@ -51,9 +61,11 @@ chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.url && ourTabs
 
 async function log(line, cls = '') {
   try { await api('/api/ext/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ line }) }); } catch (e) { /* JobPilot not running */ }
-  const { runLog = [] } = await chrome.storage.local.get('runLog');
-  runLog.push({ line, cls, at: Date.now() });
-  await chrome.storage.local.set({ runLog: runLog.slice(-60) });
+  await serial(async () => {
+    const { runLog = [] } = await chrome.storage.local.get('runLog');
+    runLog.push({ line, cls, at: Date.now() });
+    await chrome.storage.local.set({ runLog: runLog.slice(-60) });
+  });
 }
 
 // ---- one tab ------------------------------------------------------------------------------------------------
@@ -231,10 +243,12 @@ async function workTab(url) {
   rememberWorkUrl(url);
   return t;
 }
-async function rememberWorkUrl(url) {
-  if (!url || url === 'about:blank') return;
-  const { workUrls = [] } = await chrome.storage.local.get('workUrls');
-  if (!workUrls.includes(url)) await chrome.storage.local.set({ workUrls: [...workUrls, url].slice(-400) });
+function rememberWorkUrl(url) {
+  if (!url || url === 'about:blank') return Promise.resolve();
+  return serial(async () => {
+    const { workUrls = [] } = await chrome.storage.local.get('workUrls');
+    if (!workUrls.includes(url)) await chrome.storage.local.set({ workUrls: [...workUrls, url].slice(-400) });
+  });
 }
 /** When Chrome starts it reopens last time's tabs: close the ones that were JobPilot's work, not yours. */
 async function closeLeftoverWork() {
@@ -380,7 +394,9 @@ async function runTab(tabId, jobId, opts, name) {
       // "Apply" often opens the company's own form in a new tab: carry on there
       const fresh = (await chrome.tabs.query({})).filter(t => !before.has(t.id));
       const mine = fresh.filter(t => t.openerTabId === tabId);
-      const opened = mine.length ? mine : fresh.filter(t => !ourTabs.has(t.id) && t.openerTabId == null);
+      const here = (await chrome.tabs.get(tabId)).windowId;
+      // a new tab elsewhere is yours (opened by you meanwhile), not the job's form
+      const opened = mine.length ? mine : fresh.filter(t => !ourTabs.has(t.id) && t.openerTabId == null && t.windowId === here);
       if (opened.length) {
         const next = opened[opened.length - 1];
         await setTabJob(next.id, jobId);
@@ -416,7 +432,7 @@ async function runTab(tabId, jobId, opts, name) {
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
       return 'skipped';
     }
-    let fixedOnce = false, phoneFixed = false;
+    let fixedOnce = false, phoneFixed = false, retrying = false;
     let noteWritten = false;
     if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) noteWritten = await writeNote(tabId, jobId, name);
     for (let step = 1; step <= 6; step++) {
@@ -432,7 +448,8 @@ async function runTab(tabId, jobId, opts, name) {
       if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
-      if (!r.filled && !r.attached.length && !noteWritten) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (!r.filled && !r.attached.length && !noteWritten && !retrying) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      retrying = false;
       let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
       if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
       await log(line + '.');
@@ -480,7 +497,7 @@ async function runTab(tabId, jobId, opts, name) {
         if (!phoneFixed && /phone|mobile/i.test(after.errors.join(' '))) {
           phoneFixed = true;
           const n = (await inPage(tabId, tenDigitPhone, [], false)).map(x => x.result).find(Boolean);
-          if (n) { await log(`${name}: wrote the phone as 10 digits; trying again.`); await sleep(1500); continue; }
+          if (n) { await log(`${name}: wrote the phone as 10 digits; trying again.`); await sleep(1500); retrying = true; continue; }
         }
         // once per form: fill what it just asked for (an entry it opened, a box it now marks required), save, go on
         if (!fixedOnce) {
@@ -490,6 +507,7 @@ async function runTab(tabId, jobId, opts, name) {
             const saved = (await inPage(tabId, pressSaveInline, [], false)).map(x => x.result).find(Boolean);
             await log(`${name}: filled ${again.filled} more${saved ? `, pressed "${saved}"` : ''}; trying again.`);
             await sleep(2000);
+            retrying = true;
             continue;
           }
         }
@@ -651,7 +669,9 @@ let givenUpChain = Promise.resolve();
 function giveUp(id) {
   givenUpChain = givenUpChain.then(async () => {
     const { givenUp = {} } = await chrome.storage.local.get('givenUp');
-    givenUp[id] = chrome.runtime.getManifest().version;
+    const version = chrome.runtime.getManifest().version;
+    for (const k of Object.keys(givenUp)) if (givenUp[k] !== version) delete givenUp[k]; // only this version's count
+    givenUp[id] = version;
     await chrome.storage.local.set({ givenUp });
   });
   return givenUpChain;
@@ -751,9 +771,11 @@ chrome.storage.local.get('waitingJobs').then(r => { if (r.waitingJobs && r.waiti
 
 async function startWaiting() {
   if (running || !waitingJobs.length) return;
+  let l;
+  try { l = await lookup(''); } catch (e) { return; } // JobPilot not answering: the jobs keep waiting
+  if (running || !waitingJobs.length) return;
   const jobs = waitingJobs.splice(0);
   await chrome.storage.local.set({ waitingJobs: [] });
-  const l = await lookup('');
   runQueue({ jobs, next: 0, opts: { useAi: true, submit: true, tickConsent: true, hasPhoto: l.hasPhoto, background: true, skipPlaces: l.skipPlaces || [] },
     tally: { applied: 0, filled: 0, 'needs-you': 0, skipped: 0 } });
 }
@@ -764,7 +786,10 @@ async function runQueue(run) {
       const have = new Set(currentRun.jobs.map(j => j.id));
       const more = run.jobs.filter(j => !have.has(j.id));
       currentRun.jobs.push(...more);
-      if (more.length) await log(`Added ${more.length} jobs to the run going on.`);
+      if (more.length) {
+        await chrome.storage.local.set({ activeRun: currentRun });
+        await log(`Added ${more.length} jobs to the run going on.`);
+      }
     } else { // job sites are being read: these start right after
       const have = new Set(waitingJobs.map(j => j.id));
       waitingJobs.push(...run.jobs.filter(j => !have.has(j.id)));
@@ -787,14 +812,19 @@ async function runQueue(run) {
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   try {
     // several job tabs at once: each worker takes the next job until none are left
+    // jobs finished out of order (6 tabs) are remembered in the saved run, so carrying on after a restart
+    // never applies to them a second time
+    const done = new Set(run.done || []);
     let nextIdx = run.next;
-    const done = new Set();
+    const skipDone = () => { while (nextIdx < run.jobs.length && done.has(nextIdx)) nextIdx++; };
     // a worker with nothing to do waits while the others are busy (more jobs can arrive), so all tabs keep working
     let busy = 0;
     const worker = async () => {
       for (;;) {
         if (stopping) return;
+        skipDone();
         if (nextIdx >= run.jobs.length) await topUp(run);
+        skipDone();
         if (nextIdx >= run.jobs.length) {
           if (busy === 0) return;
           await sleep(5000);
@@ -809,10 +839,12 @@ async function runQueue(run) {
         busy--;
         done.add(i);
         while (done.has(run.next)) run.next++;
+        run.done = [...done].filter(x => x >= run.next);
         await chrome.storage.local.set({ activeRun: run });
       }
     };
     await Promise.all(Array.from({ length: PARALLEL_TABS }, (_, k) => sleep(k * 1500).then(worker)));
+    currentRun = null; // from here, new jobs wait for the next run instead of joining one that's ending
     const t = run.tally;
     await log(`Done: ${t.applied} submitted, ${t.skipped} skipped (Bangalore/Mumbai), ${t['needs-you'] + t.filled} skipped because they need a person (CAPTCHA, robot check, emailed code or a question only you can answer).`, t.applied ? 'ok' : 'warn');
     await chrome.storage.local.remove('activeRun');
@@ -1021,6 +1053,7 @@ function pageSummary() {
  * are left out; the rest go to JobPilot, which checks them like any job, tailors the good ones and sends them back.
  */
 async function readJobSites(plan) {
+  if (running) return; // a run started while the plan was being fetched: it goes first
   running = true;
   await chrome.storage.local.set({ running: true });
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
@@ -1207,6 +1240,7 @@ async function reloadIfChanged() {
     const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
     if (onDisk.version !== chrome.runtime.getManifest().version) {
       if (running) await log(`Updating myself to v${onDisk.version}; the run carries on.`, 'warn');
+      await closeOurTabs();
       chrome.runtime.reload();
       return;
     }
@@ -1217,14 +1251,14 @@ async function reloadIfChanged() {
     const last = runLog.length ? runLog[runLog.length - 1].at : Date.now();
     if (Date.now() - last < 12 * 60 * 1000) return;
     await log('A page stopped answering for 12 minutes; restarting myself and carrying on.', 'warn');
+    await closeOurTabs();
     chrome.runtime.reload();
-    return;
   }
-  if (readingSince) return; // finish the search round first
-  try {
-    const onDisk = await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json();
-    if (onDisk.version !== chrome.runtime.getManifest().version) chrome.runtime.reload();
-  } catch (e) { /* ignore */ }
+}
+
+/** Before restarting myself: close my job tabs (the run redoes unfinished jobs), so none are left behind. */
+async function closeOurTabs() {
+  for (const id of ourTabs) { try { await chrome.tabs.remove(id); } catch (e) { /* closed already */ } }
 }
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'jobpilot-poll') reloadIfChanged(); });
 
@@ -1237,6 +1271,7 @@ async function checkAttention() {
     const items = await (await api('/api/ext/attention')).json();
     const { notified = {} } = await chrome.storage.local.get('notified');
     const now = Date.now();
+    for (const k of Object.keys(notified)) if (now - notified[k] >= NOTIFY_EVERY) delete notified[k]; // old ones can repeat anyway
     for (const it of items) {
       if (notified[it.key] && now - notified[it.key] < NOTIFY_EVERY) continue;
       notified[it.key] = now;

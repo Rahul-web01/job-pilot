@@ -70,7 +70,7 @@ public class ApplyService {
         return CHROME_PATHS.stream().anyMatch(p -> Files.exists(Path.of(p)));
     }
 
-    /** The page with the actual form for this job. */
+    /* The page with the actual form for this job. */
     /**
      * Workable shows the job first; its form opens behind "Apply now". Optional cookies are declined
      * on the way (only "Decline all" is ever clicked, never "Accept").
@@ -215,7 +215,17 @@ public class ApplyService {
         job.setAnswersMessage("Autopilot is preparing your answers…");
         jobs.save(job);
         try {
-            browserThread.submit(() -> prepare(jobId)).get(6, java.util.concurrent.TimeUnit.MINUTES);
+            var task = browserThread.submit(() -> prepare(jobId));
+            try {
+                task.get(6, java.util.concurrent.TimeUnit.MINUTES);
+            } catch (java.util.concurrent.TimeoutException te) {
+                task.cancel(true); // not left queued or running: the job would show "running" for good
+                jobs.findById(jobId).ifPresent(j -> {
+                    j.setAnswersState(TaskState.ERROR);
+                    j.setAnswersMessage("Took longer than 6 minutes, so it was stopped. Try again.");
+                    jobs.save(j);
+                });
+            }
         } catch (Exception e) {
             log.warn("Preparing answers for job {} failed", jobId, e);
         }
@@ -311,7 +321,17 @@ public class ApplyService {
         job.setApplyMessage("Autopilot is opening the form in Chrome…");
         jobs.save(job);
         try {
-            browserThread.submit(() -> run(jobId)).get(5, java.util.concurrent.TimeUnit.MINUTES);
+            var task = browserThread.submit(() -> run(jobId));
+            try {
+                task.get(5, java.util.concurrent.TimeUnit.MINUTES);
+            } catch (java.util.concurrent.TimeoutException te) {
+                task.cancel(true); // not left queued or running: the job would show "running" for good
+                jobs.findById(jobId).ifPresent(j -> {
+                    j.setApplyState(TaskState.ERROR);
+                    j.setApplyMessage("Took longer than 5 minutes, so it was stopped. Try again.");
+                    jobs.save(j);
+                });
+            }
         } catch (Exception e) {
             log.warn("Autopilot auto-fill for job {} failed", jobId, e);
         }

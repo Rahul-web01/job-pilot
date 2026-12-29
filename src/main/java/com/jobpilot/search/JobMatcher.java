@@ -284,7 +284,7 @@ public class JobMatcher {
         return !t.isEmpty() && titleMatches(t, targets) && !containsAny(t, exclude);
     }
 
-    /**
+    /*
      * True if the job is only in places you said to skip, e.g. "Bengaluru, India" when you skip Bangalore.
      * A job that also lists a place you want ("Bengaluru, India; Pune, India") is kept.
      */
@@ -368,7 +368,7 @@ public class JobMatcher {
     private static final java.util.Set<String> LEVEL_WORDS = java.util.Set.of("intern", "internship", "graduate", "new grad",
             "trainee", "fresher", "junior", "associate", "entry level", "entry-level", "apprentice", "campus");
 
-    /**
+    /*
      * The title must contain one of your role titles. Level words (intern, graduate, junior…) only count
      * together with a role title, so a Java intern search doesn't pick up design or finance internships.
      */
@@ -396,7 +396,7 @@ public class JobMatcher {
         return false;
     }
 
-    /** Whole-word match, so "java" does not match "javascript". */
+    /* Whole-word match, so "java" does not match "javascript". */
     /** Other ways job posts write the same skill, so "Spring Boot" in your profile also matches "Spring" or "SpringBoot". */
     static final java.util.Map<String, List<String>> SYNONYMS = java.util.Map.ofEntries(
             java.util.Map.entry("spring boot", List.of("springboot", "spring")),

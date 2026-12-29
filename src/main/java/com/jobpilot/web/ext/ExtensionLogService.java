@@ -34,7 +34,7 @@ public class ExtensionLogService {
 
     /** A screenshot of a tab the extension got stuck on, kept in data/ext-shots for looking at later. */
     public Map<String, String> saveShot(String name, String url, List<String> buttons, String imageData) throws IOException {
-        Path dir = Path.of("data", "ext-shots");
+        Path dir = com.jobpilot.DataDir.get().resolve("ext-shots");
         Files.createDirectories(dir);
         String base = LocalDateTime.now().withNano(0).toString().replace(':', '-') + "-"
                 + String.valueOf(name).replaceAll("[^A-Za-z0-9]+", "-");

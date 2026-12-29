@@ -338,7 +338,6 @@ public class PdfService {
         var doc = new W3CDom().fromJsoup(Jsoup.parse(pdfSafe(html)));
         try (OutputStream os = Files.newOutputStream(target)) {
             new PdfRendererBuilder()
-                    .useFastMode()
                     .withW3cDocument(doc, null)
                     .toStream(os)
                     .run();

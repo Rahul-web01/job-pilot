@@ -27,7 +27,7 @@ public class ManatalSource implements JobSource {
     private static final Logger log = LoggerFactory.getLogger(ManatalSource.class);
     private static final String API = "https://www.careers-page.com/api/v1.0/c/{c}/jobs/?search={q}&page={p}&page_size=20";
     private static final String COMPANY = "https://www.careers-page.com/api/v1.0/c/{c}/";
-    /** 20 jobs a page; the search also matches descriptions, so the first pages hold the best matches. */
+    /* 20 jobs a page; the search also matches descriptions, so the first pages hold the best matches. */
     /** All of a company's jobs (20 a page), filtered by your titles here: ~10x fewer requests than one search per title. */
     private static final int MAX_PAGES = 25;
 

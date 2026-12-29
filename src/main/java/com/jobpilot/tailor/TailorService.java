@@ -262,7 +262,7 @@ public class TailorService {
                         .collect(java.util.stream.Collectors.joining(" "));
     }
 
-    /** Resume summary without the AI: your own summary line plus the skills this job asks for. */
+    /* Resume summary without the AI: your own summary line plus the skills this job asks for. */
     /**
      * Your own headline titles ("Software Engineer | Java Backend Developer | Full Stack Developer"): in the "who you
      * are" line, the one you wrote is swapped for the one of yours that fits this job best (never a title you don't have).

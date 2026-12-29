@@ -20,7 +20,7 @@
   </div>
 
   <div class="actions">
-    <a class="button ghost" th:href="${job.url}" target="_blank" rel="noopener">Open job posting ↗</a>
+    <a class="button ghost" th:href="${job.safeUrl}" target="_blank" rel="noopener">Open job posting ↗</a>
     <form method="post" th:action="@{/jobs/{id}/status(id=${job.id})}">
       <input type="hidden" name="back" th:value="'/jobs/' + ${job.id}">
       <label class="inline">Status

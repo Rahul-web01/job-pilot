@@ -204,7 +204,7 @@ public class ProfileService {
         return repo.save(p);
     }
 
-    private static final java.util.regex.Pattern SPACED = java.util.regex.Pattern.compile("^(?:[A-Z&]{1,2} +){2,}[A-Z&]{1,2}(?: {2,}(?:[A-Z&]{1,2} +)*[A-Z&]{1,2})*$");
+    private static final java.util.regex.Pattern SPACED = java.util.regex.Pattern.compile("^[A-Z&]{1,2}+(?: ++[A-Z&]{1,2}+){2,}+$");
     private static final java.util.regex.Pattern SECTION = java.util.regex.Pattern.compile(
             "^(SUMMARY|TECHNICAL SKILLS|SKILLS|EXPERIENCE|WORK EXPERIENCE|PROJECTS|EDUCATION|CERTIFICATIONS|ACHIEVEMENTS|AWARDS)$");
 

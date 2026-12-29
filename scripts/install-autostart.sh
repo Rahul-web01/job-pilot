@@ -14,7 +14,10 @@ cd "$APP_DIR"
 ./mvnw -q -DskipTests package
 
 mkdir -p "$INSTALL_DIR" "$UNIT_DIR"
-cp target/job-pilot-*.jar "$INSTALL_DIR/job-pilot.jar"
+# copy beside it, then swap in one step: the running JobPilot keeps reading its own (old) file until it stops,
+# instead of finding half-new classes while shutting down
+cp target/job-pilot-*.jar "$INSTALL_DIR/job-pilot.jar.new"
+mv -f "$INSTALL_DIR/job-pilot.jar.new" "$INSTALL_DIR/job-pilot.jar"
 
 cat > "$UNIT_DIR/jobpilot.service" <<EOF
 [Unit]

@@ -29,6 +29,7 @@ public class JobPilotApplication {
     static ApplicationListener<ApplicationEnvironmentPreparedEvent> lockDataFolder() {
         return event -> {
             Path dir = Path.of(event.getEnvironment().getProperty("jobpilot.data-dir", "./data"));
+            DataDir.set(dir);
             try {
                 Files.createDirectories(dir);
                 lock(dir);

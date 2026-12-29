@@ -80,9 +80,10 @@ public class JobSearchService {
         return true;
     }
 
+    /** Runs in its own thread: a search takes minutes and must not hold up the other timed jobs (auto-apply, inbox). */
     @Scheduled(cron = "${jobpilot.search-cron}")
     public void scheduledSearch() {
-        runSearch();
+        startInBackground();
     }
 
     /**
@@ -155,13 +156,20 @@ public class JobSearchService {
                         int[] counts = new int[3];
                         List<JobPosting> postings;
                         var timer = io.micrometer.core.instrument.Timer.start(meters);
+                        // the fetching thread is kept, so a source that runs too long can really be interrupted
+                        // (cancelling a CompletableFuture doesn't stop its thread)
+                        var worker = new java.util.concurrent.atomic.AtomicReference<Thread>();
                         var fetch = java.util.concurrent.CompletableFuture.supplyAsync(() -> source.fetch(profile),
-                                r -> Thread.ofVirtual().name("fetch-" + source.name()).start(r));
+                                r -> worker.set(Thread.ofVirtual().name("fetch-" + source.name()).start(r)));
                         try {
                             postings = fetch.get(SOURCE_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS);
                             timer.stop(meters.timer("jobpilot.source.fetch", "source", source.name(), "outcome", "ok"));
                         } catch (java.util.concurrent.TimeoutException e) {
                             fetch.cancel(true);
+                            Thread t = worker.get();
+                            if (t != null) {
+                                t.interrupt();
+                            }
                             timer.stop(meters.timer("jobpilot.source.fetch", "source", source.name(), "outcome", "timeout"));
                             log.warn("{} took over {} min: skipped this run", source.name(), SOURCE_TIMEOUT.toMinutes());
                             return;
@@ -227,7 +235,6 @@ public class JobSearchService {
      * Re-scores every saved job with the current profile (after the niche changes).
      * New jobs that no longer match are moved to Skipped; jobs you already acted on are left alone.
      */
-    @Transactional
     public int[] rescoreAll() {
         Profile profile = profiles.get();
         int rescored = 0;
@@ -236,15 +243,14 @@ public class JobSearchService {
             JobPosting p = new JobPosting(j.getSource(), null, j.getBoard(), j.getCompany(), j.getTitle(),
                     j.getLocation(), j.getUrl(), j.getDescription(), j.getPostedAt());
             var match = matcher.evaluate(p, profile);
-            j.setScore(match.score());
-            j.setMatchedSkills(truncate(String.join(", ", match.matchedSkills()), 1000));
+            // only the score columns are written, one job at a time: a status the extension or auto-sender sets
+            // meanwhile is never overwritten with an old copy
+            jobs.updateScore(j.getId(), match.score(), truncate(String.join(", ", match.matchedSkills()), 1000));
             rescored++;
             // jobs waiting to be applied to that no longer fit go too (not ones you pasted yourself, not ones you acted on)
             boolean waiting = j.getStatus() == JobStatus.FOUND
                     || ((j.getStatus() == JobStatus.SHORTLISTED || j.getStatus() == JobStatus.TAILORED) && !"link".equals(j.getSource()));
-            if (!match.keep() && waiting) {
-                j.setStatus(JobStatus.NOT_FIT);
-                j.setStatusChangedAt(Instant.now());
+            if (!match.keep() && waiting && jobs.moveStatus(j.getId(), j.getStatus(), JobStatus.NOT_FIT, Instant.now()) == 1) {
                 skipped++;
             }
         }

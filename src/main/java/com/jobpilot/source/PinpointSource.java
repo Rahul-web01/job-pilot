@@ -62,7 +62,7 @@ public class PinpointSource implements JobSource {
             StringBuilder d = new StringBuilder();
             if (j.path("compensation_visible").asBoolean(false) && j.has("compensation_maximum")) {
                 d.append("Compensation: ").append(Json.text(j, "compensation_currency")).append(" ")
-                        .append(j.path("compensation_minimum").asText()).append(" - ").append(j.path("compensation_maximum").asText())
+                        .append(j.path("compensation_minimum").asString()).append(" - ").append(j.path("compensation_maximum").asString())
                         .append(" ").append(Json.text(j, "compensation_frequency")).append("\n");
             }
             for (String f : List.of("description", "key_responsibilities", "skills_knowledge_expertise")) {

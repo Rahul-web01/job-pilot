@@ -273,7 +273,7 @@ public class EmailFinderService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private BouncedAddresses bouncedList;
 
-    /** True when an email to this address bounced before: it doesn't exist, so it's never found again. */
+    /* True when an email to this address bounced before: it doesn't exist, so it's never found again. */
     /**
      * Every 20 minutes, up to 150 older guessed addresses (careers@, hr@…) are checked with their mail server, nothing
      * sent: confirmed ones become trusted, missing ones are removed with their unsent drafts.

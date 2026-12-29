@@ -176,7 +176,7 @@ public class LinkApplyService {
         return jobs.save(job);
     }
 
-    /** One at a time: tailor (unless already done), then hand it to the extension right away. */
+    /* One at a time: tailor (unless already done), then hand it to the extension right away. */
     /**
      * With auto-tailoring on, each job is tailored first (and sent even if tailoring fails); with it off, all jobs go
      * to the extension at once with your original resume.

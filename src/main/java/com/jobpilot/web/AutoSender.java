@@ -113,7 +113,7 @@ public class AutoSender {
         return ids.size();
     }
 
-    /**
+    /*
      * "Shortlist all": every found job that is still within your age limit and not only in a place you skip, whatever
      * its score. Returns how many moved.
      */
@@ -232,7 +232,7 @@ public class AutoSender {
 
     public static int oneClickPerDayLimit() {
         try {
-            java.nio.file.Path f = java.nio.file.Path.of("data", "one-click-per-day.txt");
+            java.nio.file.Path f = com.jobpilot.DataDir.get().resolve("one-click-per-day.txt");
             return java.nio.file.Files.exists(f) ? Integer.parseInt(java.nio.file.Files.readString(f).strip()) : ONE_CLICK_PER_DAY;
         } catch (java.io.IOException | NumberFormatException e) {
             return ONE_CLICK_PER_DAY;

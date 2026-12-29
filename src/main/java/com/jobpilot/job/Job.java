@@ -166,6 +166,8 @@ public class Job {
     public String getLocation() { return location; }
     public void setLocation(String location) { this.location = location; }
     public String getUrl() { return url; }
+    /** The posting's address for links: only http(s), so a "javascript:" address from a job site can't run. */
+    public String getSafeUrl() { return url != null && url.matches("(?i)^https?://.*") ? url : "#"; }
     public void setUrl(String url) { this.url = url; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

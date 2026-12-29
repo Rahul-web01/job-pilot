@@ -23,17 +23,23 @@ spring:
     # the laptop's H2 file keeps Hibernate's schema updates; Postgres (profile "postgres") is migrated by Flyway
     enabled: false
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,metrics,info
   thymeleaf:
     cache: false
   servlet:
     multipart:
       max-file-size: 10MB
       max-request-size: 10MB
+  task:
+    scheduling:
+      # several timed jobs at once (auto-apply every 45 s, inbox, drafts, searches): one slow job mustn't stall the rest
+      pool:
+        size: 6
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,info
 
 jobpilot:
   # Where the database, uploaded resume and generated PDFs are kept
@@ -157,5 +163,5 @@ jobpilot:
       - corporate-web-solutions
       - stalwartthemius
 
-  # Run the search automatically every 6 hours while the app is running
+  # Run the search automatically every hour while the app is running
   search-cron: "0 0 * * * *"

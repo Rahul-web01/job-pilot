@@ -6,7 +6,7 @@ import java.time.Instant;
 public record JobPosting(
         String source,
         String sourceId,
-        /** Company slug on the platform (Greenhouse board / Lever company). */
+        /* Company slug on the platform (Greenhouse board / Lever company). */
         String board,
         String company,
         String title,
