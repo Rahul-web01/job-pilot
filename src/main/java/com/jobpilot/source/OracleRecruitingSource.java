@@ -31,7 +31,8 @@ public class OracleRecruitingSource implements JobSource {
     }
 
     static final List<Site> SITES = List.of(new Site("Oracle", "eeho.fa.us2.oraclecloud.com", "CX_45001"),
-            new Site("JPMorgan Chase", "jpmc.fa.oraclecloud.com", "CX_1001"));
+            new Site("JPMorgan Chase", "jpmc.fa.oraclecloud.com", "CX_1001"),
+            new Site("American Express", "egug.fa.us2.oraclecloud.com", "CX_1"));
     private static final int MAX_PER_SITE = 40;
 
     private final RestClient http;

@@ -27,11 +27,13 @@ public class EightfoldSource implements JobSource {
 
     private static final Logger log = LoggerFactory.getLogger(EightfoldSource.class);
 
-    record Site(String company, String host, String domain) {
+    /** v2: the site has Eightfold's older job list (/api/apply/v2/jobs) instead of the newer search (PCSX). */
+    record Site(String company, String host, String domain, boolean v2) {
     }
 
-    static final List<Site> SITES = List.of(new Site("Microsoft", "apply.careers.microsoft.com", "microsoft.com"),
-            new Site("Qualcomm", "careers.qualcomm.com", "qualcomm.com"));
+    static final List<Site> SITES = List.of(new Site("Microsoft", "apply.careers.microsoft.com", "microsoft.com", false),
+            new Site("Qualcomm", "careers.qualcomm.com", "qualcomm.com", false),
+            new Site("HSBC", "portal.careers.hsbc.com", "hsbc.com", true));
     private static final int MAX_PER_SITE = 40;
 
     private final RestClient http;
@@ -51,6 +53,10 @@ public class EightfoldSource implements JobSource {
         List<String> exclude = Profile.lines(profile.getExcludeTitleWords());
         List<JobPosting> out = new ArrayList<>();
         for (Site site : SITES) {
+            if (site.v2()) {
+                out.addAll(fetchV2(site, titles, exclude));
+                continue;
+            }
             Map<String, JsonNode> found = new LinkedHashMap<>();
             for (String q : BigEmployers.QUERIES) {
                 for (int start = 0; start < 30 && found.size() < MAX_PER_SITE; start += 10) {
@@ -83,6 +89,41 @@ public class EightfoldSource implements JobSource {
             }
             log.info("Eightfold {}: {} jobs in India matching your titles", site.company(), found.size());
         }
+        return out;
+    }
+
+    /** Eightfold's older job list: same idea, different paths and field names. */
+    private List<JobPosting> fetchV2(Site site, List<String> titles, List<String> exclude) {
+        Map<String, JsonNode> found = new LinkedHashMap<>();
+        for (String q : BigEmployers.QUERIES) {
+            for (int start = 0; start < 30 && found.size() < MAX_PER_SITE; start += 10) {
+                JsonNode res = get("https://" + site.host() + "/api/apply/v2/jobs?domain=" + site.domain() + "&query="
+                        + q.replace(" ", "+") + "&location=India&start=" + start + "&num=10");
+                JsonNode positions = res == null ? null : res.path("positions");
+                if (positions == null || !positions.isArray() || positions.isEmpty()) break;
+                for (JsonNode p : positions) {
+                    String title = Json.text(p, "name");
+                    if (title != null && JobMatcher.titleWanted(title, titles, exclude) && BigEmployers.inIndia(p.path("locations").toString())) {
+                        found.putIfAbsent(Json.text(p, "id"), p);
+                    }
+                }
+                BigEmployers.pause(1500);
+            }
+        }
+        List<JobPosting> out = new ArrayList<>();
+        for (JsonNode p : found.values()) {
+            String id = Json.text(p, "id");
+            JsonNode d = get("https://" + site.host() + "/api/apply/v2/jobs/" + id + "?domain=" + site.domain());
+            String url = Json.text(p, "canonicalPositionUrl") != null ? Json.text(p, "canonicalPositionUrl") : "https://" + site.host() + "/careers/job/" + id;
+            long ts = p.path("t_create").asLong(0);
+            List<String> places = new ArrayList<>();
+            p.path("locations").forEach(l -> places.add(l.asString()));
+            out.add(new JobPosting("eightfold", site.domain() + "/" + id, site.domain(), site.company(), Json.text(p, "name").strip(),
+                    String.join("; ", places), url, d == null ? "" : String.valueOf(Json.htmlToText(Json.text(d, "job_description"), false)),
+                    ts > 0 ? Instant.ofEpochSecond(ts) : null));
+            BigEmployers.pause(800);
+        }
+        log.info("Eightfold {}: {} jobs in India matching your titles", site.company(), found.size());
         return out;
     }
 
