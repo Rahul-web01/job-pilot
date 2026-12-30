@@ -179,9 +179,37 @@ public class AutoSender {
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
         int moved = 0;
+        // a posting you already applied to on another site (same company and title): it leaves the list, so the
+        // list only shows jobs Apply all will really send
+        java.util.Set<String> hopeless = hopelessHosts();
+        java.util.Map<String, Job> applied = new java.util.HashMap<>();
+        for (Job a : jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED))) {
+            applied.putIfAbsent(com.jobpilot.web.ext.ExtensionJobService.sameJobKey(a), a);
+        }
         for (JobStatus st : List.of(JobStatus.FOUND, JobStatus.SHORTLISTED, JobStatus.TAILORED, JobStatus.NEEDS_YOU)) {
             for (Job j : jobs.findByStatusOrderByScoreDescFoundAtDesc(st)) {
                 if (j.getTailorState() == TaskState.RUNNING || "link".equals(j.getSource())) continue; // links you pasted stay
+                Job twin = applied.get(com.jobpilot.web.ext.ExtensionJobService.sameJobKey(j));
+                if (twin != null && !twin.getId().equals(j.getId())) {
+                    j.setStatus(JobStatus.SKIPPED);
+                    j.setStatusChangedAt(Instant.now());
+                    j.setNotes(((j.getNotes() == null || j.getNotes().isBlank()) ? "" : j.getNotes().strip() + "\n")
+                            + "Already applied to this posting via " + twin.getSource() + " (job " + twin.getId() + ").");
+                    jobs.save(j);
+                    moved++;
+                    continue;
+                }
+                // a site where Chrome has never got an application through: it goes to Needs you (apply there
+                // yourself) instead of sitting in To apply where Apply all would never send it
+                if ((st == JobStatus.SHORTLISTED || st == JobStatus.TAILORED) && hopeless.contains(String.valueOf(host(j.getUrl())))) {
+                    j.setStatus(JobStatus.NEEDS_YOU);
+                    j.setStatusChangedAt(Instant.now());
+                    j.setApplyMessage("Chrome has never got an application through on " + host(j.getUrl())
+                            + ": open the job and apply there yourself.");
+                    jobs.save(j);
+                    moved++;
+                    continue;
+                }
                 String why = notFit(j, p, skip, oldest);
                 if (why == null) continue;
                 j.setStatus(JobStatus.NOT_FIT);
@@ -258,14 +286,15 @@ public class AutoSender {
     public static final java.util.Set<String> ONE_CLICK = java.util.Set.of("shine", "apna");
 
     /**
-     * Job sites never applied to, whatever the daily setting: Shine (238 applications brought 1 reply). Their jobs
+     * Job sites never applied to, whatever the daily setting: Shine (238 applications brought 1 reply) and Apna
+     * (one-click; you chose to keep it off). Their jobs
      * are still found, and their companies can still be emailed.
      */
-    public static final java.util.Set<String> NEVER_APPLY = java.util.Set.of("shine");
+    public static final java.util.Set<String> NEVER_APPLY = java.util.Set.of("shine", "apna");
 
     public static boolean neverApply(Job j) {
         return j != null && (NEVER_APPLY.contains(String.valueOf(j.getSource()))
-                || String.valueOf(j.getUrl()).toLowerCase(java.util.Locale.ROOT).contains("shine.com/"));
+                || String.valueOf(j.getUrl()).toLowerCase(java.util.Locale.ROOT).matches("https?://([a-z0-9-]+\\.)*(shine\\.com|apna\\.co)/.*"));
     }
     static final int ONE_CLICK_PER_DAY = 15;
 
@@ -329,6 +358,13 @@ public class AutoSender {
         }
     }
 
+    /** Why listed jobs were left out of the last Apply all ("already tried in Chrome: 3, ..."), for the message. */
+    private volatile java.util.Map<String, Integer> lastLeftOut = java.util.Map.of();
+
+    public java.util.Map<String, Integer> lastLeftOut() {
+        return lastLeftOut;
+    }
+
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit, boolean unfinishedToo) {
         java.util.Set<String> hopeless = hopelessHosts();
         java.util.Set<String> appliedKeys = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED)).stream()
@@ -340,25 +376,33 @@ public class AutoSender {
         List<String> focus = Profile.lines(p.getFocusPlaces());
         List<String> skip = Profile.lines(p.getSkipLocations());
         Instant oldest = Instant.now().minus(Duration.ofDays(p.getMaxJobAgeDaysOrDefault()));
-        return statuses.stream().flatMap(s -> jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream())
-                .filter(j -> j.getStatus() != JobStatus.FOUND || j.getScore() > 0) // 0 = didn't match your niche at all
-                .filter(j -> skip.isEmpty() || j.getLocation() == null || !com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), skip))
-                .filter(j -> j.getTailorState() != TaskState.RUNNING && (j.getExtensionTriedAt() == null
-                        || (unfinishedToo && j.getStatus() != JobStatus.FOUND)))
-                .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
-                .filter(j -> !hopeless.contains(String.valueOf(host(j.getUrl()))))
-                .filter(j -> !neverApply(j))
-                .filter(j -> { String h = String.valueOf(host(j.getUrl())); return !signedOut.contains(h) || probed.add(h); })
-                .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
-                .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
-                // the same posting you already applied to (seen again on another site): the extension skips these, so
-                // sending them only made jobs vanish from the queue
-                .filter(j -> !appliedKeys.contains(com.jobpilot.web.ext.ExtensionJobService.sameJobKey(j)))
-                // the same check the extension's job list makes: a job it can't see would be marked tried for nothing
-                .filter(j -> "link".equals(j.getSource())
-                        || com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) != null)
+        java.util.Map<String, Integer> leftOut = new java.util.LinkedHashMap<>();
+        java.util.function.Function<Job, String> why = j -> {
+            if (j.getStatus() == JobStatus.FOUND && j.getScore() <= 0) return "didn't match your niche";
+            if (!skip.isEmpty() && j.getLocation() != null && com.jobpilot.search.JobMatcher.locationMatches(j.getLocation(), skip)) return "in a place you skip";
+            if (j.getTailorState() == TaskState.RUNNING) return "resume being written right now";
+            if (j.getExtensionTriedAt() != null && !(unfinishedToo && j.getStatus() != JobStatus.FOUND)) return "already tried in Chrome";
+            if (j.getApplyMessage() != null && !j.getApplyMessage().isBlank()) return "waiting on a problem shown on the job";
+            if (neverApply(j)) return "a job site JobPilot doesn't apply on (Shine, Apna)";
+            if (hopeless.contains(String.valueOf(host(j.getUrl())))) return "a site that has never let an application through";
+            String h = String.valueOf(host(j.getUrl()));
+            if (signedOut.contains(h) && !probed.add(h)) return "a site that needs you signed in";
+            if (j.getPostedAt() != null && !j.getPostedAt().isAfter(oldest)) return "older than " + p.getMaxJobAgeDaysOrDefault() + " days";
+            if (j.getTitle() == null || NOT_YOURS.matcher(j.getTitle()).find()) return "not a role for you";
+            if (appliedKeys.contains(com.jobpilot.web.ext.ExtensionJobService.sameJobKey(j))) return "you already applied to this posting on another site";
+            // the same check the extension's job list makes: a job it can't see would be marked tried for nothing
+            if (!"link".equals(j.getSource()) && com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) == null)
+                return "asks for more experience than you have";
+            return null;
+        };
+        List<Long> out = statuses.stream().flatMap(s -> jobs.findByStatusOrderByScoreDescFoundAtDesc(s).stream())
+                .filter(j -> {
+                    String reason = why.apply(j);
+                    if (reason != null && j.getStatus() != JobStatus.FOUND) leftOut.merge(reason, 1, Integer::sum);
+                    return reason == null;
+                })
                 // tailored jobs go first; the rest use your original resume rather than waiting hours for the local AI
-                // company sites first (their forms get read and confirmed); one-click sites last, at most 15 a day
+                // company sites first (their forms get read and confirmed); one-click sites last, within the daily cap
                 .sorted(java.util.Comparator.comparing(AutoSender::oneClick)
                         .thenComparing((Job j) -> j.getTailorState() != TaskState.DONE)
                         .thenComparing(j -> !inFocus(j, focus)).thenComparing(j -> -j.getScore()))
@@ -367,12 +411,16 @@ public class AutoSender {
 
                     @Override
                     public boolean test(Job j) {
-                        return !oneClick(j) || room-- > 0;
+                        boolean ok = !oneClick(j) || room-- > 0;
+                        if (!ok) leftOut.merge("one-click site over today's limit", 1, Integer::sum);
+                        return ok;
                     }
                 })
                 .limit(limit)
                 .map(Job::getId)
                 .toList();
+        lastLeftOut = leftOut;
+        return out;
     }
 
     private static boolean inFocus(Job j, List<String> focus) {

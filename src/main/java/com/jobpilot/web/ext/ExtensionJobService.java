@@ -211,6 +211,9 @@ public class ExtensionJobService {
     /** Company's first word and the title without "(Remote)"-style notes, so one posting seen twice matches. */
     public static String sameJobKey(Job j) {
         String company = j.getCompany() == null ? "" : j.getCompany().strip().toLowerCase(Locale.ROOT).split("\\s+")[0];
+        if (company.isEmpty() || company.equals("unknown") || company.equals("confidential")) {
+            return "#" + j.getId(); // no company name: can't tell two postings apart, so never "the same job"
+        }
         // the title's words in order, without filler ("Dev", "Developer", "Remote"): ".Net + Angular (Full Stack)" and
         // ".net + Angular (Full stack Dev)" are the same posting; "Java Developer (CouchBase)" and "Java Developer" are not
         String title = j.getTitle() == null ? "" : Arrays.stream(j.getTitle().toLowerCase(Locale.ROOT)

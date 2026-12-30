@@ -108,7 +108,15 @@ public class ApplyController {
         if (sender.lastTidied() > 0) {
             flash.getFlashAttributes().remove("error");
             flash.addFlashAttribute("message", (n > 0 ? "Applying to " + n + " fitting jobs (6 Chrome tabs at a time). " : "Every fitting job was tried already. ")
-                    + sender.lastTidied() + " jobs that don't fit you (role, place, age or experience) were hidden as Not a fit (Skipped now only holds closed jobs).");
+                    + sender.lastTidied() + " jobs left the list: ones that don't fit you (Not a fit), postings you already applied to on another site"
+                    + " (Skipped), and jobs on sites Chrome can't apply on (Needs you).");
+        }
+        // say which listed jobs didn't go and why, so a press never looks like it did nothing
+        var left = sender.lastLeftOut();
+        if (!left.isEmpty()) {
+            String key = flash.getFlashAttributes().containsKey("message") ? "message" : "error";
+            String why = left.entrySet().stream().map(e -> e.getValue() + " " + e.getKey()).collect(java.util.stream.Collectors.joining(", "));
+            flash.addFlashAttribute(key, flash.getFlashAttributes().get(key) + " Not sent: " + why + ".");
         }
         return "redirect:/apply";
     }
@@ -143,7 +151,8 @@ public class ApplyController {
     @GetMapping("/apply")
     public String queue(Model model) {
         Profile p = profiles.get();
-        List<Job> queue = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED));
+        List<Job> queue = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
+                .stream().filter(j -> !AutoSender.neverApply(j)).toList(); // Shine and Apna jobs are never applied to
         List<Job> done = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.EMAILED,
                 JobStatus.INTERVIEW, JobStatus.OFFER, JobStatus.REJECTED));
         model.addAttribute("tab", "apply");
