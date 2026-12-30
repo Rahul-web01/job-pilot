@@ -289,6 +289,8 @@ public class AutoSender {
 
     List<Long> candidates(Profile p, List<JobStatus> statuses, int limit, boolean unfinishedToo) {
         java.util.Set<String> hopeless = hopelessHosts();
+        java.util.Set<String> appliedKeys = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED)).stream()
+                .map(com.jobpilot.web.ext.ExtensionJobService::sameJobKey).collect(java.util.stream.Collectors.toSet());
         // sites that signed you out: their jobs wait until you sign in again, instead of filling the run and ending it at once;
         // one job from each still goes as a test, so once you've signed in the rest follow without waiting hours
         java.util.Set<String> signedOut = new java.util.HashSet<>(SignInNotice.sites());
@@ -306,6 +308,9 @@ public class AutoSender {
                 .filter(j -> { String h = String.valueOf(host(j.getUrl())); return !signedOut.contains(h) || probed.add(h); })
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())
+                // the same posting you already applied to (seen again on another site): the extension skips these, so
+                // sending them only made jobs vanish from the queue
+                .filter(j -> !appliedKeys.contains(com.jobpilot.web.ext.ExtensionJobService.sameJobKey(j)))
                 // the same check the extension's job list makes: a job it can't see would be marked tried for nothing
                 .filter(j -> "link".equals(j.getSource())
                         || com.jobpilot.search.JobMatcher.experienceFit(j.getTitle(), j.getDescription(), p) != null)

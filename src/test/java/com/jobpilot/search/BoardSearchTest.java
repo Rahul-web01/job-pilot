@@ -14,7 +14,7 @@ class BoardSearchTest {
         p.setBoardSearches("java developer\nSDE intern");
         BoardSearch b = new BoardSearch();
         var all = BoardSearch.searches(p);
-        assertThat(all).extracting(BoardSearch.Search::board).containsOnly("naukri", "wellfound", "hiringcafe", "google", "indeed", "foundit", "timesjobs", "hirist", "freshersworld", "instahyre");
+        assertThat(all).extracting(BoardSearch.Search::board).containsOnly("naukri", "wellfound", "google", "indeed", "foundit", "timesjobs", "hirist", "freshersworld", "instahyre");
         assertThat(all).extracting(BoardSearch.Search::url)
                 .contains("https://www.naukri.com/sde-intern-jobs?experience=0&jobAge=7")
                 .noneMatch(u -> u.contains("linkedin.com")); // LinkedIn comes from its public job list instead

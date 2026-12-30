@@ -445,7 +445,17 @@ async function runTab(tabId, jobId, opts, name) {
         const again = await fillOnce(tabId, jobId, opts, {});
         if (again.found) r = { ...again, filled: r.filled + again.filled, attached: r.attached, ticked: [...r.ticked, ...again.ticked] };
       }
-      if (!r.found) { await log(`${name}: no form fields found. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (!r.found) {
+        const here = (await chrome.tabs.get(tabId)).url || '';
+        // Workday, Taleo, SuccessFactors and Oracle hiring sites show no form until you have an account with that
+        // company: that's a sign-in, so its jobs wait and you're told once, instead of every job failing
+        if (/myworkdayjobs\.com|myworkdaysite\.com|taleo\.net|successfactors\.(com|eu)|oraclecloud\.com/i.test(here)) {
+          await log(`${name}: this company's hiring site needs your own account first. [${here}]`, 'warn');
+          return 'login';
+        }
+        await log(`${name}: no form fields found. [${here}]`, 'warn');
+        return 'needs-you';
+      }
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
       if (!r.filled && !r.attached.length && !noteWritten && !retrying) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
@@ -1052,10 +1062,12 @@ function pageSummary() {
  * Opens the search pages in a background tab, at a person's pace, and reads the jobs. One-click "Easy Apply" jobs
  * are left out; the rest go to JobPilot, which checks them like any job, tailors the good ones and sends them back.
  */
+/** True while job-site search pages are being read (one background tab). Applying goes on at the same time. */
+let reading = false;
 async function readJobSites(plan) {
-  if (running) return; // a run started while the plan was being fetched: it goes first
-  running = true;
-  await chrome.storage.local.set({ running: true });
+  if (reading) return;
+  reading = true;
+  readingSince = Date.now();
   const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20000);
   const opened = {}, signedOut = new Set(), stats = {};
   const sites = [...new Set(plan.searches.map(x => x.board))];
@@ -1170,8 +1182,8 @@ async function readJobSites(plan) {
     }
   } finally {
     clearInterval(keepAlive);
-    running = false;
-    await chrome.storage.local.set({ running: false });
+    reading = false;
+    readingSince = 0;
   }
 }
 
@@ -1202,7 +1214,6 @@ async function pollRunRequest() {
 }
 
 async function pollOnce() {
-  if (running) return;
   if (await stopRequested()) return;
   // jobs to apply to come first; the job-site searches are handed out in small chunks in between
   try {
@@ -1214,14 +1225,13 @@ async function pollOnce() {
       return;
     }
   } catch (e) { /* JobPilot not running */ }
-  // one search round at a time (the 30-second alarm used to start a second one, or reload me in the middle of it)
-  if (readingSince && Date.now() - readingSince < 40 * 60 * 1000) return;
-  readingSince = Date.now();
+  // job-site searches run beside applying (not awaited): jobs queued meanwhile start within seconds instead of
+  // waiting up to 10 minutes for a round of searches to finish
+  if (reading) return;
   try {
     const plan = await (await api('/api/ext/boards/plan')).json();
-    if (plan.searches && plan.searches.length) await readJobSites(plan);
+    if (plan.searches && plan.searches.length) readJobSites(plan).catch(e => log(`Reading job sites stopped: ${e.message}`, 'warn'));
   } catch (e) { /* JobPilot not running, or an older JobPilot */ }
-  finally { readingSince = 0; }
 }
 
 let readingSince = 0;

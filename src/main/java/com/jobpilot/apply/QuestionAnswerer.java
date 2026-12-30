@@ -181,6 +181,9 @@ public class QuestionAnswerer {
         if (has(l, "country|where are you (from|based)|where do you live|where are you located")) {
             return set(p.getCountry()) ? Answer.choose(p.getCountry(), Source.PROFILE, "^" + java.util.regex.Pattern.quote(norm(p.getCountry()))) : EMPTY;
         }
+        if (has(l, "phone (device )?type|type of phone|phone number type")) { // Cisco, Workday: Mobile / Home / Work
+            return Answer.choose("Mobile", Source.PROFILE, "mobile|cell", "personal");
+        }
         if (has(l, "(preferred|spoken|which) languages|languages (do )?you (speak|know)|languages known")) {
             return Answer.choose("English, Hindi", Source.PROFILE, "^english", "^hindi");
         }

@@ -89,9 +89,10 @@ public class ExtensionJobService {
 
     /** Which job the page at {@code url} belongs to (if JobPilot can tell), plus every job ready to apply to. */
     public Lookup lookup(String url) {
+        Set<String> applied = applied(); // once, not once per job
         List<Job> ready = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
                 .stream().filter(j -> j.getTailorState() != TaskState.RUNNING) // untailored jobs go with your original resume
-                .filter(j -> !alreadyApplied(j, applied()))
+                .filter(j -> !alreadyApplied(j, applied))
                 .filter(j -> !profiles.get().tooOld(j.getPostedAt()))
                 .filter(j -> "link".equals(j.getSource())
                         || JobMatcher.experienceFit(j.getTitle(), j.getDescription(), profiles.get()) != null)
@@ -207,7 +208,7 @@ public class ExtensionJobService {
     }
 
     /** Company's first word and the title without "(Remote)"-style notes, so one posting seen twice matches. */
-    static String sameJobKey(Job j) {
+    public static String sameJobKey(Job j) {
         String company = j.getCompany() == null ? "" : j.getCompany().strip().toLowerCase(Locale.ROOT).split("\\s+")[0];
         // the title's words in order, without filler ("Dev", "Developer", "Remote"): ".Net + Angular (Full Stack)" and
         // ".net + Angular (Full stack Dev)" are the same posting; "Java Developer (CouchBase)" and "Java Developer" are not

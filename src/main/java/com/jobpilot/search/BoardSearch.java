@@ -90,15 +90,9 @@ public class BoardSearch {
             for (String w : words) {
                 String q = URLEncoder.encode(w, StandardCharsets.UTF_8);
                 out.add(0, new Search("naukri", "https://www.naukri.com/" + slug(w) + "-jobs-in-" + slug(place) + "?experience=0&jobAge=7"));
-                String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " " + place + "\",\"dateFetchedPastNDays\":14}";
-                out.add(1, new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
             }
         }
-        // hiring.cafe: jobs gathered from companies' own hiring sites, each linking straight to the company's form
-        for (String w : words) {
-            String state = "{\"searchQuery\":\"" + w.replace("\"", "") + " India\",\"dateFetchedPastNDays\":14}";
-            out.add(new Search("hiringcafe", "https://hiringcafe.com/?searchState=" + URLEncoder.encode(state, StandardCharsets.UTF_8)));
-        }
+        // no hiring.cafe: its pages now build the job list in the browser and show no jobs to read (0 found on every search)
         // Google Jobs: every job site's postings in one place; only jobs that link to the company's own hiring site are kept
         // Indeed India: entry-level, last 7 days; only "Apply on company site" jobs are kept
         for (String w : words) {

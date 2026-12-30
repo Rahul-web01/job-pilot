@@ -54,6 +54,7 @@ class QuestionAnswererTest {
         assertThat(pick(a, "Where are you from?", "United States", "India", "Brazil")).isEqualTo("India");
         assertThat(pick(a, "How would you describe your written English?", "Basic", "Intermediate", "Fluent", "Native")).isEqualTo("Fluent");
         assertThat(pick(a, "Preferred languages (select up to 5)", "Spanish", "English", "Hindi")).isEqualTo("English");
+        assertThat(pick(a, "Phone Device Type *", "Home", "Mobile", "Work")).isEqualTo("Mobile");
     }
 
     @Test
