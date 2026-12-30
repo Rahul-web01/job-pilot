@@ -148,11 +148,18 @@ public class OutreachService {
         f.setBody(greeting(original.getToName(), job) + "\n\n"
                 + "Just following up on my email " + when + " about the " + job.getTitle() + " role at " + job.getCompany() + ". "
                 + "I'm still very interested and would be glad to share anything else that helps. "
+                // one concrete point from the resume that fits this job: a reason to reply, not just a reminder
+                + followUpProof(p, job)
                 + "If someone else handles this hiring, I'd be grateful if you could point me to them.\n\n"
                 + signature(p));
         f.setStatus(OutreachStatus.DRAFT);
         f.setCreatedAt(Instant.now());
         return emails.save(f);
+    }
+
+    private static String followUpProof(Profile p, Job job) {
+        String proof = DraftWriter.proof(p.getResumeText(), job.getDescription());
+        return proof == null || proof.isBlank() ? "" : "In case it's useful: " + proof.strip() + (proof.strip().endsWith(".") ? " " : ". ");
     }
 
     public void saveDraft(long emailId, String subject, String body, boolean attachResume) {
@@ -238,11 +245,45 @@ public class OutreachService {
         });
     }
 
-    /** Sent emails with no reply and no follow-up yet, older than 6 days. */
+    /** After this long a follow-up looks odd rather than keen: such emails are left alone. */
+    public static final Duration FOLLOW_UP_UNTIL = Duration.ofDays(30);
+
+    /**
+     * Sent emails worth one polite follow-up: no reply and no follow-up yet, sent 6 to 30 days ago, to the company
+     * itself (not a job site's address, not an address that was later found to belong to another job), and the job
+     * isn't already rejected or moving (interview, offer).
+     */
     public boolean followUpDue(OutreachEmail e) {
-        return e.getStatus() == OutreachStatus.SENT && !e.isFollowUp() && e.getSentAt() != null
-                && e.getSentAt().isBefore(Instant.now().minus(FOLLOW_UP_AFTER))
-                && !emails.existsByFollowUpOfId(e.getId());
+        if (e.getStatus() != OutreachStatus.SENT || e.isFollowUp() || e.getSentAt() == null
+                || !e.getSentAt().isBefore(Instant.now().minus(FOLLOW_UP_AFTER))
+                || e.getSentAt().isBefore(Instant.now().minus(FOLLOW_UP_UNTIL))
+                || Domains.jobSiteAddress(e.getToEmail())
+                || emails.existsByFollowUpOfId(e.getId())) {
+            return false;
+        }
+        // its address was removed as wrongly copied from another job: a second email there would repeat the mistake
+        if (e.getContactId() != null && contacts.findById(e.getContactId()).isEmpty()) {
+            return false;
+        }
+        return jobs.findById(e.getJobId()).map(j -> j.getStatus() != JobStatus.REJECTED && j.getStatus() != JobStatus.INTERVIEW
+                && j.getStatus() != JobStatus.OFFER).orElse(false);
+    }
+
+    /** "Write follow-ups for all": one follow-up draft for every email that's due. Returns how many. */
+    public int draftAllFollowUps() {
+        int n = 0;
+        for (OutreachEmail e : emails.findAllByOrderByIdDesc()) {
+            if (followUpDue(e)) {
+                draftFollowUp(e.getId());
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** Follow-up drafts waiting to be sent. */
+    public long followUpDrafts() {
+        return emails.findAllByOrderByIdDesc().stream().filter(x -> x.getStatus() == OutreachStatus.DRAFT && x.isFollowUp()).count();
     }
 
     private Path resume(Job job, Profile p) {
@@ -390,8 +431,17 @@ public class OutreachService {
     }
 
     public int sendAll() {
+        return sendAll(x -> true);
+    }
+
+    /** "Send all follow-ups": only the follow-up drafts, the same way (checked, 4 s apart, within today's limit). */
+    public int sendAllFollowUps() {
+        return sendAll(OutreachEmail::isFollowUp);
+    }
+
+    private int sendAll(java.util.function.Predicate<OutreachEmail> which) {
         Profile p = profiles.get();
-        long drafts = emails.findAllByOrderByIdDesc().stream().filter(x -> x.getStatus() == OutreachStatus.DRAFT).count();
+        long drafts = emails.findAllByOrderByIdDesc().stream().filter(x -> x.getStatus() == OutreachStatus.DRAFT).filter(which).count();
         if (sending.get()) {
             return -1;
         }
@@ -404,7 +454,7 @@ public class OutreachService {
             try {
                 removed = cleanDrafts();
                 java.util.List<OutreachEmail> ready = emails.findAllByOrderByIdDesc().stream()
-                        .filter(x -> x.getStatus() == OutreachStatus.DRAFT).toList();
+                        .filter(x -> x.getStatus() == OutreachStatus.DRAFT).filter(which).toList();
                 java.util.List<Long> ids = new java.util.ArrayList<>();
                 for (OutreachEmail x : ready) {
                     if (safeToSend(x)) ids.add(x.getId()); else held++;

@@ -58,12 +58,7 @@ public class ManatalSource implements JobSource {
                 for (int page = 1; page <= MAX_PAGES; page++) {
                     try {
                         JsonNode root;
-                        try {
-                            root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
-                        } catch (org.springframework.web.client.HttpClientErrorException.Forbidden busy) {
-                            Thread.sleep(2500); // often "too many at once": one more try before giving up on the company
-                            root = http.get().uri(API, company, title, page).retrieve().body(JsonNode.class);
-                        }
+                        root = getPaced(company, title, page);
                         if (root == null) {
                             break;
                         }
@@ -214,5 +209,26 @@ public class ManatalSource implements JobSource {
             return country == null || country.isBlank() || country.equalsIgnoreCase("India") ? "Remote (India)" : "Remote (" + country + ")";
         }
         return where.isBlank() ? "India" : where;
+    }
+
+    /**
+     * One page, at a person's pace: Manatal's firewall refuses bursts with 403 "too many at once". A refusal is
+     * tried again after 3, 10 and 25 seconds before the company is given up for this search.
+     */
+    private JsonNode getPaced(String company, String title, int page) throws InterruptedException {
+        long[] waits = { 3_000, 10_000, 25_000 };
+        for (int attempt = 0; ; attempt++) {
+            Thread.sleep(400 + (long) (Math.random() * 400));
+            try {
+                return http.get().uri(API, company, title, page).header("User-Agent", "Mozilla/5.0 (JobPilot; personal job search)")
+                        .retrieve().body(JsonNode.class);
+            } catch (org.springframework.web.client.HttpClientErrorException.Forbidden
+                    | org.springframework.web.client.HttpClientErrorException.TooManyRequests busy) {
+                if (attempt >= waits.length) {
+                    throw busy;
+                }
+                Thread.sleep(waits[attempt]);
+            }
+        }
     }
 }

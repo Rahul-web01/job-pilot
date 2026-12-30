@@ -37,8 +37,18 @@
   </details>
   <div class="flash error" th:unless="${canSend}">To send, add your Gmail and an App Password on the <a href="/profile#email">Profile tab</a>.</div>
 
-  <section class="panel" th:unless="${followUps.isEmpty()}">
+  <section class="panel" th:unless="${followUps.isEmpty() and followUpDrafts == 0}">
     <h2>Follow-ups due <span class="count" th:text="${followUps.size()}">0</span></h2>
+    <p class="muted">One polite follow-up per email, 6 to 30 days after it was sent, only to company addresses (never job sites)
+      and not for jobs already rejected or at interview. Each mentions one point from your resume that fits the job.</p>
+    <div class="row">
+      <form method="post" action="/outreach/followups/draft-all" th:unless="${followUps.isEmpty()}">
+        <button type="submit" th:text="'Write follow-ups for all ' + ${followUps.size()}">Write follow-ups for all</button></form>
+      <form method="post" action="/outreach/followups/send-all" th:if="${followUpDrafts > 0}">
+        <button type="submit" th:text="'Send all ' + ${followUpDrafts} + ' follow-ups'"
+          th:onclick="|return confirm('Send all ' + ${followUpDrafts} + ' follow-up drafts now? (Read them in Drafts first.)')|">Send all follow-ups</button></form>
+    </div>
+    <p class="live" data-live="drafts"></p>
     <div th:each="m : ${followUps}" class="mail">
       <div class="mail-head">
         <span><strong th:text="${m.toEmail}">to</strong> ·

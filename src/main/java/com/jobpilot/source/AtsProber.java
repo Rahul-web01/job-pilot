@@ -57,8 +57,12 @@ public class AtsProber {
         Path file = profiles.dataDir().resolve("ats-probed.txt");
         Set<String> done = new LinkedHashSet<>();
         try {
+            // the list of companies checked is redone once whenever more hiring tools are checked (VERSION)
             if (Files.exists(file)) {
-                done.addAll(Files.readAllLines(file));
+                List<String> lines = Files.readAllLines(file);
+                if (!lines.isEmpty() && lines.get(0).equals(VERSION)) {
+                    done.addAll(lines.subList(1, lines.size()));
+                }
             }
         } catch (IOException e) {
             log.warn("Couldn't read {}: {}", file, e.getMessage());
@@ -89,13 +93,19 @@ public class AtsProber {
         var added = profiles.addCompanies(found);
         done.addAll(companies.keySet());
         try {
-            Files.write(file, done);
+            List<String> lines = new ArrayList<>();
+            lines.add(VERSION);
+            lines.addAll(done);
+            Files.write(file, lines);
         } catch (IOException e) {
             log.warn("Couldn't save {}: {}", file, e.getMessage());
         }
         log.info("ATS check: {} companies checked, {} company job boards added: {}", companies.size(), added.size(), added);
         return added.size();
     }
+
+    /** Bumped when probe() checks more hiring tools, so companies checked before are checked again once. */
+    static final String VERSION = "#probe-v2 greenhouse lever ashby smartrecruiters keka manatal recruitee breezy pinpoint";
 
     /** Which ATS has a live board under this name, or null. */
     String probe(String slug) {
@@ -116,6 +126,23 @@ public class AtsProber {
         if (keka != null && keka.contains("embedjobs") || keka != null && keka.matches("(?s).*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}.*")
                 && keka.toLowerCase(Locale.ROOT).contains("career")) {
             return "KEKA";
+        }
+        // smaller hiring tools used by many Indian companies and staffing firms
+        String manatal = get("https://www.careers-page.com/api/v1.0/c/" + slug + "/jobs/?page_size=1");
+        if (manatal != null && manatal.matches("(?s).*\"count\"\\s*:\\s*[1-9].*")) {
+            return "MANATAL";
+        }
+        String recruitee = get("https://" + slug + ".recruitee.com/api/offers/");
+        if (recruitee != null && recruitee.matches("(?s).*\"offers\"\\s*:\\s*\\[\\s*\\{.*")) {
+            return "RECRUITEE";
+        }
+        String breezy = get("https://" + slug + ".breezy.hr/json");
+        if (breezy != null && breezy.strip().startsWith("[{")) {
+            return "BREEZY";
+        }
+        String pinpoint = get("https://" + slug + ".pinpointhq.com/postings.json");
+        if (pinpoint != null && pinpoint.matches("(?s).*\"data\"\\s*:\\s*\\[\\s*\\{.*")) {
+            return "PINPOINT";
         }
         return null;
     }

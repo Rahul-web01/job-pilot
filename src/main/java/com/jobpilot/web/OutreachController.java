@@ -70,6 +70,7 @@ public class OutreachController {
         model.addAttribute("sendAllNote", outreach.sendAllNote());
         model.addAttribute("bouncedCount", all.stream().filter(bounced).count());
         model.addAttribute("followUps", all.stream().filter(outreach::followUpDue).toList());
+        model.addAttribute("followUpDrafts", outreach.followUpDrafts());
         model.addAttribute("sent", all.stream().filter(e -> e.getStatus() == OutreachStatus.SENT
                 || e.getStatus() == OutreachStatus.REPLIED).toList());
         model.addAttribute("followedUp", all.stream().filter(e -> e.getFollowUpOfId() != null)
@@ -235,6 +236,28 @@ public class OutreachController {
         OutreachEmail e = findEmail(id);
         outreach.markReplied(id);
         return "redirect:" + back(back, e);
+    }
+
+    @PostMapping("/outreach/followups/draft-all")
+    public String draftAllFollowUps(RedirectAttributes flash) {
+        int n = outreach.draftAllFollowUps();
+        flash.addFlashAttribute(n > 0 ? "message" : "error", n > 0
+                ? "Wrote " + n + " follow-ups. They're in Drafts: read them, then press Send all follow-ups."
+                : "No follow-ups due: every email sent 6 to 30 days ago already has one, got a reply, or went to a job site.");
+        return "redirect:/outreach";
+    }
+
+    @PostMapping("/outreach/followups/send-all")
+    public String sendAllFollowUps(RedirectAttributes flash) {
+        int n = outreach.sendAllFollowUps();
+        Profile p = profiles.get();
+        String why = n > 0 ? "Sending " + n + " follow-ups, 4 seconds apart (checked with their mail servers first). Refresh to watch."
+                : n < 0 ? "Emails are already being sent. Try again in a minute."
+                : !p.canSendEmail() ? "Add your Gmail address and App Password on the Profile tab first."
+                : outreach.sentToday() >= p.getDailySendLimitOrDefault() ? "Today's limit of " + p.getDailySendLimitOrDefault() + " is reached."
+                : "No follow-up drafts to send. Press Write follow-ups for all first.";
+        flash.addFlashAttribute(n != 0 ? "message" : "error", why);
+        return "redirect:/outreach";
     }
 
     @PostMapping("/outreach/{id}/followup")
