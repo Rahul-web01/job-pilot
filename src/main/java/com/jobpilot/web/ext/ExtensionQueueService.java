@@ -198,6 +198,9 @@ public class ExtensionQueueService {
         for (Long id : ids) {
             Job j = jobs.findById(id).orElse(null);
             boolean oneClick = j != null && j.getSource() != null && com.jobpilot.web.AutoSender.ONE_CLICK.contains(j.getSource());
+            if (com.jobpilot.web.AutoSender.neverApply(j)) { // Shine: never applied to
+                continue;
+            }
             if (!oneClick) {
                 out.add(id);
             } else if (room > 0) {

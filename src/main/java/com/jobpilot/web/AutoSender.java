@@ -256,6 +256,17 @@ public class AutoSender {
 
     /** Job sites where "Apply" is one click: they get few replies, so they're capped and come after company sites. */
     public static final java.util.Set<String> ONE_CLICK = java.util.Set.of("shine", "apna");
+
+    /**
+     * Job sites never applied to, whatever the daily setting: Shine (238 applications brought 1 reply). Their jobs
+     * are still found, and their companies can still be emailed.
+     */
+    public static final java.util.Set<String> NEVER_APPLY = java.util.Set.of("shine");
+
+    public static boolean neverApply(Job j) {
+        return j != null && (NEVER_APPLY.contains(String.valueOf(j.getSource()))
+                || String.valueOf(j.getUrl()).toLowerCase(java.util.Locale.ROOT).contains("shine.com/"));
+    }
     static final int ONE_CLICK_PER_DAY = 15;
 
     /** One-click applications still allowed today (15 a day). */
@@ -336,6 +347,7 @@ public class AutoSender {
                         || (unfinishedToo && j.getStatus() != JobStatus.FOUND)))
                 .filter(j -> j.getApplyMessage() == null || j.getApplyMessage().isBlank())
                 .filter(j -> !hopeless.contains(String.valueOf(host(j.getUrl()))))
+                .filter(j -> !neverApply(j))
                 .filter(j -> { String h = String.valueOf(host(j.getUrl())); return !signedOut.contains(h) || probed.add(h); })
                 .filter(j -> j.getPostedAt() == null || j.getPostedAt().isAfter(oldest))
                 .filter(j -> j.getTitle() != null && !NOT_YOURS.matcher(j.getTitle()).find())

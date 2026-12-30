@@ -93,6 +93,7 @@ public class ExtensionJobService {
         List<Job> ready = jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.SHORTLISTED, JobStatus.TAILORED))
                 .stream().filter(j -> j.getTailorState() != TaskState.RUNNING) // untailored jobs go with your original resume
                 .filter(j -> !alreadyApplied(j, applied))
+                .filter(j -> !com.jobpilot.web.AutoSender.neverApply(j)) // Shine: never applied to
                 .filter(j -> !profiles.get().tooOld(j.getPostedAt()))
                 .filter(j -> "link".equals(j.getSource())
                         || JobMatcher.experienceFit(j.getTitle(), j.getDescription(), profiles.get()) != null)
