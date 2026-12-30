@@ -61,4 +61,18 @@ class BigEmployersTest {
         assertThat(jobs.get(0).location()).isEqualTo("Hyderabad, India");
         assertThat(jobs.get(0).url()).isEqualTo("https://jobs.apple.com/en-in/details/200314122/in-software-engineer?team=SFTWR");
     }
+
+    @Test
+    void readsGoldmanSachsRolesInIndiaOnly() throws Exception {
+        var m = new tools.jackson.databind.ObjectMapper();
+        var india = m.readTree("{\"jobTitle\":\"Engineering  -  Analyst - Software Engineering\",\"externalSource\":{\"sourceId\":\"188637\"},"
+                + "\"descriptionHtml\":\"<p>Build systems.</p>\",\"startDate\":\"2026-12-22T10:49:30Z\",\"locations\":[{\"country\":\"India\",\"city\":\"Bengaluru\"}]}");
+        var p = GoldmanSachsSource.toPosting(india);
+        assertThat(p.title()).isEqualTo("Engineering - Analyst - Software Engineering");
+        assertThat(p.location()).isEqualTo("Bengaluru, India");
+        assertThat(p.url()).isEqualTo("https://higher.gs.com/roles/188637");
+        assertThat(p.description()).isEqualTo("Build systems.");
+        assertThat(GoldmanSachsSource.toPosting(m.readTree("{\"jobTitle\":\"x\",\"externalSource\":{\"sourceId\":\"1\"},"
+                + "\"locations\":[{\"country\":\"United Kingdom\",\"city\":\"London\"}]}"))).isNull();
+    }
 }
