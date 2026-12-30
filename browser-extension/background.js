@@ -449,7 +449,7 @@ async function runTab(tabId, jobId, opts, name) {
         const here = (await chrome.tabs.get(tabId)).url || '';
         // Workday, Taleo, SuccessFactors and Oracle hiring sites show no form until you have an account with that
         // company: that's a sign-in, so its jobs wait and you're told once, instead of every job failing
-        if (/myworkdayjobs\.com|myworkdaysite\.com|taleo\.net|successfactors\.(com|eu)|oraclecloud\.com/i.test(here)) {
+        if (/myworkdayjobs\.com|myworkdaysite\.com|taleo\.net|successfactors\.(com|eu)|oraclecloud\.com/i.test(here) || SIGN_IN_PAGE.test(here)) {
           await log(`${name}: this company's hiring site needs your own account first. [${here}]`, 'warn');
           return 'login';
         }
@@ -458,7 +458,17 @@ async function runTab(tabId, jobId, opts, name) {
       }
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
-      if (!r.filled && !r.attached.length && !noteWritten && !retrying) { await log(`${name}: found a form but nothing to fill, so I left it alone. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
+      if (!r.filled && !r.attached.length && !noteWritten && !retrying) {
+        const here = (await chrome.tabs.get(tabId)).url || '';
+        // the Apply button led to the company's sign-in page (IBMid, Google, Microsoft, Workday...): that's an account
+        // to make once, so the company's jobs wait and you're told once, instead of each job failing
+        if (SIGN_IN_PAGE.test(here)) {
+          await log(`${name}: Apply leads to a sign-in page. [${here}]`, 'warn');
+          return 'login';
+        }
+        await log(`${name}: found a form but nothing to fill, so I left it alone. [${here}]`, 'warn');
+        return 'needs-you';
+      }
       retrying = false;
       let line = `${name}: filled ${r.filled}` + (r.attached.length ? `, attached ${r.attached.join(' + ')}` : '');
       if (r.ticked.length) line += `, ticked: ${r.ticked.join('; ')}`;
@@ -1062,6 +1072,9 @@ function pageSummary() {
  * Opens the search pages in a background tab, at a person's pace, and reads the jobs. One-click "Easy Apply" jobs
  * are left out; the rest go to JobPilot, which checks them like any job, tailors the good ones and sends them back.
  */
+/** A company's sign-in page (where Apply sends you before the form). */
+const SIGN_IN_PAGE = /\/\/(login|signin|auth|accounts|sso|idp|account)\.|\/(authsvc|signin|sign-in|login|oauth2?|saml2?)(\/|\?|$)|accounts\.google\.com|login\.microsoftonline\.com|login\.live\.com/i;
+
 /** True while job-site search pages are being read (one background tab). Applying goes on at the same time. */
 let reading = false;
 async function readJobSites(plan) {
