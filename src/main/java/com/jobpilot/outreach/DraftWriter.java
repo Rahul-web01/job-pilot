@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
  * internship that matches it best. Openings, closings and subjects vary per company so no two emails read the same.
  * Everything comes from the job post and the resume: nothing is invented.
  */
-final class DraftWriter {
+public final class DraftWriter {
 
     private DraftWriter() {
     }
@@ -173,7 +173,7 @@ final class DraftWriter {
     }
 
     /** The resume bullet that overlaps most with the job post, phrased as one sentence about you. */
-    static String proof(String resume, String jd) {
+    public static String proof(String resume, String jd) {
         if (resume == null || jd == null) {
             return "";
         }

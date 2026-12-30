@@ -229,3 +229,13 @@ details.old-fill summary { cursor: pointer; font-size: 13px; }
 /* live status line under a button: what is running right now */
 .live { margin: .35rem 0 0; font-size: .85rem; color: #2f6f3e; min-height: 1.2em; }
 .live.warn { color: #a15c00; }
+
+/* ATS check, interview prep, skills */
+.tag { display: inline-block; padding: 1px 8px; margin: 2px 4px 2px 0; border: 1px solid var(--border, #ddd); border-radius: 10px; font-size: 13px; }
+.tag.warn { border-color: #d89b00; background: rgba(216, 155, 0, 0.15); }
+.tag.muted { color: var(--muted); }
+ul.checks { list-style: none; padding-left: 0; }
+ul.checks li { margin: 2px 0; }
+details.qa { border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
+details.qa summary { cursor: pointer; font-weight: 600; }
+details.qa p { margin: 6px 0 2px; }

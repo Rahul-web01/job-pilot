@@ -45,6 +45,9 @@ public class StatusController {
         this.extLog = extLog;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private AutoSender sender;
+
     @GetMapping("/api/status")
     public Map<String, Object> status() {
         Instant midnight = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant();
@@ -52,6 +55,7 @@ public class StatusController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("appliedToday", jobs.countByFormAppliedAtAfter(midnight));
         out.put("applyQueued", queue.waiting());
+        out.put("closedSkippedToday", sender.closedToday());
         out.put("stopped", queue.isStopped());
         // the extension asks for work every few seconds while Chrome is open: silence means Chrome is closed
         out.put("extensionSeenSecondsAgo", asked == null ? -1 : Duration.between(asked, Instant.now()).toSeconds());

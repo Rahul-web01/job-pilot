@@ -63,6 +63,65 @@
     </form>
   </section>
 
+  <section class="panel" id="ats" th:if="${ats != null or atsError != null}">
+    <h2>ATS check <span class="count" th:if="${ats}" th:text="${ats.coverage()} + '%'">80%</span></h2>
+    <p class="muted" th:if="${ats}" th:text="${atsOfTailored} ? 'Your tailored resume PDF, read the way a hiring system reads it.' : 'Your original resume PDF (not tailored yet), read the way a hiring system reads it.'">read</p>
+    <div class="flash error" th:if="${atsError}" th:text="${atsError}">error</div>
+    <th:block th:if="${ats}">
+      <ul class="checks">
+        <li th:text="(${ats.nameOk} ? '✔' : '✘') + ' Your name is readable text'">name</li>
+        <li th:text="(${ats.emailOk} ? '✔' : '✘') + ' Your email is readable text'">email</li>
+        <li th:text="(${ats.phoneOk} ? '✔' : '✘') + ' Your phone number is readable text'">phone</li>
+        <li th:text="(${!ats.garbled} ? '✔' : '✘') + ' No broken characters or icon glyphs'">glyphs</li>
+        <li th:text="(${ats.pages <= 2} ? '✔ ' : '✘ ') + ${ats.pages} + (${ats.pages == 1} ? ' page' : ' pages') + (${ats.pages > 2} ? ': freshers should keep it to 1–2' : '')">pages</li>
+      </ul>
+      <p th:unless="${ats.found.isEmpty()}"><strong>Job keywords in your resume:</strong> <span th:each="k : ${ats.found}" class="tag" th:text="${k}">Java</span></p>
+      <p th:unless="${ats.addable.isEmpty()}"><strong>Add these (you have them, but this PDF doesn't say so):</strong>
+        <span th:each="k : ${ats.addable}" class="tag warn" th:text="${k}">Docker</span>
+        <br><span class="muted">Put them in your resume's skills or a project line; Tailor with AI keeps your sections word for word.</span></p>
+      <p th:unless="${ats.gaps.isEmpty()}"><strong>Real gaps (never add these unless you learn them):</strong>
+        <span th:each="k : ${ats.gaps}" class="tag muted" th:text="${k}">Kafka</span> · <a href="/skills">Skills tab</a></p>
+    </th:block>
+  </section>
+
+  <section class="panel" id="interview">
+    <h2>Interview prep</h2>
+    <p class="muted">Likely questions with hints from your own resume, questions to ask them, and the job's topics to revise.
+      Press the button when you get an interview call (or any time to practise).</p>
+    <div class="status-line" th:if="${prep.state}" th:classappend="${prep.state != 'running'} ? 'error'">
+      <span class="spinner" th:if="${prep.state == 'running'}"></span>
+      <span th:text="${prep.state == 'running'} ? 'Writing likely questions with your local AI…' : ${prep.state}">msg</span>
+    </div>
+    <form method="post" th:action="@{/jobs/{id}/interview-prep(id=${job.id})}">
+      <button type="submit" th:disabled="${prep.state == 'running'}"
+        th:text="${prep.questions.isEmpty()} ? 'Prepare for interview' : 'Write new questions'"
+        th:classappend="${job.status.name() != 'INTERVIEW' and !prep.questions.isEmpty()} ? 'ghost'">Prepare for interview</button>
+    </form>
+    <th:block th:unless="${prep.questions.isEmpty()}">
+      <h3>Practice: answer out loud, then open the hint <button type="button" class="small ghost"
+        onclick="document.querySelectorAll('#interview details').forEach(d => d.open = false)">Hide all hints</button></h3>
+      <details th:each="q, i : ${prep.questions}" class="qa">
+        <summary th:text="${i.count} + '. ' + ${q.question}">question</summary>
+        <p th:text="${q.hint.isEmpty()} ? 'No hint: answer from your own experience.' : ${q.hint}">hint</p>
+      </details>
+    </th:block>
+    <th:block th:unless="${prep.askThem.isEmpty()}">
+      <h3>Ask them</h3>
+      <ul><li th:each="a : ${prep.askThem}" th:text="${a}">question</li></ul>
+    </th:block>
+    <th:block th:unless="${prep.topics.isEmpty()}">
+      <h3>Topics to revise</h3>
+      <ul>
+        <li th:each="t : ${prep.topics}">
+          <strong th:text="${t.skill}">Java</strong>:
+          <span th:if="${t.youHaveIt and !t.yourProof.isEmpty()}" th:text="'be ready to explain: ' + ${t.yourProof}">proof</span>
+          <span th:if="${t.youHaveIt and t.yourProof.isEmpty()}">on your profile; revise the basics.</span>
+          <span th:unless="${t.youHaveIt}">not on your resume; learn the basics at <a th:href="${t.learnUrl}" target="_blank" rel="noopener" th:text="${#strings.replace(t.learnUrl, 'https://', '')}">link</a></span>
+        </li>
+      </ul>
+    </th:block>
+  </section>
+
   <!-- ===== Step 2: apply ===== -->
   <section class="panel" id="answers">
     <h2>2 · Apply in your own browser</h2>

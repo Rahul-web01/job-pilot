@@ -78,6 +78,35 @@ public class AutoSender {
      * wasn't tried yet. Each is tailored (instant) and handed to the extension in batches, so applying starts at once.
      * Returns how many jobs, or -1 when an Apply all is already running.
      */
+    private final java.util.concurrent.atomic.AtomicInteger closedToday = new java.util.concurrent.atomic.AtomicInteger();
+    private volatile java.time.LocalDate closedDay = java.time.LocalDate.now();
+
+    /** Postings Apply all found closed today (skipped, never opened in Chrome). */
+    public int closedToday() {
+        if (!closedDay.equals(java.time.LocalDate.now())) return 0;
+        return closedToday.get();
+    }
+
+    /** Checks the posting is still open; a closed one is marked Skipped with a note and not sent to Chrome. */
+    boolean closed(Long id) {
+        Job j = jobs.findById(id).orElse(null);
+        if (j == null) return true;
+        String url = com.jobpilot.apply.ApplyService.applyUrl(j);
+        if (com.jobpilot.apply.LiveCheck.check(url) != com.jobpilot.apply.LiveCheck.Result.CLOSED) return false;
+        j.setStatus(JobStatus.SKIPPED);
+        j.setStatusChangedAt(Instant.now());
+        j.setNotes(((j.getNotes() == null || j.getNotes().isBlank()) ? "" : j.getNotes().strip() + "\n")
+                + "Posting closed (checked " + java.time.LocalDate.now() + " before applying).");
+        jobs.save(j);
+        if (!closedDay.equals(java.time.LocalDate.now())) {
+            closedDay = java.time.LocalDate.now();
+            closedToday.set(0);
+        }
+        closedToday.incrementAndGet();
+        log.info("Skipped job {} ({} at {}): the posting is closed", id, j.getTitle(), j.getCompany());
+        return true;
+    }
+
     public int applyAll() {
         if (extension.isStopped()) {
             extension.resume(); // pressing Apply all ends a stop
@@ -103,6 +132,8 @@ public class AutoSender {
                     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6, Thread.ofVirtual().factory())) {
                         for (Long id : batch) {
                             pool.submit(() -> {
+                                // a closed posting would only waste a Chrome tab (and an AI-written resume)
+                                if (closed(id)) return;
                                 try {
                                     prepare(id, canTailor);
                                 } finally {

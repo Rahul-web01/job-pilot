@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Results · JobPilot')}"></head>
+<body>
+<meta th:if="${registryRunning}" http-equiv="refresh" content="30">
+<header th:replace="~{fragments :: nav}"></header>
+<th:block th:replace="~{fragments :: flash}"></th:block>
+
+<main class="detail wide">
+  <h1>Results</h1>
+  <section class="panel">
+    <p class="muted">Where replies and interviews come from, for jobs found in the last <span th:text="${report.days}">90</span> days.
+      A reply means a person answered (an interview, a test, a rejection or a question), not an auto-reply.
+      Lean your effort toward the rows with the best reply rate.</p>
+    <div class="row">
+      <a class="button ghost small" th:href="@{/results(days=30)}">Last 30 days</a>
+      <a class="button ghost small" th:href="@{/results(days=90)}">90 days</a>
+      <a class="button ghost small" th:href="@{/results(days=3650)}">All time</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>By way of applying</h2>
+    <table class="table">
+      <thead><tr><th></th><th>Sent</th><th>Replied</th><th>Interview / test</th><th>Rejected</th><th>Reply rate</th></tr></thead>
+      <tbody>
+        <tr th:each="r : ${report.byChannel}">
+          <td><strong th:text="${r.name}">Form</strong></td>
+          <td th:text="${r.reached()}">0</td><td th:text="${r.replied}">0</td><td th:text="${r.interviews}">0</td>
+          <td th:text="${r.rejected}">0</td><td th:text="${r.replyRate()} + '%'">0%</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>By where the job came from</h2>
+    <table class="table">
+      <thead><tr><th>Source</th><th>Jobs kept</th><th>Applied</th><th>Emailed</th><th>Replied</th><th>Interview / test</th><th>Rejected</th><th>Reply rate</th></tr></thead>
+      <tbody>
+        <tr th:each="r : ${report.bySource}">
+          <td><strong th:text="${r.name}">LinkedIn</strong></td>
+          <td th:text="${r.found}">0</td><td th:text="${r.applied}">0</td><td th:text="${r.emailed}">0</td>
+          <td th:text="${r.replied}">0</td><td th:text="${r.interviews}">0</td><td th:text="${r.rejected}">0</td>
+          <td th:text="${r.reached() == 0} ? '–' : ${r.replyRate()} + '%'">0%</td>
+        </tr>
+        <tr>
+          <td><strong>All</strong></td>
+          <td th:text="${report.total.found}">0</td><td th:text="${report.total.applied}">0</td><td th:text="${report.total.emailed}">0</td>
+          <td th:text="${report.total.replied}">0</td><td th:text="${report.total.interviews}">0</td><td th:text="${report.total.rejected}">0</td>
+          <td th:text="${report.total.replyRate()} + '%'">0%</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel" id="companies">
+    <h2>More companies: the career-ops list</h2>
+    <p class="muted">JobPilot reads the open career-ops employer list (tens of thousands of company job boards; data CC BY 4.0,
+      career-ops contributors) once a week, checks each company's public job list once, and adds the ones with openings in
+      India to your searches. Only public job lists are fetched; nothing about you is sent.</p>
+    <p class="live" th:if="${!#strings.isEmpty(registryNote)}" th:text="${registryNote}">note</p>
+    <form method="post" action="/results/registry">
+      <button type="submit" th:disabled="${registryRunning}" th:text="${registryRunning} ? 'Checking…' : 'Check the list now'">Check the list now</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

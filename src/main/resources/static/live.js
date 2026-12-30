@@ -13,7 +13,8 @@
           + (seen < 0 ? ' since JobPilot started' : ` for ${mins(seen)}`) + ': open Chrome so it can apply.', warn: true };
       }
       const last = s.extensionLast ? ' Latest: ' + s.extensionLast.replace(/^\d\d:\d\d(:\d\d)? /, '') : '';
-      return { t: `Applying: ${s.applyQueued} jobs waiting for Chrome, ${s.appliedToday} applied today.${last}` };
+      const closed = s.closedSkippedToday ? ` ${s.closedSkippedToday} closed postings skipped (checked first, no tab wasted).` : '';
+      return { t: `Applying: ${s.applyQueued} jobs waiting for Chrome, ${s.appliedToday} applied today.${closed}${last}` };
     },
     emails(s) {
       return { t: (s.scraping ? 'Scraping emails now: ' : 'Scraping runs every minute: ')

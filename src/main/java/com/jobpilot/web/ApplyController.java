@@ -58,6 +58,8 @@ public class ApplyController {
     }
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.jobpilot.tailor.InterviewPrepService interviews;
+    @org.springframework.beans.factory.annotation.Autowired
     private AutoSender sender;
     @org.springframework.beans.factory.annotation.Autowired
     private ExtensionController extension;
@@ -164,6 +166,16 @@ public class ApplyController {
         model.addAttribute("statuses", JobStatus.values());
         model.addAttribute("problem", tailor.problem(p));
         model.addAttribute("hasResumePdf", pdfs.file(job, PdfService.RESUME) != null);
+        Path resumePdf = pdfs.file(job, PdfService.RESUME) != null ? pdfs.file(job, PdfService.RESUME) : profiles.originalResumePdf();
+        if (resumePdf != null) {
+            try {
+                model.addAttribute("ats", com.jobpilot.tailor.AtsCheck.check(resumePdf, p, job.getDescription()));
+                model.addAttribute("atsOfTailored", pdfs.file(job, PdfService.RESUME) != null);
+            } catch (IOException | RuntimeException e) {
+                model.addAttribute("atsError", "Couldn't read the resume PDF: " + e.getMessage());
+            }
+        }
+        model.addAttribute("prep", interviews.prep(job));
         model.addAttribute("hasCoverPdf", pdfs.file(job, PdfService.COVER_LETTER) != null);
         model.addAttribute("applyUrl", ApplyService.applyUrl(job));
         model.addAttribute("autoFillSupported", ApplyService.canAutoFill(job));
@@ -177,9 +189,16 @@ public class ApplyController {
         model.addAttribute("limit", p.getDailySendLimitOrDefault());
         model.addAttribute("hasAnyResume", pdfs.file(job, PdfService.RESUME) != null || profiles.originalResumePdf() != null);
         model.addAttribute("busy", job.getTailorState() == TaskState.RUNNING || job.getApplyState() == TaskState.RUNNING
-                || job.getAnswersState() == TaskState.RUNNING
+                || job.getAnswersState() == TaskState.RUNNING || interviews.running(job.getId())
                 || mails.stream().anyMatch(m -> m.getStatus() == OutreachStatus.DRAFTING));
         return "job";
+    }
+
+    @PostMapping("/jobs/{id}/interview-prep")
+    public String interviewPrep(@PathVariable Long id) {
+        find(id);
+        interviews.startInBackground(id);
+        return "redirect:/jobs/" + id + "#interview";
     }
 
     @PostMapping("/jobs/{id}/tailor")

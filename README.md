@@ -49,6 +49,14 @@ Your resume and details stay on your machine except when you fill in an applicat
 - **Emails HR**: finds published hiring emails for a job, drafts a short note with your resume attached,
   and sends it from your own Gmail when you press Send. Follow-up reminders after 6 days.
 - **Tracks** every job on a board: Found → Shortlisted → Resume tailored → Applied → HR emailed → Interview → Offer (or Rejected / Skipped).
+- **ATS check** on each job page: reads your resume PDF's text the way a hiring system does (name, email, phone, broken glyphs,
+  page count) and shows which of the job's keywords it has, which you can honestly add, and which are real gaps.
+- **Interview prep**: likely questions with hints from your own resume, a practice mode, questions to ask, and topics to revise.
+- **Skills tab**: the skills the jobs that fit you keep asking for that your resume doesn't show, with free places to learn them.
+- **Results tab**: replies, interviews and rejections per job source and per way of applying (company form vs email to HR).
+- **Still-open check**: Apply all loads each posting once first and skips closed ones, so no Chrome tab is wasted.
+- **More companies**: weekly import of the open [career-ops](https://github.com/career-ops-hq/career-ops) employer registry;
+  boards with openings in India join your searches.
 
 ## Screenshots
 
@@ -325,6 +333,10 @@ job-pilot/
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The company list imported at runtime comes from the career-ops employer registry
+(https://github.com/career-ops-hq/career-ops, `employers/`), © career-ops contributors, licensed CC BY 4.0. It is
+downloaded to your machine, not stored in this repository.
 
 ---
 

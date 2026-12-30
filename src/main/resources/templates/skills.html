@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Skills · JobPilot')}"></head>
+<body>
+<header th:replace="~{fragments :: nav}"></header>
+<th:block th:replace="~{fragments :: flash}"></th:block>
+
+<main class="detail wide">
+  <h1>Skills</h1>
+  <section class="panel">
+    <p class="muted">What the jobs that fit you keep asking for, worked out from the
+      <strong th:text="${report.jobsRead}">0</strong> jobs JobPilot saved in the last
+      <span th:text="${days}">30</span> days. Learn the top gaps first: each one is asked by many of your jobs.</p>
+    <div class="row">
+      <a class="button ghost small" th:href="@{/skills(days=14)}">Last 14 days</a>
+      <a class="button ghost small" th:href="@{/skills(days=30)}">30 days</a>
+      <a class="button ghost small" th:href="@{/skills(days=90)}">90 days</a>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Learn next <span class="count" th:text="${report.gaps.size()}">0</span></h2>
+    <p class="muted" th:if="${report.gaps.isEmpty()}">No gaps: your profile and resume already show every skill that's asked often.</p>
+    <table class="table" th:unless="${report.gaps.isEmpty()}">
+      <thead><tr><th>#</th><th>Skill</th><th>Asked by</th><th>Free place to learn</th><th>Example jobs</th></tr></thead>
+      <tbody>
+        <tr th:each="g, i : ${report.gaps}">
+          <td th:text="${i.count}">1</td>
+          <td><strong th:text="${g.skill}">Docker</strong></td>
+          <td th:text="${g.jobs} + ' jobs (' + ${g.percent} + '%)'">12 jobs</td>
+          <td><a th:href="${g.learnUrl}" target="_blank" rel="noopener" th:text="${#strings.replace(#strings.replace(g.learnUrl, 'https://', ''), 'www.', '')}">roadmap.sh</a></td>
+          <td><a th:each="id, k : ${g.exampleJobIds}" th:href="@{/jobs/{id}(id=${id})}" th:text="'job ' + ${k.count} + ' '">job</a></td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted" th:unless="${report.gaps.isEmpty()}">Once you've learned one and built something with it, add it to Skills on the
+      <a href="/profile">Profile tab</a> (and your resume) so JobPilot matches and tailors with it.</p>
+  </section>
+
+  <section class="panel" th:unless="${report.strengths.isEmpty()}">
+    <h2>Your strengths these jobs want</h2>
+    <p><span th:each="g : ${report.strengths}" class="tag" th:text="${g.skill} + ' · ' + ${g.jobs}">Java · 40</span></p>
+  </section>
+</main>
+</body>
+</html>
