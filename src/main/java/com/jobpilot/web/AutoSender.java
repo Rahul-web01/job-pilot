@@ -99,12 +99,20 @@ public class AutoSender {
                 for (int from = 0; from < ids.size() && !extension.isStopped(); from += BATCH) {
                     List<Long> batch = ids.subList(from, Math.min(ids.size(), from + BATCH));
                     // a batch is tailored 6 at a time, then handed over at once: the first tabs open within seconds
+                    // each job goes to Chrome the moment it's ready, so the first tabs open within seconds
                     try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6, Thread.ofVirtual().factory())) {
                         for (Long id : batch) {
-                            pool.submit(() -> prepare(id, canTailor));
+                            pool.submit(() -> {
+                                try {
+                                    prepare(id, canTailor);
+                                } finally {
+                                    if (!extension.isStopped()) {
+                                        extension.queue(List.of(id));
+                                    }
+                                }
+                            });
                         }
                     }
-                    extension.queue(List.copyOf(batch));
                 }
             } finally {
                 applyingAll.set(false);

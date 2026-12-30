@@ -36,8 +36,10 @@ public class LinkedInGuestSource implements JobSource {
             + "&f_TPR=r1209600&f_E=1%2C2&keywords=";
     private static final String POSTING = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/";
     static final int PAGES = 3;
+    /** LinkedIn's "Remote" workplace filter. */
+    static final String REMOTE = "&f_WT=2";
     /** Job pages read per search round: LinkedIn slows down (429) anyone reading faster than a person. */
-    static final int MAX_POSTINGS = 160;
+    static final int MAX_POSTINGS = 260;
     private static final Pattern ID = Pattern.compile("jobPosting:(\\d+)");
 
     @Override
@@ -55,9 +57,19 @@ public class LinkedInGuestSource implements JobSource {
             words = BoardSearch.DEFAULT_SEARCHES;
         }
         Map<String, Card> cards = Collections.synchronizedMap(new LinkedHashMap<>());
-        Parallel.each(words, 1, (String w) -> {
-            for (int page = 0; page < PAGES; page++) {
-                Document d = get(LIST + java.net.URLEncoder.encode(w, java.nio.charset.StandardCharsets.UTF_8) + "&start=" + page * 10);
+        // each search twice: all jobs in India, and remote jobs open to people in India (LinkedIn's "Remote" filter)
+        List<String> searches = new ArrayList<>();
+        for (String w : words) {
+            String q = java.net.URLEncoder.encode(w, java.nio.charset.StandardCharsets.UTF_8);
+            searches.add(q);
+            searches.add(q + REMOTE);
+        }
+        // stops reading in time to hand back what it has: the search gives each source 12 minutes, then drops it
+        long deadline = System.nanoTime() + java.time.Duration.ofMinutes(10).toNanos();
+        long listsUntil = System.nanoTime() + java.time.Duration.ofMinutes(4).toNanos();
+        Parallel.each(searches, 1, (String q) -> {
+            for (int page = 0; page < PAGES && System.nanoTime() < listsUntil; page++) {
+                Document d = get(LIST + q + "&start=" + page * 10);
                 if (d == null) {
                     return;
                 }
@@ -73,6 +85,9 @@ public class LinkedInGuestSource implements JobSource {
         List<JobPosting> out = Collections.synchronizedList(new ArrayList<>());
         int[] easy = {0};
         Parallel.each(todo, 2, (Card c) -> {
+            if (System.nanoTime() > deadline) {
+                return;
+            }
             Document d = get(POSTING + c.id());
             if (d == null) {
                 return;

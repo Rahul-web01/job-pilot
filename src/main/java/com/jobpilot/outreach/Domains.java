@@ -47,12 +47,98 @@ public final class Domains {
         if (base == null) {
             return null;
         }
-        for (String tld : List.of(".com", ".in", ".io", ".co", ".ai")) {
-            if (!isJobBoard(base + tld) && hasMx(base + tld)) {
-                return base + tld;
+        String key = base + "|" + String.valueOf(bareName(job.getCompany()));
+        String known = BY_COMPANY.get(key);
+        if (known != null) { // the same company's other jobs: no need to look it up again
+            return known.isEmpty() ? null : known;
+        }
+        String found = lookUp(base, job.getCompany());
+        BY_COMPANY.put(key, found == null ? "" : found);
+        return found;
+    }
+
+    /** Companies looked up already (their website, or "" when none was found), at most 5,000. */
+    private static final java.util.Map<String, String> BY_COMPANY = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, String> eldest) {
+                    return size() > 5_000;
+                }
+            });
+
+    private static String lookUp(String base, String company) {
+        // "G2i Inc." → g2iinc.com, then without the legal words → g2i.co
+        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        names.add(base);
+        String bare = bareName(company);
+        if (bare != null && bare.length() >= 4) { // 3-letter names (abc.com) too often belong to someone else
+            names.add(bare);
+        }
+        for (String name : names) {
+            for (String tld : List.of(".com", ".in", ".io", ".co", ".ai")) {
+                if (!isJobBoard(name + tld) && hasMx(name + tld)) {
+                    return name + tld;
+                }
+            }
+        }
+        // the name alone ("KRIS INFO TECH" → krisinfotech.com fails): ask a public company directory
+        return byName(company);
+    }
+
+    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(8)).followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+    private static final java.util.regex.Pattern SUGGESTION = java.util.regex.Pattern.compile("\\{\"name\":\"([^\"]*)\",\"domain\":\"([^\"]+)\"");
+
+    /**
+     * The company's website from Clearbit's free name lookup (no key). Only a company with the same name (after
+     * dropping "Pvt Ltd", "Technologies"…) and a working mail server counts, so a similar-sounding company isn't used.
+     */
+    static String byName(String company) {
+        String want = bareName(company);
+        if (want == null || want.length() < 4) {
+            return null;
+        }
+        try {
+            var req = java.net.http.HttpRequest.newBuilder(URI.create("https://autocomplete.clearbit.com/v1/companies/suggest?query="
+                    + java.net.URLEncoder.encode(company.strip(), java.nio.charset.StandardCharsets.UTF_8)))
+                    .timeout(java.time.Duration.ofSeconds(10)).header("User-Agent", "Mozilla/5.0 (JobPilot)").build();
+            var res = HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() != 200) {
+                return null;
+            }
+            return pick(want, res.body());
+        } catch (java.io.IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    /** The first suggestion with exactly the wanted name, that isn't a job site and can receive email. */
+    static String pick(String want, String json) {
+        var m = SUGGESTION.matcher(json == null ? "" : json);
+        while (m.find()) {
+            String d = registrable(m.group(2).toLowerCase(Locale.ROOT));
+            if (want.equals(bareName(m.group(1))) && d != null && !isJobBoard(d) && hasMx(d)) {
+                return d;
             }
         }
         return null;
+    }
+
+    /** Only legal words are dropped: "Kris Infotech" and "KRIS INFO TECH Pvt Ltd" are the same, "Kris" is not. */
+    private static final java.util.regex.Pattern NAME_NOISE = java.util.regex.Pattern.compile(
+            "\\b(private|pvt|limited|ltd|llp|llc|inc|corp|corporation|company|co|india|the)\\b");
+
+    /** "KRIS INFO TECH Pvt. Ltd." → "krisinfotech"; letters and digits only. */
+    static String bareName(String name) {
+        if (name == null) {
+            return null;
+        }
+        String s = NAME_NOISE.matcher(name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9 ]", " ")).replaceAll(" ");
+        s = s.replaceAll("[^a-z0-9]", "");
+        return s.isEmpty() ? null : s;
     }
 
     /** Cleans what the user typed: "https://www.stripe.com/jobs" becomes "stripe.com". */

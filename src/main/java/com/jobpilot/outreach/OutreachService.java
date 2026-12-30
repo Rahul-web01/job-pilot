@@ -56,6 +56,14 @@ public class OutreachService {
 
     /** Creates a draft for a contact and lets the local AI write it in the background. */
     public OutreachEmail startDraft(long contactId) {
+        return startDraft(contactId, false);
+    }
+
+    /**
+     * {@code instant}: written at once from your resume and the job (no waiting for the local AI), used for "Draft
+     * all": 100 drafts are ready in seconds instead of an hour.
+     */
+    public OutreachEmail startDraft(long contactId, boolean instant) {
         Contact c = contacts.findById(contactId).orElseThrow();
         if (Domains.jobSiteAddress(c.getEmail())) {
             throw new IllegalStateException(c.getEmail() + " belongs to a job site, not the hiring company.");
@@ -80,7 +88,7 @@ public class OutreachService {
                 return;
             }
             try {
-                write(saved.getId());
+                write(saved.getId(), instant);
             } finally {
                 WRITERS.release();
             }
@@ -90,12 +98,12 @@ public class OutreachService {
 
     private static final java.util.concurrent.Semaphore WRITERS = new java.util.concurrent.Semaphore(2);
 
-    private void write(long emailId) {
+    private void write(long emailId, boolean instant) {
         OutreachEmail e = emails.findById(emailId).orElseThrow();
         Job job = jobs.findById(e.getJobId()).orElseThrow();
         Contact c = contacts.findById(e.getContactId()).orElse(null);
         Profile p = profiles.get();
-        if (!p.isAiWriting()) { // instant: no waiting for the local AI
+        if (instant || !p.isAiWriting()) { // instant: no waiting for the local AI
             e.setBody(compose(c, job, p, DraftWriter.middle(job, p, about(job))));
             e.setStatus(OutreachStatus.DRAFT);
             e.setError(null);
@@ -289,17 +297,30 @@ public class OutreachService {
         return draftAll(Integer.MAX_VALUE);
     }
 
-    /** Drafts for at most {@code limit} jobs. */
+    /** Drafts for at most {@code limit} jobs, instantly. Returns how many. */
     public int draftAll(int limit) {
+        int n = 0;
+        for (Contact c : readyToDraft(limit).values()) {
+            startDraft(c.getId(), true);
+            n++;
+        }
+        return n;
+    }
+
+    /**
+     * Jobs that "Draft all" would write to, each with the address it would use. The Outreach page counts exactly
+     * these, so the number shown is the number drafted.
+     */
+    public java.util.Map<Job, Contact> readyToDraft(int limit) {
         java.util.Set<Long> done = new java.util.HashSet<>();
         java.util.Set<String> addressed = new java.util.HashSet<>();
         emails.findAll().forEach(x -> {
             done.add(x.getJobId());
             addressed.add(x.getToEmail().toLowerCase(Locale.ROOT));
         });
-        int n = 0;
+        java.util.Map<Job, Contact> out = new java.util.LinkedHashMap<>();
         for (Job j : jobs.findByStatusInOrderByStatusChangedAtDesc(EMAILABLE)) {
-            if (n >= limit) break;
+            if (out.size() >= limit) break;
             if (done.contains(j.getId())) continue;
             // the best real company address not written to before (one email per company, not one per job)
             var best = contacts.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
@@ -312,11 +333,10 @@ public class OutreachService {
                     .findFirst();
             if (best.isPresent()) {
                 addressed.add(best.get().getEmail().toLowerCase(Locale.ROOT));
-                startDraft(best.get().getId());
-                n++;
+                out.put(j, best.get());
             }
         }
-        return n;
+        return out;
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean sending = new java.util.concurrent.atomic.AtomicBoolean();

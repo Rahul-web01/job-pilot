@@ -10,11 +10,13 @@
   <h1>Outreach</h1>
   <section class="panel">
     <p class="muted">Scrape Email looks for hiring emails at up to 250 companies at once: every company in your jobs, plus tech companies from the public startup directory
-      (<span th:text="${emailsLeft}">0</span> left; it also runs by itself, 5 a minute). Job-site addresses like careers@linkedin.com are never used.</p>
+      (<span th:text="${emailsLeft}">0</span> left; it also runs by itself every minute, and finds a company's website from its name when the job doesn't say). Job-site addresses like careers@linkedin.com are never used.</p>
     <div class="row">
       <form method="post" action="/outreach/find-all"><button type="submit">Scrape Email</button></form>
       <form method="post" action="/outreach/draft-all"><button type="submit">Draft emails for all found</button></form>
     </div>
+    <p class="live" data-live="emails"></p>
+    <p class="live" data-live="drafts"></p>
     <p class="muted" th:text="${sentToday} + ' of ' + ${limit} + ' sent today. Emails go 4 seconds apart; each address gets one email.'"></p>
   </section>
   <section class="panel" th:if="${!readyToEmail.isEmpty()}">

@@ -23,4 +23,6 @@ public interface OutreachEmailRepository extends JpaRepository<OutreachEmail, Lo
     boolean existsByFollowUpOfId(Long id);
 
     boolean existsByJobIdAndContactIdAndFollowUpOfIdIsNull(Long jobId, Long contactId);
+
+    long countByStatus(OutreachStatus status);
 }

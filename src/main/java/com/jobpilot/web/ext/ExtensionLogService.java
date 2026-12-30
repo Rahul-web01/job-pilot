@@ -28,6 +28,11 @@ public class ExtensionLogService {
         }
     }
 
+    /** The newest line, or null. */
+    public String last() {
+        return runLog.peekLast();
+    }
+
     public String read() {
         return String.join("\n", runLog) + "\n";
     }

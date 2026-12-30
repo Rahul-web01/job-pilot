@@ -35,6 +35,8 @@
   <form method="post" action="/search">
     <button type="submit" th:disabled="${running}" th:text="${running} ? 'Searching…' : 'Search jobs now'">Search jobs now</button>
   </form>
+  <p class="live" data-live="apply" style="flex-basis:100%"></p>
+  <p class="live" data-live="search" style="flex-basis:100%"></p>
 </section>
 
 <div class="flash" th:if="${!#lists.isEmpty(signInSites)}" style="background:#fff4e0;border:1px solid #e0a030;padding:10px 14px;border-radius:8px;margin:10px 0">

@@ -69,8 +69,12 @@ public class EmailSweep {
 
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
+        java.util.Set<Long> found = finder.jobsWithContacts();
+        Instant retry = Instant.now().minus(java.time.Duration.ofDays(3));
         return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT)).stream()
-                .filter(j -> j.getContactsCheckedAt() == null)
+                // never looked at, or looked at over 3 days ago without finding anything (the company's website
+                // may be known now: found by name, or typed in)
+                .filter(j -> j.getContactsCheckedAt() == null || (j.getContactsCheckedAt().isBefore(retry) && !found.contains(j.getId())))
                 .limit(max)
                 .toList();
     }
@@ -124,6 +128,10 @@ public class EmailSweep {
         } finally {
             busy.set(false);
         }
+    }
+
+    public boolean isBusy() {
+        return busy.get();
     }
 
     public long left() {

@@ -225,3 +225,7 @@ details.old-fill summary { cursor: pointer; font-size: 13px; }
 .draft-card > .mail { border: 0; padding: 0; }
 .pill.warn { border-color: var(--danger); color: var(--danger); }
 .howto-box { margin: 10px 0; }
+
+/* live status line under a button: what is running right now */
+.live { margin: .35rem 0 0; font-size: .85rem; color: #2f6f3e; min-height: 1.2em; }
+.live.warn { color: #a15c00; }

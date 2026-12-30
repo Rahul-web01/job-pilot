@@ -43,7 +43,17 @@ public class LocalOnlyFilter extends OncePerRequestFilter {
             res.sendError(HttpServletResponse.SC_FORBIDDEN, "Changes are only accepted from JobPilot's own pages");
             return;
         }
+        if ("extension".equals(req.getHeader("X-JobPilot"))) {
+            lastExtensionCall = java.time.Instant.now(); // any call counts: the extension is alive and working
+        }
         chain.doFilter(req, res);
+    }
+
+    private static volatile java.time.Instant lastExtensionCall;
+
+    /** When the Chrome extension last called JobPilot (null: not since JobPilot started). */
+    public static java.time.Instant lastExtensionCall() {
+        return lastExtensionCall;
     }
 
     /** "localhost:8080", "127.0.0.1", "[::1]:8080"…; a missing Host (old HTTP/1.0 tools) is a local tool too. */

@@ -53,8 +53,6 @@ public class OutreachController {
     /** The Outreach tab: every draft and sent email, with follow-ups that are due. */
     @org.springframework.beans.factory.annotation.Autowired
     private com.jobpilot.outreach.EmailSweep sweep;
-    @org.springframework.beans.factory.annotation.Autowired
-    private com.jobpilot.outreach.ContactRepository contactRepo;
 
     @GetMapping("/outreach")
     public String list(Model model) {
@@ -84,13 +82,8 @@ public class OutreachController {
         model.addAttribute("canSend", p.canSendEmail());
         model.addAttribute("busy", all.stream().anyMatch(e -> e.getStatus() == OutreachStatus.DRAFTING));
         model.addAttribute("emailsLeft", sweep.left());
-        java.util.Set<Long> emailed = all.stream().map(OutreachEmail::getJobId).collect(Collectors.toSet());
-        model.addAttribute("readyToEmail", jobs.findByStatusInOrderByStatusChangedAtDesc(OutreachService.EMAILABLE).stream()
-                .filter(j -> !emailed.contains(j.getId()))
-                .filter(j -> contactRepo.findByJobIdOrderByConfidenceDescIdAsc(j.getId()).stream()
-                        .anyMatch(c -> !com.jobpilot.outreach.Domains.jobSiteAddress(c.getEmail())
-                                && c.getSource() != com.jobpilot.outreach.ContactSource.GUESSED))
-                .toList());
+        // exactly the jobs "Draft emails for all of these" writes to (same rule), so the count never promises more
+        model.addAttribute("readyToEmail", new java.util.ArrayList<>(outreach.readyToDraft(Integer.MAX_VALUE).keySet()));
         return "outreach";
     }
 
@@ -113,8 +106,9 @@ public class OutreachController {
     @PostMapping("/outreach/draft-all")
     public String draftAll(RedirectAttributes flash) {
         int n = outreach.draftAll();
-        flash.addFlashAttribute("message", n == 0 ? "No applied job has a found email without a draft."
-                : "Drafted " + n + " emails, each with the job's tailored resume and cover letter attached. Read them below, then send.");
+        flash.addFlashAttribute(n == 0 ? "error" : "message", n == 0
+                ? "Nothing to draft: no job has a company hiring inbox (hr@, careers@, jobs@…) that hasn't been written to. Press Scrape Email to find more."
+                : "Drafting " + n + " emails now (a few seconds). Read them below, then press Send all.");
         return "redirect:/outreach";
     }
 

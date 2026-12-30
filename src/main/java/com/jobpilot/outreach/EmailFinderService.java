@@ -99,7 +99,9 @@ public class EmailFinderService {
         for (Job other : jobs.findByCompanyDomain(site)) {
             if (other.getId().equals(jobId) || other.getContactsCheckedAt() == null) continue;
             for (Contact c : contacts.findByJobIdOrderByConfidenceDescIdAsc(other.getId())) {
-                if (c.getSource() != ContactSource.MANUAL) {
+                // only the company's own addresses: a gmail address in one job post belongs to that post alone
+                // (copying those put one recruiter's address on 300+ unrelated jobs)
+                if (c.getSource() != ContactSource.MANUAL && atDomain(c.getEmail(), site)) {
                     add(known, new Found(c.getEmail(), c.getSource(), c.getConfidence(), c.getFoundAt()));
                 }
             }
@@ -478,5 +480,19 @@ public class EmailFinderService {
             out.add(w.isEmpty() ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1));
         }
         return String.join(" ", out);
+    }
+
+    /** True when the address is at the site or one of its subdomains (hr@stripe.com, jobs@careers.stripe.com). */
+    static boolean atDomain(String email, String site) {
+        if (email == null || site == null || !email.contains("@")) {
+            return false;
+        }
+        String d = email.substring(email.lastIndexOf('@') + 1).toLowerCase(java.util.Locale.ROOT);
+        String s = site.toLowerCase(java.util.Locale.ROOT);
+        return d.equals(s) || d.endsWith("." + s);
+    }
+
+    public java.util.Set<Long> jobsWithContacts() {
+        return contacts.jobIdsWithContacts();
     }
 }

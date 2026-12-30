@@ -158,6 +158,11 @@ public class ExtensionQueueService {
         return r.count() == 0 && r.ids().isEmpty();
     }
 
+    /** Jobs waiting for the extension to collect. */
+    public int waiting() {
+        return pendingRun.get().ids().size();
+    }
+
     /** The extension collects the waiting run (once). */
     public RunRequest takeRun() {
         if (isStopped()) {
