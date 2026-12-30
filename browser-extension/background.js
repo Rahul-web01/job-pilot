@@ -750,6 +750,10 @@ async function doJob(run, j) {
       // what the page said, so a wrong "sign in" reading can be told apart from a real one
       try { const said = await readOne(last, () => (document.body && document.body.innerText || '').replace(/\s+/g, ' ').slice(0, 400), []); if (said) await log(`${host} page text: ${said}`); } catch (e) { /* ignore */ }
       signInHosts.add(host);
+      // the job's own site too (careers.ibm.com sends you to login.ibm.com): its other jobs wait without opening a tab
+      // (never a job site: one LinkedIn job asking for a Workday account mustn't hold up every LinkedIn job)
+      const own = hostOf(j.applyUrl);
+      if (own && !/linkedin|naukri|indeed|foundit|timesjobs|hirist|freshersworld|instahyre|glassdoor|wellfound|google\.|hiring\.cafe|shine|apna|internshala|unstop|cutshort/i.test(own)) signInHosts.add(own);
       // the job stays waiting (not given up): once you've signed in to that site in your own Chrome window, the next
       // round applies to all its jobs. The tab is closed so nothing piles up or pops up.
       await giveUp(j.id);

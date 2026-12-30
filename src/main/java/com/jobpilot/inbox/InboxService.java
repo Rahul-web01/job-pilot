@@ -166,9 +166,18 @@ public class InboxService {
             fp.add("References");
             inbox.fetch(msgs, fp);
             String me = p.getSmtpEmail().toLowerCase(Locale.ROOT);
+            int unreadable = 0;
             for (int i = msgs.length - 1; i >= 0 && seen < MAX_MESSAGES; i--, seen++) {
                 MimeMessage m = (MimeMessage) msgs[i];
-                String id = m.getMessageID();
+                String id;
+                try {
+                    id = m.getMessageID();
+                } catch (jakarta.mail.MessagingException e) {
+                    // Gmail sometimes can't hand over one message's header: skip that one, read the rest
+                    unreadable++;
+                    log.debug("Skipping an email whose header Gmail couldn't send: {}", e.getMessage());
+                    continue;
+                }
                 if (id == null || replies.existsByMessageId(id)) continue;
                 if (m.getFrom() == null || m.getFrom().length == 0 || !(m.getFrom()[0] instanceof InternetAddress from)) continue;
                 String fromEmail = from.getAddress() == null ? "" : from.getAddress().toLowerCase(Locale.ROOT);
@@ -177,6 +186,7 @@ public class InboxService {
                 if (match == null) continue; // not about a job of yours: never stored
                 saved += save(m, id, fromEmail, from.getPersonal(), match, p) ? 1 : 0;
             }
+            if (unreadable > 0) log.info("Inbox: skipped {} emails Gmail couldn't send the header of", unreadable);
             inbox.close(false);
         } finally {
             store.close();
