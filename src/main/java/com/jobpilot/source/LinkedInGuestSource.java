@@ -47,6 +47,9 @@ public class LinkedInGuestSource implements JobSource {
      * LinkedIn postings, searched by company name. Only cards posted by that company are kept, and only ones that
      * apply on the company's own site (never Easy Apply).
      */
+    /** Where the next round's company searches start. */
+    private final java.util.concurrent.atomic.AtomicInteger nextCompany = new java.util.concurrent.atomic.AtomicInteger();
+
     static final Map<String, Pattern> COMPANIES = Map.ofEntries(
             Map.entry("Tata Consultancy Services", Pattern.compile("(?i)tata consultancy|\\btcs\\b")),
             Map.entry("Cognizant", Pattern.compile("(?i)cognizant")),
@@ -85,7 +88,59 @@ public class LinkedInGuestSource implements JobSource {
             Map.entry("Salesforce", Pattern.compile("(?i)salesforce")),
             Map.entry("Adobe", Pattern.compile("(?i)^adobe\\b")),
             Map.entry("Oracle", Pattern.compile("(?i)^oracle\\b")),
-            Map.entry("Goldman Sachs", Pattern.compile("(?i)goldman sachs")));
+            Map.entry("Goldman Sachs", Pattern.compile("(?i)goldman sachs")),
+            Map.entry("Deutsche Bank", Pattern.compile("(?i)deutsche bank")),
+            Map.entry("Wells Fargo", Pattern.compile("(?i)wells fargo")),
+            Map.entry("UBS", Pattern.compile("(?i)^ubs\\b")),
+            Map.entry("Nomura", Pattern.compile("(?i)nomura")),
+            Map.entry("Fidelity Investments", Pattern.compile("(?i)fidelity")),
+            Map.entry("Broadcom", Pattern.compile("(?i)broadcom")),
+            Map.entry("NXP Semiconductors", Pattern.compile("(?i)^nxp\\b")),
+            Map.entry("Philips", Pattern.compile("(?i)philips")),
+            Map.entry("GE HealthCare", Pattern.compile("(?i)ge healthcare")),
+            Map.entry("Motorola Solutions", Pattern.compile("(?i)motorola")),
+            Map.entry("Thomson Reuters", Pattern.compile("(?i)thomson reuters")),
+            Map.entry("Wolters Kluwer", Pattern.compile("(?i)wolters kluwer")),
+            Map.entry("Gartner", Pattern.compile("(?i)gartner")),
+            Map.entry("Novartis", Pattern.compile("(?i)novartis")),
+            Map.entry("Johnson & Johnson", Pattern.compile("(?i)johnson ?& ?johnson")),
+            Map.entry("Shell", Pattern.compile("(?i)^shell\\b")),
+            Map.entry("Maersk", Pattern.compile("(?i)maersk")),
+            Map.entry("Western Digital", Pattern.compile("(?i)western digital")),
+            Map.entry("Autodesk", Pattern.compile("(?i)autodesk")),
+            Map.entry("PTC", Pattern.compile("(?i)^ptc\\b")),
+            Map.entry("Bank of America", Pattern.compile("(?i)bank of america")),
+            Map.entry("Barclays", Pattern.compile("(?i)barclays")),
+            Map.entry("Citi", Pattern.compile("(?i)^citi(bank|group)?\\b")),
+            Map.entry("HSBC", Pattern.compile("(?i)hsbc")),
+            Map.entry("Morgan Stanley", Pattern.compile("(?i)morgan stanley")),
+            Map.entry("JPMorganChase", Pattern.compile("(?i)jp ?morgan")),
+            Map.entry("American Express", Pattern.compile("(?i)american express")),
+            Map.entry("Mastercard", Pattern.compile("(?i)mastercard")),
+            Map.entry("Visa", Pattern.compile("(?i)^visa\\b")),
+            Map.entry("BNY", Pattern.compile("(?i)^bny\\b|bank of new york")),
+            Map.entry("State Street", Pattern.compile("(?i)state street")),
+            Map.entry("BlackRock", Pattern.compile("(?i)blackrock")),
+            Map.entry("Standard Chartered", Pattern.compile("(?i)standard chartered")),
+            Map.entry("NatWest", Pattern.compile("(?i)natwest")),
+            Map.entry("Lloyds Technology Centre", Pattern.compile("(?i)lloyds")),
+            Map.entry("Societe Generale", Pattern.compile("(?i)soci[eé]t[eé] g[eé]n[eé]rale")),
+            Map.entry("BNP Paribas", Pattern.compile("(?i)bnp paribas")),
+            Map.entry("LTIMindtree", Pattern.compile("(?i)ltimindtree")),
+            Map.entry("Mphasis", Pattern.compile("(?i)mphasis")),
+            Map.entry("Persistent Systems", Pattern.compile("(?i)persistent")),
+            Map.entry("Hexaware", Pattern.compile("(?i)hexaware")),
+            Map.entry("Coforge", Pattern.compile("(?i)coforge")),
+            Map.entry("Zensar", Pattern.compile("(?i)zensar")),
+            Map.entry("Birlasoft", Pattern.compile("(?i)birlasoft")),
+            Map.entry("Genpact", Pattern.compile("(?i)genpact")),
+            Map.entry("EXL", Pattern.compile("(?i)^exl\\b")),
+            Map.entry("Virtusa", Pattern.compile("(?i)virtusa")),
+            Map.entry("NTT DATA", Pattern.compile("(?i)ntt data")),
+            Map.entry("DXC Technology", Pattern.compile("(?i)dxc")),
+            Map.entry("Siemens", Pattern.compile("(?i)^siemens\\b")),
+            Map.entry("Bosch", Pattern.compile("(?i)bosch")),
+            Map.entry("Samsung", Pattern.compile("(?i)samsung")));
 
     @Override
     public String name() {
@@ -128,8 +183,13 @@ public class LinkedInGuestSource implements JobSource {
         long companiesUntil = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
         // then the big employers by name (one page each, at most 2 minutes): after your searches, so LinkedIn
         // slowing down never costs your own searches
-        for (Map.Entry<String, Pattern> co : COMPANIES.entrySet()) {
+        // too many to search every round: each round carries on where the last one stopped
+        List<Map.Entry<String, Pattern>> all = new ArrayList<>(new java.util.TreeMap<>(COMPANIES).entrySet());
+        int from = nextCompany.get() % all.size();
+        for (int i = 0; i < all.size(); i++) {
             if (System.nanoTime() > companiesUntil) break;
+            Map.Entry<String, Pattern> co = all.get((from + i) % all.size());
+            nextCompany.set((from + i + 1) % all.size());
             Document d = get(LIST + java.net.URLEncoder.encode(co.getKey(), java.nio.charset.StandardCharsets.UTF_8));
             if (d == null) continue;
             cards(d).stream().filter(c -> c.company() != null && co.getValue().matcher(c.company()).find())
