@@ -35,4 +35,30 @@ class BigEmployersTest {
         assertThat(BigEmployers.inIndia("Hyderabad, Telangana, India")).isTrue();
         assertThat(BigEmployers.inIndia("Cambridge, US")).isFalse();
     }
+
+    @Test
+    void readsInfosysJobsAndKeepsFresherOnes() throws Exception {
+        var j = new tools.jackson.databind.ObjectMapper().readTree("{\"postingTitle\":\"Test Automation Engineer\",\"roleDesignation\":\"Technology Analyst\",\"referenceCode\":\"INFSYS-EXTERNAL-1\","
+                + "\"sourceId\":\"1\",\"location\":\"PUNE   \",\"minExperienceLevel\":\"0\",\"maxExperienceLevel\":\"2\","
+                + "\"technicalRequirement\":\"Playwright, Java\",\"createdOn\":\"2026-12-29T13:19:55\"}");
+        var p = InfosysSource.toPosting(j);
+        assertThat(p.title()).isEqualTo("Test Automation Engineer (Technology Analyst)");
+        assertThat(p.location()).isEqualTo("Pune, India");
+        assertThat(p.url()).isEqualTo("https://career.infosys.com/jobdesc?jobReferenceCode=INFSYS-EXTERNAL-1&sourceId=1");
+        assertThat(p.description()).contains("Playwright").contains("Experience: 0-2 years.");
+        assertThat(InfosysSource.fresher(j)).isTrue();
+    }
+
+    @Test
+    void readsAppleSearchPage() {
+        String html = "<script>window.__staticRouterHydrationData = JSON.parse(\"{\\\"loaderData\\\":{\\\"search\\\":{\\\"searchResults\\\":[{"
+                + "\\\"positionId\\\":\\\"200314122\\\",\\\"postingTitle\\\":\\\"IN-Software Engineer\\\",\\\"transformedPostingTitle\\\":\\\"in-software-engineer\\\","
+                + "\\\"jobSummary\\\":\\\"Build iOS tools.\\\",\\\"postDateInGMT\\\":\\\"2026-12-30T19:28:18Z\\\",\\\"team\\\":{\\\"teamCode\\\":\\\"SFTWR\\\"},"
+                + "\\\"locations\\\":[{\\\"name\\\":\\\"Hyderabad\\\"}]}]}}}\");</script>";
+        var jobs = AppleSource.parse(html);
+        assertThat(jobs).hasSize(1);
+        assertThat(jobs.get(0).title()).isEqualTo("Software Engineer");
+        assertThat(jobs.get(0).location()).isEqualTo("Hyderabad, India");
+        assertThat(jobs.get(0).url()).isEqualTo("https://jobs.apple.com/en-in/details/200314122/in-software-engineer?team=SFTWR");
+    }
 }

@@ -42,6 +42,51 @@ public class LinkedInGuestSource implements JobSource {
     static final int MAX_POSTINGS = 260;
     private static final Pattern ID = Pattern.compile("jobPosting:(\\d+)");
 
+    /**
+     * Big employers whose own career sites can't be read without a browser (TCS, Cognizant, Capgemini...): their
+     * LinkedIn postings, searched by company name. Only cards posted by that company are kept, and only ones that
+     * apply on the company's own site (never Easy Apply).
+     */
+    static final Map<String, Pattern> COMPANIES = Map.ofEntries(
+            Map.entry("Tata Consultancy Services", Pattern.compile("(?i)tata consultancy|\\btcs\\b")),
+            Map.entry("Cognizant", Pattern.compile("(?i)cognizant")),
+            Map.entry("Capgemini", Pattern.compile("(?i)capgemini")),
+            Map.entry("Tech Mahindra", Pattern.compile("(?i)tech mahindra")),
+            Map.entry("Improving InfraCloud", Pattern.compile("(?i)infracloud|^improving\\b")),
+            Map.entry("Allstate", Pattern.compile("(?i)allstate")),
+            Map.entry("EY", Pattern.compile("(?i)^ey\\b|ernst ?& ?young|\\bEY GDS\\b")),
+            Map.entry("KPMG", Pattern.compile("(?i)kpmg")),
+            Map.entry("HubSpot", Pattern.compile("(?i)hubspot")),
+            Map.entry("3M", Pattern.compile("(?i)^3m\\b")),
+            Map.entry("Flipkart", Pattern.compile("(?i)flipkart")),
+            Map.entry("Zomato", Pattern.compile("(?i)zomato|^eternal\\b|blinkit")),
+            Map.entry("Atlassian", Pattern.compile("(?i)atlassian")),
+            Map.entry("PhonePe", Pattern.compile("(?i)phonepe")),
+            Map.entry("Uber", Pattern.compile("(?i)^uber\\b")),
+            Map.entry("Intuit", Pattern.compile("(?i)^intuit\\b")),
+            Map.entry("Zepto", Pattern.compile("(?i)zepto")),
+            Map.entry("Paytm", Pattern.compile("(?i)paytm|one97")),
+            Map.entry("Zoho", Pattern.compile("(?i)^zoho\\b")),
+            Map.entry("Postman", Pattern.compile("(?i)postman")),
+            Map.entry("BrowserStack", Pattern.compile("(?i)browserstack")),
+            Map.entry("ServiceNow", Pattern.compile("(?i)servicenow")),
+            Map.entry("Cisco", Pattern.compile("(?i)^cisco\\b")),
+            Map.entry("Apple", Pattern.compile("(?i)^apple\\b")),
+            Map.entry("Meta", Pattern.compile("(?i)^meta\\b")),
+            Map.entry("Amazon", Pattern.compile("(?i)^amazon\\b|^aws\\b")),
+            Map.entry("Swiggy", Pattern.compile("(?i)swiggy")),
+            Map.entry("Myntra", Pattern.compile("(?i)myntra")),
+            Map.entry("Nutanix", Pattern.compile("(?i)nutanix")),
+            Map.entry("Juspay", Pattern.compile("(?i)juspay")),
+            Map.entry("Walmart Global Tech", Pattern.compile("(?i)walmart")),
+            Map.entry("Netflix", Pattern.compile("(?i)^netflix\\b")),
+            Map.entry("Google", Pattern.compile("(?i)^google\\b")),
+            Map.entry("Microsoft", Pattern.compile("(?i)^microsoft\\b")),
+            Map.entry("Salesforce", Pattern.compile("(?i)salesforce")),
+            Map.entry("Adobe", Pattern.compile("(?i)^adobe\\b")),
+            Map.entry("Oracle", Pattern.compile("(?i)^oracle\\b")),
+            Map.entry("Goldman Sachs", Pattern.compile("(?i)goldman sachs")));
+
     @Override
     public String name() {
         return "linkedin";
@@ -80,6 +125,16 @@ public class LinkedInGuestSource implements JobSource {
                 }
             }
         });
+        long companiesUntil = System.nanoTime() + java.time.Duration.ofMinutes(2).toNanos();
+        // then the big employers by name (one page each, at most 2 minutes): after your searches, so LinkedIn
+        // slowing down never costs your own searches
+        for (Map.Entry<String, Pattern> co : COMPANIES.entrySet()) {
+            if (System.nanoTime() > companiesUntil) break;
+            Document d = get(LIST + java.net.URLEncoder.encode(co.getKey(), java.nio.charset.StandardCharsets.UTF_8));
+            if (d == null) continue;
+            cards(d).stream().filter(c -> c.company() != null && co.getValue().matcher(c.company()).find())
+                    .forEach(c -> cards.putIfAbsent(c.id(), c));
+        }
         List<Card> todo = new ArrayList<>(cards.values()).stream()
                 .filter(c -> c.title() != null && JobMatcher.worthOpening(c.title(), profile)).limit(MAX_POSTINGS).toList();
         List<JobPosting> out = Collections.synchronizedList(new ArrayList<>());
