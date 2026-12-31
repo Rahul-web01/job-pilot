@@ -247,4 +247,30 @@ public class ExtensionJobService {
         String p = u.getPath() == null ? "" : u.getPath().replaceAll("/+$", "");
         return p.replaceAll("/(apply|application)$", "");
     }
+
+    /** The first job or internship on your resume (null when there's none). */
+    public com.jobpilot.profile.ResumeExperience experience() {
+        return com.jobpilot.profile.ResumeExperience.from(profiles.get().getResumeText());
+    }
+
+    /** Your graduation year from the Profile, or 0 when it isn't filled in. */
+    public int gradYear() {
+        String y = profiles.get().getGradYear();
+        return y != null && y.strip().matches("\\d{4}") ? Integer.parseInt(y.strip()) : 0;
+    }
+
+    public String school() {
+        String s = profiles.get().getSchool();
+        return s == null ? "" : s.strip();
+    }
+
+    /** "B.Tech, Computer Science and Engineering – …" on the resume → "Computer Science"; that's also the fallback. */
+    public String fieldOfStudy() {
+        String r = profiles.get().getResumeText();
+        if (r != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(computer science|information technology|electronics|electrical|mechanical|civil|data science|artificial intelligence)").matcher(r);
+            if (m.find()) return Character.toUpperCase(m.group(1).charAt(0)) + m.group(1).substring(1);
+        }
+        return "Computer Science";
+    }
 }

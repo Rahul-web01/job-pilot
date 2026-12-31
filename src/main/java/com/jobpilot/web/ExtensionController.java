@@ -133,6 +133,21 @@ public class ExtensionController {
         return jobs.answers(id, request.fields(), request.useAi());
     }
 
+    /** The first job or internship on your resume, for Workday's Work Experience boxes (empty when there's none). */
+    @GetMapping("/api/ext/experience")
+    @ResponseBody
+    public Map<String, Object> experience(@RequestHeader(value = HEADER, required = false) String header) {
+        ExtensionAuth.check(header);
+        com.jobpilot.profile.ResumeExperience e = jobs.experience();
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("gradYear", jobs.gradYear()); // Education's "To (Actual or Expected)"
+        out.put("school", jobs.school());
+        out.put("fieldOfStudy", jobs.fieldOfStudy());
+        if (e != null) out.putAll(Map.of("title", e.title(), "company", e.company(), "fromMonth", e.fromMonth(), "fromYear", e.fromYear(),
+                "toMonth", e.toMonth(), "toYear", e.toYear(), "current", e.current(), "description", e.description()));
+        return out;
+    }
+
     @GetMapping("/api/ext/jobs/{id}/files/{kind}")
     public ResponseEntity<byte[]> file(@RequestHeader(value = HEADER, required = false) String header,
             @PathVariable Long id, @PathVariable String kind) throws IOException {

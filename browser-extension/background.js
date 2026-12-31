@@ -151,6 +151,12 @@ async function file(jobId, kind) {
 
 /** Reads and fills the form in the tab once. */
 async function fillOnce(tabId, jobId, opts, files) {
+  if (/myworkday(jobs|site)\.com/i.test((await chrome.tabs.get(tabId)).url || '')) { try {
+    const w = (await inPage(tabId, workdayPrepare, [], false)).map(r => r.result).find(Boolean);
+    if (w && w.hear && await workdaySource(tabId, 'Workday')) w.hear = null;
+    await workdayWork(tabId);
+    if (w && w.hear) await log(`Workday "How did you hear" box not picked. Options shown: ${w.options || 'none'}. Box: ${w.hear}`, 'warn');
+  } catch (e) { /* carry on */ } }
   const frames = await inPage(tabId, readFields);
   const all = [];
   for (const f of frames) for (const field of (f.result || [])) all.push({ frameId: f.frameId, ...field });
@@ -461,9 +467,14 @@ async function runTab(tabId, jobId, opts, name) {
     let fixedOnce = false, phoneFixed = false, retrying = false;
     let noteWritten = false;
     if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) noteWritten = await writeNote(tabId, jobId, name);
-    for (let step = 1; step <= 6; step++) {
+    // Workday applications run over up to 7 pages (sign-in, information, experience, questions, disclosures, identity, review)
+    const maxSteps = /myworkday(jobs|site)\.com/i.test((await chrome.tabs.get(tabId)).url || '') ? 9 : 6;
+    for (let step = 1; step <= maxSteps; step++) {
       // files only on the first page: attaching again would make some sites read the resume again and reset the form
-      let r = await fillOnce(tabId, jobId, opts, step === 1 ? files : {});
+      // Workday asks for the resume on its second or third page: attach it wherever its upload box is still empty
+      const workdayUpload = step > 1 && await readOne(tabId, () => /myworkday(jobs|site)\.com$/.test(location.hostname)
+        && !!document.querySelector('input[type=file]') && !document.querySelector('[data-automation-id="file-upload-successful"], [data-automation-id="file-upload-item"], [data-automation-id="fileUploadedItem"]'), []);
+      let r = await fillOnce(tabId, jobId, opts, step === 1 || workdayUpload ? files : {});
       if (r.attached.length) {
         // some sites (SmartRecruiters) read the resume and re-fill the form themselves, emptying boxes we had typed:
         // let them finish, then fill again whatever is empty now (no files this time, or they'd read it again)
@@ -1066,6 +1077,98 @@ async function realClickApply(tabId) {
     try { await chrome.debugger.detach(target); } catch (e) { /* detached */ }
   }
   return box.label + ' (real click)';
+}
+
+/** Workday's "How Did You Hear About Us?" list only takes real clicks: open it and pick a source (into a category too). */
+async function workdaySource(tabId, name) {
+  const target = { tabId };
+  let attached = false, chosen = [];
+  try {
+    for (let k = 0; k < 6; k++) {
+      const t = await readOne(tabId, workdaySourceTarget, []);
+      if (!t || t.done) { if (t && chosen.length) await log(`${name}: "How did you hear about us": ${chosen.join(' › ')}.`); return !!t; }
+      if (!attached) { await chrome.debugger.attach(target, '1.3'); attached = true; }
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: t.x, y: t.y, button: 'left', clickCount: 1 });
+      }
+      if (t.what !== 'the box') chosen.push(t.what);
+      await sleep(1300);
+    }
+  } catch (e) {
+    await log(`${name}: couldn't pick "How did you hear about us": ${e.message}`, 'warn');
+  } finally {
+    if (attached) { try { await chrome.debugger.detach(target); } catch (e) { /* detached */ } }
+  }
+  return false;
+}
+
+/** Workday's My Experience page: types your internship, dates, school and field of study for real (it keeps nothing else). */
+let experienceCache = null;
+async function workdayWork(tabId) {
+  if (experienceCache == null) { try { experienceCache = await (await api('/api/ext/experience')).json(); } catch (e) { return; } }
+  if (!experienceCache) return;
+  const first = await readOne(tabId, workdayExperience, [experienceCache]);
+  if (!first || !first.tasks.length) return;
+  const target = { tabId };
+  const key = async (k, code, vk) => {
+    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk });
+    await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+  };
+  const done = [];
+  try {
+    await chrome.debugger.attach(target, '1.3');
+    for (let n = 0; n < first.tasks.length + 3; n++) {
+      const now = await readOne(tabId, workdayExperience, [experienceCache]);
+      const t = now && now.tasks.find(x => !done.includes(x.field + x.sel + x.v)); // each box tried once per page
+      if (!t) break;
+      if (t.mode !== 'prompt') {
+        if (!(await readOne(tabId, workdayFocus, [t.field, t.sel]))) break;
+        await sleep(200);
+        await chrome.debugger.sendCommand(target, 'Input.insertText', { text: t.v });
+        await sleep(250);
+        if (t.mode === 'text') await key('Tab', 'Tab', 9); // leaving the box is when Workday keeps it
+      } else {
+        // a search-and-pick list: the full name, then shorter searches, then "Other" (a person's way when it's not listed)
+        const words = t.v.split(/\s+/).filter(w => w.length > 3 && !/^(university|college|institute|engineering|technology|and|the)$/i.test(w));
+        const queries = [...new Set([t.v, words.slice(0, 2).join(' '), words[0], 'Other'].filter(Boolean))];
+        let picked = false, seen = '';
+        for (const q of queries) {
+          if (!(await readOne(tabId, workdayFocus, [t.field, t.sel]))) break;
+          await sleep(200);
+          await chrome.debugger.sendCommand(target, 'Input.insertText', { text: q });
+          await sleep(300);
+          // a full Enter press (with its character): that's what runs Workday's search
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+          await sleep(2200);
+          for (let level = 0; level < 3; level++) {
+            const o = await readOne(tabId, workdayPromptPick, [t.field, q === 'Other' ? 'Other' : t.v]);
+            if (o && o.done) { picked = true; break; }
+            if (!o || o.none) {
+              seen = o ? o.seen : '';
+              break;
+            }
+            for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+              await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: o.x, y: o.y, button: 'left', clickCount: 1 });
+            }
+            await sleep(1200);
+          }
+          if (!picked) picked = !!(await readOne(tabId, workdayPromptPick, [t.field, t.v]) || {}).done;
+          if (picked) { await log(`Workday: ${t.field.replace('formField-', '')} set by searching "${q}".`); break; }
+        }
+        if (!picked) await log(`Workday: couldn't find "${t.v}" in ${t.field.replace('formField-', '')} (list showed: ${seen || 'nothing'}).`, 'warn');
+        await key('Escape', 'Escape', 27);
+      }
+      done.push(t.field + t.sel + t.v);
+      await sleep(300);
+    }
+    const left = await readOne(tabId, workdayExperience, [experienceCache]);
+    await log(`Workday: typed your experience and education (${first.tasks.length - ((left && left.tasks.length) || 0)} of ${first.tasks.length} boxes)${left && left.tasks.length ? '; still empty: ' + left.tasks.map(t => t.field.replace('formField-', '')).join(', ') : ''}.`);
+  } catch (e) {
+    await log(`Workday: couldn't type your experience: ${e.message}`, 'warn');
+  } finally {
+    try { await chrome.debugger.detach(target); } catch (e) { /* detached */ }
+  }
 }
 
 async function freshTab(old, url) {

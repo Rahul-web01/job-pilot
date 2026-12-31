@@ -84,6 +84,7 @@ function readFields() {
   for (const el of deepAll('input:not([type=hidden]):not([type=file]):not([type=radio]):not([type=checkbox]):not([type=submit]):not([type=button]), textarea')) {
     if (!visible(el) || el.disabled || el.readOnly) continue;
     if (/search/i.test(el.name + ' ' + el.id)) continue;
+    if (el.getAttribute('data-automation-id') === 'searchBox' || el.closest('[data-automation-id="multiSelectContainer"]')) continue; // Workday's multi-select: workdayPrepare picks it
     // a typed CAPTCHA ("Type below image text") is always yours: report it so the form is never submitted without it
     if (/captcha|image text|security code|characters (shown|above|below)|text in the image/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' '))) {
       out.push({ key: tag(el), kind: 'captcha', label: 'Type the CAPTCHA (the letters in the picture)', required: true, options: [] });
@@ -100,6 +101,16 @@ function readFields() {
     if (!visible(el) && !visible(el.parentElement)) continue;
     const options = [...el.options].filter(o => o.value !== '' && !/^(select|choose|--)/i.test(o.text.trim())).map(o => clean(o.text));
     out.push({ key: tag(el), kind: 'select', label: labelOf(el), required: required(el), options, value: el.value });
+  }
+  // Workday's drop-downs are buttons that open a list (their options were read by workdayPrepare)
+  for (const el of deepAll('button[aria-haspopup="listbox"][data-jp-options]')) {
+    if (!visible(el) || el.disabled) continue;
+    let options = [];
+    try { options = JSON.parse(el.dataset.jpOptions); } catch (e) { /* none */ }
+    if (!options.length) continue;
+    const label = labelOf(el).replace(/\s*select one\s*/i, ' ').replace(/\brequired\b/i, '').trim();
+    const now = clean(el.innerText);
+    out.push({ key: tag(el), kind: 'select', label, required: /\*|required/i.test(labelOf(el) + ' ' + (el.getAttribute('aria-label') || '')) || el.getAttribute('aria-required') === 'true', options, value: /^select one$/i.test(now) ? '' : now });
   }
   const groups = new Map();
   for (const el of deepAll('input[type=radio], input[type=checkbox]')) {
@@ -281,6 +292,18 @@ async function fillFields(plan, files, opts) {
         const hits = pick(f.options, text);
         if (!hits.length) { if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first, 'orange'); } continue; }
         const wanted = f.options[hits[0]];
+        if (first.tagName === 'BUTTON') { // Workday: open the list and click the option, as a person would
+          if (first.innerText.replace(/\s+/g, ' ').trim() === wanted) { report.filled++; continue; }
+          first.click();
+          let opt = null;
+          for (let w = 0; w < 10 && !opt; w++) {
+            await new Promise(r => setTimeout(r, 300));
+            opt = [...document.querySelectorAll('[role=listbox] [role=option]')].find(o => o.getBoundingClientRect().width > 0 && o.innerText.replace(/\s+/g, ' ').trim() === wanted);
+          }
+          if (opt) { opt.scrollIntoView({ block: 'center' }); opt.click(); report.filled++; await new Promise(r => setTimeout(r, 700)); }
+          else if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first, 'orange'); }
+          continue;
+        }
         const opt = [...first.options].find(o => o.text.replace(/\s+/g, ' ').trim() === wanted);
         if (opt) { setValue(first, opt.value); report.filled++; }
         // a custom dropdown drawn over this hidden list (react-select: Pinpoint's Country): it ignores the hidden list,
@@ -453,7 +476,7 @@ function clickApply() {
   }
   // most specific first: a pop-up's "I'm ready to apply" beats the page's own "Apply now" behind it
   const ranked = [
-    /^i'?m ready to apply$|^continue to apply(lication)?$|^proceed to apply(lication)?$/i,
+    /^i'?m ready to apply$|^continue to apply(lication)?$|^proceed to apply(lication)?$|^continue (your |my )?application$/i,
     /^apply (for|to) (this |the )?(job|position|role|opening)$|^apply on (the )?company('?s)? (site|website)$/i,
     /^(easy|quick) apply$|^i'?m interested$/i,
     /^apply( now| here| online)?$/i,
@@ -817,4 +840,158 @@ function dismissCookies() {
     }
   }
   return null;
+}
+
+
+/**
+ * Workday draws its drop-downs as buttons and "How Did You Hear About Us?" as a search-and-pick list, neither of which
+ * is a form field: read each drop-down's options (so JobPilot can answer it like a normal list) and pick the source.
+ */
+async function workdayPrepare() {
+  if (!/myworkday(jobs|site)\.com$/.test(location.hostname)) return { done: 0 };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const closeLists = async () => {
+    document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    await wait(300);
+  };
+  let done = 0;
+  for (const b of [...document.querySelectorAll('button[aria-haspopup="listbox"]')].filter(shown)) {
+    if ((b.dataset.jpOptions && b.dataset.jpOptions !== '[]') || !/^select one$/i.test(text(b))) continue;
+    b.click();
+    let opts = [];
+    for (let w = 0; w < 16 && !opts.length; w++) { // some lists (Degree) load from the server first
+      await wait(250);
+      opts = [...document.querySelectorAll('[role=listbox] [role=option]')].filter(shown).map(text).filter(t => t && !/^select one$/i.test(t));
+    }
+    b.dataset.jpOptions = JSON.stringify(opts.slice(0, 200));
+    // close it without choosing: Escape on the open list (pressing the drop-down again would choose its highlighted first item)
+    for (const l of [...document.querySelectorAll('[role=listbox]')].filter(shown)) l.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    await closeLists();
+    if ([...document.querySelectorAll('[role=listbox] [role=option]')].some(shown)) {
+      for (const t of ['mousedown', 'mouseup', 'click']) document.body.dispatchEvent(new MouseEvent(t, { bubbles: true, clientX: 2, clientY: 2 }));
+      await wait(300);
+    }
+    done++;
+  }
+  // still nothing chosen there: say what the box looks like, so the log shows why
+  const lab = [...document.querySelectorAll('label, legend')].find(l => /hear about|how did you hear/i.test(text(l)));
+  if (lab) {
+    const f = lab.closest('[data-automation-id^="formField"]') || lab.parentElement.parentElement;
+    if (!f.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li')) {
+      const pop = [...document.querySelectorAll('[data-automation-id="promptLeafNode"], [data-automation-id="promptOption"], [data-automation-id="activeListContainer"] [role=option]')].filter(shown).map(text).slice(0, 12).join(' | ');
+      const parts = [...f.querySelectorAll('*')].filter(e => e.getAttribute('data-automation-id') || e.getAttribute('role') || /^(INPUT|BUTTON|UL|LI)$/.test(e.tagName))
+        .map(e => `${e.tagName.toLowerCase()}${e.getAttribute('data-automation-id') ? '#' + e.getAttribute('data-automation-id') : ''}${e.getAttribute('role') ? '@' + e.getAttribute('role') : ''}${shown(e) ? '' : '(hidden)'}`).slice(0, 30).join(' ');
+      return { done, hear: parts, options: pop };
+    }
+  }
+  return { done };
+}
+
+
+/** Workday's "How Did You Hear About Us?" box: where to click next (the box, or the best source option), or null when done. */
+function workdaySourceTarget() {
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const lab = [...document.querySelectorAll('label')].find(l => /hear about|how did you hear|referral source/i.test(text(l)) && l.closest('[data-automation-id^="formField"]'));
+  if (!lab) return null;
+  const field = lab.closest('[data-automation-id^="formField"]');
+  const box = field.querySelector('[data-automation-id="multiselectInputContainer"] input, input[data-automation-id="searchBox"]');
+  if (!box) return null;
+  const sel = field.querySelector('[data-automation-id="promptSelectionLabel"]');
+  const picked = !!field.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li') || !!(sel && shown(sel) && text(sel));
+  if (picked) return { done: true };
+  const at = el => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 60), y: r.top + r.height / 2 }; };
+  const options = [...document.querySelectorAll('[data-automation-id="promptLeafNode"], [data-automation-id="promptOption"], [data-automation-id="activeListContainer"] [role=option]')].filter(shown)
+    // only the open list (drawn outside every field); chosen values of other fields (phone code "India (+91)") sit inside theirs
+    .filter(o => !o.closest('[data-automation-id^="formField"]'));
+  if (!options.length) return { ...at(box), what: 'the box' };
+  for (const re of [/linked ?in/i, /job (board|site|portal)|naukri|indeed/i, /career(s)? (site|page|website)|company (web)?site|website/i, /internet|online|social/i, /other/i]) {
+    const hits = options.filter(o => re.test(text(o)));
+    const o = hits.find(h => !hits.some(k => k !== h && h.contains(k)));
+    if (o) return { ...at(o), what: text(o).slice(0, 60) };
+  }
+  return null;
+}
+
+
+/**
+ * Workday's My Experience page: what to type where (your first job/internship from your resume, your education).
+ * Workday only keeps what is really typed, so this only lists the boxes; the extension types into them.
+ */
+function workdayExperience(exp) {
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const fields = [...document.querySelectorAll('[data-automation-id^="formField"]')].filter(shown);
+  const byId = id => fields.filter(f => f.getAttribute('data-automation-id') === 'formField-' + id);
+  const tasks = [];
+  const text = (id, v, sel) => {
+    if (!v) return;
+    for (const f of byId(id).slice(0, 1)) {
+      const el = f.querySelector(sel || 'input[type=text], input:not([type]), textarea');
+      // typed again when it differs, or when Workday flagged it (text put in without typing looks right but isn't kept)
+      if (el && ((el.value || '').trim() !== String(v).trim() || el.getAttribute('aria-invalid') === 'true')) tasks.push({ field: 'formField-' + id, sel: sel || 'input[type=text], input:not([type]), textarea', v: String(v), mode: 'text' });
+    }
+  };
+  if (exp.title) {
+    text('jobTitle', exp.title); text('companyName', exp.company); text('roleDescription', exp.description, 'textarea');
+    const cur = byId('currentlyWorkHere')[0], box = cur && cur.querySelector('input[type=checkbox]');
+    if (box && box.checked !== !!exp.current) box.click();
+    const date = (id, m, y) => {
+      for (const f of byId(id).slice(0, 1)) {
+        const mm = f.querySelector('[data-automation-id="dateSectionMonth-input"]'), yy = f.querySelector('[data-automation-id="dateSectionYear-input"]');
+        if (mm && m && Number(mm.value) !== Number(m)) tasks.push({ field: 'formField-' + id, sel: '[data-automation-id="dateSectionMonth-input"]', v: String(m).padStart(2, '0'), mode: 'date' });
+        if (yy && y && Number(yy.value) !== Number(y)) tasks.push({ field: 'formField-' + id, sel: '[data-automation-id="dateSectionYear-input"]', v: String(y), mode: 'date' });
+      }
+    };
+    date('startDate', exp.fromMonth, exp.fromYear);
+    if (!exp.current) date('endDate', exp.toMonth, exp.toYear);
+  }
+  if (exp.gradYear) {
+    for (const [id, y] of [['firstYearAttended', exp.gradYear - 4], ['lastYearAttended', exp.gradYear]]) {
+      const f = byId(id)[0], yy = f && f.querySelector('[data-automation-id="dateSectionYear-input"]');
+      if (yy && Number(yy.value) !== y) tasks.push({ field: 'formField-' + id, sel: '[data-automation-id="dateSectionYear-input"]', v: String(y), mode: 'date' });
+    }
+  }
+  // School and Field of Study are search-and-pick lists: picked only while nothing is chosen
+  const chosen = f => !!f.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li') || (() => { const l = f.querySelector('[data-automation-id="promptSelectionLabel"]'); return !!(l && shown(l) && (l.innerText || '').trim()); })();
+  const byLabel = re => fields.find(f => { const l = f.querySelector('label, legend'); return l && re.test((l.innerText || '').trim()); });
+  for (let [id, re, v] of [['schoolItem', /^school|university/i, exp.school], ['fieldOfStudy', /^field of study|^major/i, exp.fieldOfStudy]]) {
+    const f = byId(id)[0] || byLabel(re);
+    if (f) id = f.getAttribute('data-automation-id').replace('formField-', '');
+    if (!f || !v || chosen(f) || !f.querySelector('[data-automation-id="multiselectInputContainer"] input, input[data-automation-id="searchBox"]')) continue;
+    tasks.push({ field: f.getAttribute('data-automation-id'), sel: '[data-automation-id="multiselectInputContainer"] input, input[data-automation-id="searchBox"]', v, mode: 'prompt' });
+  }
+  return { tasks };
+}
+
+/** Focuses (and selects the text of) one Workday box, so what's typed next replaces it. */
+function workdayFocus(field, sel) {
+  const f = [...document.querySelectorAll(`[data-automation-id="${field}"]`)].find(x => x.getBoundingClientRect().width > 0);
+  const el = f && f.querySelector(sel);
+  if (!el) return false;
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  el.focus(); el.click();
+  if (el.select) el.select();
+  return true;
+}
+
+/** A Workday search-and-pick list that is open now: where to click the option that best matches (or "Other"). */
+function workdayPromptPick(field, want) {
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const f = document.querySelector(`[data-automation-id="${field}"]`);
+  if (f && (f.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li') || (() => { const l = f.querySelector('[data-automation-id="promptSelectionLabel"]'); return !!(l && shown(l) && text(l)); })())) return { done: true };
+  const options = [...document.querySelectorAll('[data-automation-id="promptLeafNode"], [data-automation-id="promptOption"], [data-automation-id="activeListContainer"] [role=option]')]
+    .filter(shown).filter(o => !o.closest('[data-automation-id^="formField"]'));
+  const words = want.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !/^(and|the|of|university|college|institute)$/.test(w));
+  const score = o => { const t = text(o).toLowerCase(); return words.filter(w => t.includes(w)).length; };
+  const inner = list => list.find(h => !list.some(k => k !== h && h.contains(k)));
+  const best = Math.max(0, ...options.map(score));
+  const o = best > 0 ? inner(options.filter(x => score(x) === best)) : inner(options.filter(x => /^other\b/i.test(text(x))));
+  if (!o) return { none: true, seen: [...new Set(options.map(text))].slice(0, 15).join(' | ') || 'no list', box: (document.activeElement && document.activeElement.value) || '' };
+  o.scrollIntoView({ block: 'center', behavior: 'instant' });
+  const r = o.getBoundingClientRect();
+  return { x: r.left + Math.min(r.width / 2, 80), y: r.top + r.height / 2, what: text(o).slice(0, 80) };
 }
