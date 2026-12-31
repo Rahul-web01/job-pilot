@@ -168,6 +168,7 @@ async function fillOnce(tabId, jobId, opts, files) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ useAi: opts.useAi, fields: questions.map(q => ({ label: q.label, kind: q.kind, required: q.required, options: q.options })) }),
   })).json() : [];
+  report.qa = questions.map((q, i) => `${(q.label || '?').slice(0, 90)} [${q.kind}${q.options && q.options.length ? ': ' + q.options.slice(0, 6).join('/') : ''}] → ${answers[i] ? (answers[i].answer || '').slice(0, 40) + ' (' + answers[i].kind + ')' : 'none'}`);
   const byKey = new Map();
   questions.forEach((q, i) => byKey.set(q.frameId + ':' + q.key, answers[i]));
   for (const frameId of new Set(all.map(f => f.frameId))) {
@@ -356,10 +357,13 @@ async function runTab(tabId, jobId, opts, name) {
       // Wellfound opens its form only on a real click: made through Chrome's debugging interface (a bar shows briefly)
       if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) pressed = await realClickApply(tabId);
       // Workday's application pages (/apply/...) are the form itself: pressing "Apply" again there starts over
-      const onWorkdayForm = /myworkday(jobs|site)\.com\/.*\/apply\//i.test((await chrome.tabs.get(tabId)).url || '');
+      // (after "Continue Application" the address ends in plain /apply)
+      const onWorkdayForm = /myworkday(jobs|site)\.com\/.*\/apply(\/|\?|$)/i.test((await chrome.tabs.get(tabId)).url || '');
       if (onWorkdayForm) {
-        for (let w = 0; w < 10 && (await formSize(tabId)) < 2; w++) await sleep(2000);
-        if ((await formSize(tabId)) >= 2) break;
+        // a page your saved draft already filled has few empty boxes but its own "Save and Continue": that's the form
+        const stepButton = () => readOne(tabId, () => [...document.querySelectorAll('button')].some(b => b.getBoundingClientRect().width > 0 && /^(save and continue|next|submit|review)$/i.test((b.innerText || '').trim())), []);
+        for (let w = 0; w < 10 && (await formSize(tabId)) < 2 && !(await stepButton()); w++) await sleep(2000);
+        if ((await formSize(tabId)) >= 2 || await stepButton()) break;
         const seen = await readOne(tabId, () => [...document.querySelectorAll('input,textarea,select')].map(e => `${e.tagName.toLowerCase()}:${e.type}:${e.getAttribute('data-automation-id') || e.id}:${e.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'}`).slice(0, 25).join(' '), []);
         await log(`${name}: Workday form shows no boxes I can fill. Boxes on the page: ${seen || 'none'} [${(await chrome.tabs.get(tabId)).url}]`, 'warn');
         return 'needs-you';
@@ -482,6 +486,9 @@ async function runTab(tabId, jobId, opts, name) {
         const again = await fillOnce(tabId, jobId, opts, {});
         if (again.found) r = { ...again, filled: r.filled + again.filled, attached: r.attached, ticked: [...r.ticked, ...again.ticked] };
       }
+      // a Workday page with every box already filled (your saved draft) and its own "Save and Continue": go on
+      if (!r.found && /myworkday(jobs|site)\.com\/.*\/apply(\/|\?|$)/i.test((await chrome.tabs.get(tabId)).url || '') && !(await state(tabId, false)).login
+        && await readOne(tabId, () => [...document.querySelectorAll('button')].some(b => b.getBoundingClientRect().width > 0 && /^(save and continue|next|submit)$/i.test((b.innerText || '').trim())), [])) r.found = 1;
       if (!r.found) {
         const here = (await chrome.tabs.get(tabId)).url || '';
         // Workday, Taleo, SuccessFactors and Oracle hiring sites show no form until you have an account with that
@@ -495,7 +502,9 @@ async function runTab(tabId, jobId, opts, name) {
       }
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
-      if (!r.filled && !r.attached.length && !noteWritten && !retrying) {
+      // a Workday page your saved draft already filled (or that the Workday steps just typed) is done: go on to its next page
+      const prefilled = /myworkday(jobs|site)\.com/i.test((await chrome.tabs.get(tabId)).url || '');
+      if (!r.filled && !r.attached.length && !noteWritten && !retrying && !prefilled) {
         const here = (await chrome.tabs.get(tabId)).url || '';
         // the Apply button led to the company's sign-in page (IBMid, Google, Microsoft, Workday...): that's an account
         // to make once, so the company's jobs wait and you're told once, instead of each job failing
@@ -504,6 +513,7 @@ async function runTab(tabId, jobId, opts, name) {
           return 'login';
         }
         await log(`${name}: found a form but nothing to fill, so I left it alone. [${here}]`, 'warn');
+        if (r.qa && r.qa.length) await log(`${name}: its questions: ${r.qa.slice(0, 8).join(' | ')}`, 'warn');
         return 'needs-you';
       }
       retrying = false;
@@ -1133,10 +1143,25 @@ async function workdayWork(tabId) {
         const queries = [...new Set([t.v, words.slice(0, 2).join(' '), words[0], 'Other'].filter(Boolean))];
         let picked = false, seen = '';
         for (const q of queries) {
-          if (!(await readOne(tabId, workdayFocus, [t.field, t.sel]))) break;
-          await sleep(200);
-          await chrome.debugger.sendCommand(target, 'Input.insertText', { text: q });
-          await sleep(300);
+          const at = await readOne(tabId, workdayFocus, [t.field, t.sel]);
+          if (!at) break;
+          // a real click into the box, clear it, then real key presses letter by letter: Workday's search only
+          // listens to genuine typing (text put in by script, or pasted in one go, never ran it)
+          for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+            await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+          }
+          await sleep(400);
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2 });
+          await key('Backspace', 'Backspace', 8);
+          for (const ch of q) {
+            const up = ch.toUpperCase(), vk = /[A-Z0-9]/.test(up) ? up.charCodeAt(0) : ch === ' ' ? 32 : 0;
+            const code = /[A-Z]/.test(up) ? 'Key' + up : /[0-9]/.test(ch) ? 'Digit' + ch : ch === ' ' ? 'Space' : '';
+            await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, windowsVirtualKeyCode: vk, text: ch, unmodifiedText: ch });
+            await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
+            await sleep(40);
+          }
+          await sleep(500);
           // a full Enter press (with its character): that's what runs Workday's search
           await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
           await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
@@ -1145,7 +1170,7 @@ async function workdayWork(tabId) {
             const o = await readOne(tabId, workdayPromptPick, [t.field, q === 'Other' ? 'Other' : t.v]);
             if (o && o.done) { picked = true; break; }
             if (!o || o.none) {
-              seen = o ? o.seen : '';
+              seen = o ? `${o.seen}; typed into ${o.box}; popups ${o.pop || 'none'}` : '';
               break;
             }
             for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {

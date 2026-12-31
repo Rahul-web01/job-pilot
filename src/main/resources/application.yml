@@ -12,7 +12,8 @@ spring:
     name: job-pilot
   datasource:
     # File database in ./data — survives restarts, free, nothing to install
-    url: jdbc:h2:file:${jobpilot.data-dir}/jobpilot;AUTO_SERVER=TRUE
+    # async: an interrupted thread (a search source stopped for running too long) no longer closes the whole database
+    url: jdbc:h2:async:${jobpilot.data-dir}/jobpilot;AUTO_SERVER=TRUE
     username: sa
     password: ""
   jpa:

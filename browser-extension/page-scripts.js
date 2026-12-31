@@ -433,7 +433,9 @@ function pageState(successBefore) {
   const success = /thank(s| you) for (applying|your application|submitting|your interest in joining)|application (successfully )?(submitted|received|sent)|we('ll| will) be in touch|your application is (on its way|in)|applied successfully|application (was |has been )?(successfully )?(submitted|received|sent|complete)|we('ve| have) received your application|successfully (submitted|applied)|you('ve| have) (successfully )?applied/i;
   const errors = [...deepAll('[role=alert], [aria-live=assertive], .error, .errors, [class*=error i], [class*=invalid i]')]
     .filter(e => visible(e) && !e.querySelector('input,textarea,select'))
-    .map(e => e.innerText.replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 200);
+    .map(e => e.innerText.replace(/\s+/g, ' ').trim()).filter(t => t && t.length < 200)
+    // live regions also announce good news (Workday: "resume.pdf: Successfully Uploaded!"): not a refusal
+    .filter(t => !/^[^]*\b(successfully|uploaded|saved)\b[^]*$/i.test(t) || /\b(error|fail|invalid|required|not|couldn)/i.test(t));
   // inside a CAPTCHA widget's own frame (the small "I am human" box): that frame alone never means a check is waiting
   const widgetFrame = window !== window.top && /hcaptcha\.com|recaptcha|google\.com|challenges\.cloudflare\.com/.test(location.hostname + location.pathname);
   const challenge = !widgetFrame && ([...deepAll('iframe')].some(f => visible(f) && f.getBoundingClientRect().height > 120
@@ -974,7 +976,8 @@ function workdayFocus(field, sel) {
   el.scrollIntoView({ block: 'center', behavior: 'instant' });
   el.focus(); el.click();
   if (el.select) el.select();
-  return true;
+  const r = el.getBoundingClientRect();
+  return { x: r.left + Math.min(40, r.width / 2), y: r.top + r.height / 2 };
 }
 
 /** A Workday search-and-pick list that is open now: where to click the option that best matches (or "Other"). */
@@ -990,7 +993,15 @@ function workdayPromptPick(field, want) {
   const inner = list => list.find(h => !list.some(k => k !== h && h.contains(k)));
   const best = Math.max(0, ...options.map(score));
   const o = best > 0 ? inner(options.filter(x => score(x) === best)) : inner(options.filter(x => /^other\b/i.test(text(x))));
-  if (!o) return { none: true, seen: [...new Set(options.map(text))].slice(0, 15).join(' | ') || 'no list', box: (document.activeElement && document.activeElement.value) || '' };
+  if (!o) {
+    // what the box and its popup really are, so a site that differs can be fixed from the log
+    const ae = document.activeElement;
+    const tag = el => el ? el.tagName.toLowerCase() + [...el.attributes].filter(a => /^(id|type|role|aria-|data-automation-id|data-uxi)/.test(a.name)).map(a => `[${a.name}=${a.value.slice(0, 30)}]`).join('') : 'none';
+    const pop = [...document.querySelectorAll('[data-automation-id="activeListContainer"], [role=listbox], [data-automation-id*="prompt" i]')].filter(shown).filter(x => !x.closest('[data-automation-id^="formField"]'));
+    return { none: true, seen: [...new Set(options.map(text))].slice(0, 15).join(' | ') || 'no list',
+      box: ae ? `${tag(ae)}="${(ae.value || '').slice(0, 40)}" inField=${!!(f && f.contains(ae))}` : '',
+      pop: pop.slice(0, 3).map(x => tag(x) + ':' + text(x).slice(0, 60)).join(' || ') };
+  }
   o.scrollIntoView({ block: 'center', behavior: 'instant' });
   const r = o.getBoundingClientRect();
   return { x: r.left + Math.min(r.width / 2, 80), y: r.top + r.height / 2, what: text(o).slice(0, 80) };
