@@ -349,6 +349,15 @@ async function runTab(tabId, jobId, opts, name) {
       try { const c = (await inPage(tabId, dismissCookies, [], false)).map(r => r.result).find(Boolean); if (c) { await log(`${name}: pressed "${c}" on the cookie notice.`); await sleep(1000); } } catch (e) { /* none */ }
       // Wellfound opens its form only on a real click: made through Chrome's debugging interface (a bar shows briefly)
       if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) pressed = await realClickApply(tabId);
+      // Workday's application pages (/apply/...) are the form itself: pressing "Apply" again there starts over
+      const onWorkdayForm = /myworkday(jobs|site)\.com\/.*\/apply\//i.test((await chrome.tabs.get(tabId)).url || '');
+      if (onWorkdayForm) {
+        for (let w = 0; w < 10 && (await formSize(tabId)) < 2; w++) await sleep(2000);
+        if ((await formSize(tabId)) >= 2) break;
+        const seen = await readOne(tabId, () => [...document.querySelectorAll('input,textarea,select')].map(e => `${e.tagName.toLowerCase()}:${e.type}:${e.getAttribute('data-automation-id') || e.id}:${e.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'}`).slice(0, 25).join(' '), []);
+        await log(`${name}: Workday form shows no boxes I can fill. Boxes on the page: ${seen || 'none'} [${(await chrome.tabs.get(tabId)).url}]`, 'warn');
+        return 'needs-you';
+      }
       if (!pressed) pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
       for (let w = 0; !pressed && w < 6; w++) { // a page still drawing its buttons
         await sleep(3000);
@@ -371,6 +380,23 @@ async function runTab(tabId, jobId, opts, name) {
       await log(`${name}: pressed "${pressed}".`);
       // a form that slides in takes a few seconds: wait for it before pressing again (a second press can close it)
       for (let k = 0; k < 4; k++) { await sleep(2000); if ((await formSize(tabId)) >= 2) break; }
+      // Workday: "Apply" opens a "Start Your Application" box; its "Apply Manually" leads to the form (or to sign-in
+      // when you're signed out). Without this press there's never a form, and every Workday job looked signed out.
+      if (/myworkdayjobs\.com|myworkdaysite\.com/i.test((await chrome.tabs.get(tabId)).url || '')) {
+        for (let k = 0; k < 4; k++) {
+          const manual = await readOne(tabId, () => {
+            const b = [...document.querySelectorAll('a, button, [role=button]')].find(el => /^apply manually$/i.test((el.innerText || el.textContent || '').trim()) && el.getBoundingClientRect().width > 0);
+            if (!b) return null; b.click(); return 'Apply Manually';
+          }, []);
+          if (manual) {
+            await log(`${name}: pressed "Apply Manually".`);
+            // Workday draws its form a while after the address changes: wait for it (or for its sign-in page)
+            for (let w = 0; w < 15; w++) { await sleep(2000); if ((await formSize(tabId)) >= 2 || (await state(tabId, false)).login) break; }
+            break;
+          }
+          await sleep(2000);
+        }
+      }
       // one-click sites (Shine, Apna): the press itself applies, and the button turns into "Applied"
       if (/shine\.com|apna\.co/.test((await chrome.tabs.get(tabId)).url || '')) {
         const done = await state(tabId, false);
