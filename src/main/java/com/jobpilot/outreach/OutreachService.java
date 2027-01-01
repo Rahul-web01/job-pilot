@@ -315,7 +315,7 @@ public class OutreachService {
      */
     public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.PROSPECT, JobStatus.NEEDS_YOU);
 
-    static final int MAX_WAITING_DRAFTS = 1000;
+    static final int MAX_WAITING_DRAFTS = 10_000;
 
     /** data/outreach-paused exists: no new email scraping or drafting until it's deleted (Send all still works). */
     public static boolean paused() {
