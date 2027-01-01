@@ -67,6 +67,14 @@ public class EmailSweep {
         }
     }
 
+    /** Once after each start, a few minutes in: company lists added in a new version are read at once, not days later. */
+    @Scheduled(initialDelay = 4 * 60_000, fixedDelay = Long.MAX_VALUE)
+    public void directoryAfterStart() {
+        if (directory != null) {
+            directory.importCompanies();
+        }
+    }
+
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
         java.util.Set<Long> found = finder.jobsWithContacts();
