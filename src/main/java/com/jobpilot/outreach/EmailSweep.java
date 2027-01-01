@@ -77,11 +77,13 @@ public class EmailSweep {
     }
 
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
+    static final List<JobStatus> SCANNED = List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED,
+            JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT);
+
     List<Job> waiting(int max) {
         // ids from the database, then only those rows: loading every job (thousands of directory companies) took minutes
-        List<Long> ids = jobs.idsNeedingContacts(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED,
-                        JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT),
-                Instant.now().minus(java.time.Duration.ofDays(3)), org.springframework.data.domain.PageRequest.of(0, Math.max(1, max)));
+        List<Long> ids = jobs.idsNeedingContacts(SCANNED, Instant.now().minus(java.time.Duration.ofDays(3)),
+                org.springframework.data.domain.PageRequest.of(0, Math.max(1, max)));
         java.util.Map<Long, Job> byId = new java.util.HashMap<>();
         jobs.findAllById(ids).forEach(j -> byId.put(j.getId(), j));
         return ids.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
@@ -151,6 +153,7 @@ public class EmailSweep {
     }
 
     public long left() {
-        return waiting(10_000).size();
+        // a count, not the rows: the status page asks this every few seconds
+        return jobs.countNeedingContacts(SCANNED, Instant.now().minus(java.time.Duration.ofDays(3)));
     }
 }

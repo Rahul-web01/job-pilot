@@ -11,6 +11,11 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     boolean existsByFingerprint(String fingerprint);
 
+    @Query("select count(j) from Job j where j.status in :statuses and (j.contactsCheckedAt is null or (j.contactsCheckedAt < :retry "
+            + "and not exists (select 1 from com.jobpilot.outreach.Contact c where c.jobId = j.id)))")
+    long countNeedingContacts(@org.springframework.data.repository.query.Param("statuses") java.util.Collection<JobStatus> statuses,
+            @org.springframework.data.repository.query.Param("retry") Instant retry);
+
     /** Jobs whose HR emails were never looked for, or looked for before {@code retry} without finding any: ids only, newest first. */
     @Query("select j.id from Job j where j.status in :statuses and (j.contactsCheckedAt is null or (j.contactsCheckedAt < :retry "
             + "and not exists (select 1 from com.jobpilot.outreach.Contact c where c.jobId = j.id))) order by j.statusChangedAt desc")
