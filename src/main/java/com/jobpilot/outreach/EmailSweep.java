@@ -78,14 +78,13 @@ public class EmailSweep {
 
     /** Jobs not looked at yet: applied first, then emailed/interview ones. */
     List<Job> waiting(int max) {
-        java.util.Set<Long> found = finder.jobsWithContacts();
-        Instant retry = Instant.now().minus(java.time.Duration.ofDays(3));
-        return jobs.findByStatusInOrderByStatusChangedAtDesc(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT)).stream()
-                // never looked at, or looked at over 3 days ago without finding anything (the company's website
-                // may be known now: found by name, or typed in)
-                .filter(j -> j.getContactsCheckedAt() == null || (j.getContactsCheckedAt().isBefore(retry) && !found.contains(j.getId())))
-                .limit(max)
-                .toList();
+        // ids from the database, then only those rows: loading every job (thousands of directory companies) took minutes
+        List<Long> ids = jobs.idsNeedingContacts(List.of(JobStatus.APPLIED, JobStatus.INTERVIEW, JobStatus.EMAILED, JobStatus.TAILORED,
+                        JobStatus.SHORTLISTED, JobStatus.NEEDS_YOU, JobStatus.FOUND, JobStatus.PROSPECT),
+                Instant.now().minus(java.time.Duration.ofDays(3)), org.springframework.data.domain.PageRequest.of(0, Math.max(1, max)));
+        java.util.Map<Long, Job> byId = new java.util.HashMap<>();
+        jobs.findAllById(ids).forEach(j -> byId.put(j.getId(), j));
+        return ids.stream().map(byId::get).filter(java.util.Objects::nonNull).toList();
     }
 
     @Scheduled(initialDelay = 90_000, fixedDelay = 60_000)
