@@ -457,7 +457,7 @@ function pageState(successBefore) {
   const wellfoundApplied = /(wellfound\.com|shine\.com|apna\.co)$/.test(location.hostname)
     && [...deepAll('button, [role=button], [data-apply-trigger], span, div')].some(b => visible(b) && b.children.length < 3
       && /^\W*(applied|already applied|application sent|applied successfully)\W*$/i.test((b.innerText || b.textContent || '').trim()) && !b.closest('nav, header'));
-  return { said: said || (wellfoundApplied ? location.hostname.replace(/^www\./, '') + ' shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash)
+  return { said: said || (wellfoundApplied ? location.hostname.replace(/^www\./, '') + ' shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: window === window.top && /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash)
     // Naukri's "applied" page (its company-site link can apply through Naukri): multiApplyResp 200/202 = sent
     || /naukri\.com\/myapply\/showAcp/.test(location.href) && /multiApplyResp=.*(%22|")\d+(%22|"):20[02]/i.test(location.href),
     errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };

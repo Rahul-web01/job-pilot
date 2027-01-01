@@ -33,4 +33,11 @@ class OutreachServiceTest {
         assertThat(OutreachService.compose(null, job, p, "x")).startsWith("Hi Acme team,");
         assertThat(OutreachService.subject(job, p)).isEqualTo("Application: Java Developer – Test Candidate");
     }
+
+    @Test
+    void emailsJobsWhoseFormNeedsYouButNotSkippedOnes() {
+        // a job stuck at a sign-up or robot check: the email to its hiring inbox is the application
+        assertThat(OutreachService.EMAILABLE).contains(com.jobpilot.job.JobStatus.NEEDS_YOU, com.jobpilot.job.JobStatus.APPLIED);
+        assertThat(OutreachService.EMAILABLE).doesNotContain(com.jobpilot.job.JobStatus.SKIPPED, com.jobpilot.job.JobStatus.NOT_FIT);
+    }
 }

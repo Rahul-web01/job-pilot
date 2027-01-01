@@ -399,9 +399,10 @@ async function runTab(tabId, jobId, opts, name) {
       }
       if (!pressed) {
         // the Apply button itself sent the application (Naukri's company-site link can apply through Naukri)
-        const done = await state(tabId, false);
-        if (done.urlDone) { // the address only: a job page's own text can say "we'll be in touch"
-          const url = (await chrome.tabs.get(tabId)).url;
+        // the tab's own address only: a job page's text ("we'll be in touch") or a frame inside it proves nothing
+        const url = (await chrome.tabs.get(tabId)).url || '';
+        if (/naukri\.com\/myapply\/showAcp/.test(url) && /multiApplyResp=.*(%22|")\d+(%22|"):20[02]/i.test(url)) {
+          const done = { said: '' };
           await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ evidence: done.said || 'The site showed its "application sent" page.', url }) });
           await log(`${name}: SUBMITTED (the site's "application sent" page). Marked Applied in JobPilot.`, 'ok');
