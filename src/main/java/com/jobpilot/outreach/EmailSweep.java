@@ -106,6 +106,9 @@ public class EmailSweep {
     }
 
     private void run(int max) {
+        if (OutreachService.paused()) {
+            return;
+        }
         if (!busy.compareAndSet(false, true)) {
             return;
         }

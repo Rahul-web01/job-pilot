@@ -317,6 +317,11 @@ public class OutreachService {
 
     static final int MAX_WAITING_DRAFTS = 1000;
 
+    /** data/outreach-paused exists: no new email scraping or drafting until it's deleted (Send all still works). */
+    public static boolean paused() {
+        return java.nio.file.Files.exists(com.jobpilot.DataDir.get().resolve("outreach-paused"));
+    }
+
     /* Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
     /**
      * Every 10 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
@@ -324,6 +329,7 @@ public class OutreachService {
      */
     @org.springframework.scheduling.annotation.Scheduled(initialDelay = 3 * 60_000, fixedDelay = 10 * 60_000)
     public void autoDraft() {
+        if (paused()) return;
         try {
             long waiting = emails.findAllByOrderByIdDesc().stream()
                     .filter(x -> x.getStatus() == OutreachStatus.DRAFT || x.getStatus() == OutreachStatus.DRAFTING).count();
@@ -345,6 +351,7 @@ public class OutreachService {
 
     /** Drafts for at most {@code limit} jobs, instantly. Returns how many. */
     public int draftAll(int limit) {
+        if (paused()) return 0;
         int n = 0;
         for (Contact c : readyToDraft(limit).values()) {
             startDraft(c.getId(), true);
