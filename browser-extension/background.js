@@ -360,6 +360,17 @@ async function runTab(tabId, jobId, opts, name) {
       // (after "Continue Application" the address ends in plain /apply)
       const onWorkdayForm = /myworkday(jobs|site)\.com\/.*\/apply(\/|\?|$)/i.test((await chrome.tabs.get(tabId)).url || '');
       if (onWorkdayForm) {
+        // the "Start Your Application" box can show on the /apply address itself: its "Apply Manually" opens the form
+        const manual = await readOne(tabId, () => {
+          const b = [...document.querySelectorAll('a, button, [role=button]')].find(el => /^apply manually$/i.test((el.innerText || el.textContent || '').trim()) && el.getBoundingClientRect().width > 0);
+          if (!b) return null; b.click(); return true;
+        }, []);
+        if (manual) {
+          await log(`${name}: pressed "Apply Manually".`);
+          for (let w = 0; w < 15; w++) { await sleep(2000); if ((await formSize(tabId)) >= 2 || (await state(tabId, false)).login) break; }
+          const s2 = await state(tabId, false);
+          if (s2.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${s2.url}]`, 'warn'); return 'login'; }
+        }
         // a page your saved draft already filled has few empty boxes but its own "Save and Continue": that's the form
         const stepButton = () => readOne(tabId, () => [...document.querySelectorAll('button')].some(b => b.getBoundingClientRect().width > 0 && /^(save and continue|next|submit|review)$/i.test((b.innerText || '').trim())), []);
         for (let w = 0; w < 10 && (await formSize(tabId)) < 2 && !(await stepButton()); w++) await sleep(2000);
@@ -384,6 +395,17 @@ async function runTab(tabId, jobId, opts, name) {
           await sleep(4000);
           pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
           for (let w = 0; !pressed && w < 4; w++) { await sleep(3000); pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean); }
+        }
+      }
+      if (!pressed) {
+        // the Apply button itself sent the application (Naukri's company-site link can apply through Naukri)
+        const done = await state(tabId, false);
+        if (done.urlDone) { // the address only: a job page's own text can say "we'll be in touch"
+          const url = (await chrome.tabs.get(tabId)).url;
+          await api(`/api/ext/jobs/${jobId}/applied`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ evidence: done.said || 'The site showed its "application sent" page.', url }) });
+          await log(`${name}: SUBMITTED (the site's "application sent" page). Marked Applied in JobPilot.`, 'ok');
+          return 'applied';
         }
       }
       if (!pressed) { await log(`${name}: no application form or Apply button found on this page. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'needs-you'; }
@@ -719,6 +741,8 @@ async function jobClosed(tabId) {
   try {
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
       if (/greenhouse\.io\/.*[?&]error=true/.test(location.href)) return true;
+      // Naukri sends an expired job to a search page with expJD=true; Glassdoor to its search (SRCH_) page
+      if (/naukri\.com\/.*[?&]expJD=true/i.test(location.href) || /glassdoor\.[a-z.]+\/Job\/.*SRCH_/.test(location.href)) return true;
       // a LinkedIn job with no Apply button at all (neither Easy Apply nor the company's site) has stopped taking applications
       if (/linkedin\.com\/jobs\/view/.test(location.href) && ![...document.querySelectorAll('a, button')].some(e => /\bapply\b/i.test((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')) && e.getBoundingClientRect().width > 0)) return true; // Greenhouse sends a removed job to its board with error=true
       const t = ((document.title || '') + ' ' + ((document.body && document.body.innerText) || '')).slice(0, 8000);

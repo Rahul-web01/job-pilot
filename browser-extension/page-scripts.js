@@ -457,7 +457,9 @@ function pageState(successBefore) {
   const wellfoundApplied = /(wellfound\.com|shine\.com|apna\.co)$/.test(location.hostname)
     && [...deepAll('button, [role=button], [data-apply-trigger], span, div')].some(b => visible(b) && b.children.length < 3
       && /^\W*(applied|already applied|application sent|applied successfully)\W*$/i.test((b.innerText || b.textContent || '').trim()) && !b.closest('nav, header'));
-  return { said: said || (wellfoundApplied ? location.hostname.replace(/^www\./, '') + ' shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash),
+  return { said: said || (wellfoundApplied ? location.hostname.replace(/^www\./, '') + ' shows this job as Applied' : ''), textLen: text.trim().length, login, success: (success.test(text) || wellfoundApplied) && !successBefore, successText: success.test(text), urlDone: /thank|success|confirm|submitted|complete/i.test(location.pathname + location.hash)
+    // Naukri's "applied" page (its company-site link can apply through Naukri): multiApplyResp 200/202 = sent
+    || /naukri\.com\/myapply\/showAcp/.test(location.href) && /multiApplyResp=.*(%22|")\d+(%22|"):20[02]/i.test(location.href),
     errors: [...new Set(errors)].slice(0, 5), challenge, fields, url: location.href };
 }
 
@@ -698,7 +700,7 @@ function readJobList(board) {
       let u; try { u = new URL(href); } catch (e) { continue; }
       if (u.hostname.replace(/^www\./, '') !== host) continue;
       const path = u.pathname;
-      if (!/job|vacanc|opening|position|career/i.test(path) || /search|srp|results|login|register|signup|companies|category|location|jobs-in-|\/jobs\/?$/i.test(path)) continue;
+      if (!/job|vacanc|opening|position|career/i.test(path) || /search|srch_|srp|results|login|register|signup|companies|category|location|jobs-in-|\/jobs\/?$/i.test(path)) continue;
       const last = path.replace(/\/$/, '').split('/').pop();
       if (!/\d{5,}/.test(last + u.search) && last.split('-').length < 4) continue;
       const id = (path + (/(jobid|id|jk)=/i.test(u.search) ? u.search : '')).slice(0, 180);
