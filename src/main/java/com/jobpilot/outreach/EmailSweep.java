@@ -24,6 +24,7 @@ public class EmailSweep {
     static final int PER_ROUND = 60;
     /** Companies scraped at the same time (each reads its pages in parallel too). */
     public static final int AT_ONCE = 250;
+    static final int PER_COMPANY_SECONDS = 60;
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
@@ -119,8 +120,13 @@ public class EmailSweep {
                 for (Job j : waiting(max)) {
                     pool.submit(() -> {
                         gate.acquireUninterruptibly();
+                        // at most a minute per company: a site or mail server that hangs would hold up the whole round
+                        java.util.concurrent.Future<String> f = pool.submit(() -> finder.find(j.getId()));
                         try {
-                            log.info("Emails for {}: {}", j.getCompany(), finder.find(j.getId()));
+                            log.info("Emails for {}: {}", j.getCompany(), f.get(PER_COMPANY_SECONDS, java.util.concurrent.TimeUnit.SECONDS));
+                        } catch (java.util.concurrent.TimeoutException e) {
+                            f.cancel(true);
+                            log.info("Emails for {}: its website took over {} s, skipped for now", j.getCompany(), PER_COMPANY_SECONDS);
                         } catch (Exception e) {
                             log.warn("Email finder failed for {}: {}", j.getCompany(), e.getMessage());
                         } finally {
