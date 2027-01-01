@@ -29,7 +29,11 @@ public class BoardSearch {
     public static final List<String> DEFAULT_SEARCHES = List.of("software engineer fresher", "java developer", "backend developer",
             "software developer intern", "full stack developer fresher", "associate software engineer", "graduate engineer trainee",
             "python developer fresher", "react developer fresher", "software engineer trainee", "systems engineer fresher",
-            "programmer analyst trainee", "sdet fresher", "spring boot developer fresher", "data engineer fresher");
+            "programmer analyst trainee", "sdet fresher", "spring boot developer fresher", "data engineer fresher",
+            "java full stack developer fresher", "junior software engineer", "sde 1 fresher", "frontend developer fresher",
+            "node js developer fresher", "devops engineer fresher", "cloud engineer fresher", "qa automation engineer fresher",
+            "android developer fresher", "machine learning engineer fresher", "software engineer 2026 batch", "software engineer 2027 batch",
+            "associate developer", "trainee software developer", "application developer fresher");
 
     /** LinkedIn's numbers for big Indian cities (its search ignores a typed place and uses your own area otherwise). */
     static final java.util.Map<String, String> CITY_GEO = java.util.Map.of("hyderabad", "105556991", "bengaluru", "105214831",

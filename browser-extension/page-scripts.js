@@ -812,6 +812,8 @@ function readJobPage(board) {
   }
   if (board === 'indeed') {
     title = title || txt('[data-testid="jobsearch-JobInfoHeader-title"], .jobsearch-JobInfoHeader-title');
+    // the heading's test ids change; the tab title always reads "<title> - <place> - Indeed.com"
+    if (!title && /indeed\.com$/i.test(document.title)) title = document.title.split(' - ')[0].trim();
     title = title.replace(/\s*-\s*job post$/i, '').trim();
     company = txt('[data-testid="inlineHeader-companyName"], [data-company-name], .jobsearch-CompanyInfoContainer a');
     place = txt('[data-testid="inlineHeader-companyLocation"], [data-testid="job-location"], .jobsearch-JobInfoHeader-subtitle > div:last-child');
