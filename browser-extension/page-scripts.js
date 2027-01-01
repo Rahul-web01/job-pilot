@@ -300,7 +300,15 @@ async function fillFields(plan, files, opts) {
             await new Promise(r => setTimeout(r, 300));
             opt = [...document.querySelectorAll('[role=listbox] [role=option]')].find(o => o.getBoundingClientRect().width > 0 && o.innerText.replace(/\s+/g, ' ').trim() === wanted);
           }
-          if (opt) { opt.scrollIntoView({ block: 'center' }); opt.click(); report.filled++; await new Promise(r => setTimeout(r, 700)); }
+          if (opt) {
+            opt.scrollIntoView({ block: 'center' });
+            // some Workday lists (Phone Device Type) act on the press, not the click
+            for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) opt.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window }));
+            opt.click();
+            await new Promise(r => setTimeout(r, 700));
+            if (first.innerText.replace(/\s+/g, ' ').trim() === wanted) report.filled++;
+            else if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first, 'orange'); }
+          }
           else if (f.required) { report.blocking++; report.needs.push(short(f.label)); mark(first, 'orange'); }
           continue;
         }
@@ -691,6 +699,12 @@ function readJobList(board) {
       add(id, href.replace(/[?#].*$/, ''), a.closest('article, li, [class*="card"], [class*="Card"]') || a.parentElement);
     }
   }
+  // Foundit: its result cards have no links; each card's id is the job's number (foundit.in/job/<id> opens it)
+  if (board === 'foundit') {
+    for (const c of document.querySelectorAll('div.cardContainer[id]')) {
+      if (/^\d{5,}$/.test(c.id)) add(c.id, 'https://www.foundit.in/job/' + c.id, c);
+    }
+  }
   // other job sites (Foundit, TimesJobs, Hirist, Freshersworld, Instahyre, Glassdoor…): links on the same site that
   // look like one job's page (a job word in the address and an id or a long name at the end)
   if (!['linkedin', 'naukri', 'wellfound', 'indeed', 'hiringcafe'].includes(board)) {
@@ -1007,4 +1021,48 @@ function workdayPromptPick(field, want) {
   o.scrollIntoView({ block: 'center', behavior: 'instant' });
   const r = o.getBoundingClientRect();
   return { x: r.left + Math.min(r.width / 2, 80), y: r.top + r.height / 2, what: text(o).slice(0, 80) };
+}
+
+/**
+ * IBM's "How would you like to apply?" page (careers.ibm.com …/ApplicationMethods): "From Device" with the tailored
+ * resume (its file box gets the file), else "Without Resume". Returns what was done, or null when it isn't that page.
+ */
+async function ibmApplicationMethod(resume) {
+  if (!/careers\.ibm\.com$/.test(location.hostname) || !/ApplicationMethods/i.test(location.pathname)) return null;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const shown = el => el.getBoundingClientRect().width > 0;
+  const byText = re => [...document.querySelectorAll('a, button, [role=button], label')].find(el => shown(el) && re.test((el.innerText || '').trim()));
+  for (let i = 0; i < 10 && !byText(/^from device$/i) && !byText(/^without resume$/i); i++) await wait(1000);
+  if (resume) {
+    let box = document.querySelector('input[type=file]');
+    if (!box) { const d = byText(/^from device$/i); if (d) { d.click(); await wait(1500); box = document.querySelector('input[type=file]'); } }
+    if (box) {
+      const bin = atob(resume.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], resume.name, { type: resume.type }));
+      box.files = dt.files;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'From Device (resume attached)';
+    }
+  }
+  const w = byText(/^without resume$/i);
+  if (w) { w.click(); return 'Without Resume'; }
+  return null;
+}
+
+/** A Workday drop-down (button "Select One") found by its label: where to click next, the button or the wanted option. */
+function workdayListTarget(labelRe, wantRe) {
+  const text = el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const at = el => { el.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = el.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 60), y: r.top + r.height / 2 }; };
+  const lab = [...document.querySelectorAll('label, legend')].find(l => new RegExp(labelRe, 'i').test(text(l)));
+  const field = lab && lab.closest('[data-automation-id^="formField"]');
+  const btn = field && field.querySelector('button[aria-haspopup="listbox"]');
+  if (!btn) return null;
+  if (new RegExp(wantRe, 'i').test(text(btn))) return { done: true };
+  const opt = [...document.querySelectorAll('[role=listbox] [role=option], [data-automation-id="promptOption"]')].filter(shown).find(o => new RegExp(wantRe, 'i').test(text(o)));
+  return opt ? { ...at(opt), what: text(opt) } : { ...at(btn), what: 'the list' };
 }

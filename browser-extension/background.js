@@ -155,6 +155,7 @@ async function fillOnce(tabId, jobId, opts, files) {
     const w = (await inPage(tabId, workdayPrepare, [], false)).map(r => r.result).find(Boolean);
     if (w && w.hear && await workdaySource(tabId, 'Workday')) w.hear = null;
     await workdayWork(tabId);
+    await workdayPickList(tabId, 'phone device type', '^(mobile|cell|mobile phone|cellular)$');
     if (w && w.hear) await log(`Workday "How did you hear" box not picked. Options shown: ${w.options || 'none'}. Box: ${w.hear}`, 'warn');
   } catch (e) { /* carry on */ } }
   const frames = await inPage(tabId, readFields);
@@ -340,7 +341,7 @@ async function runTab(tabId, jobId, opts, name) {
     if (s.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
     const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\/|jobs\.workable\.com\/view\/|himalayas\.app\/companies\/[^/]+\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');
-    let retriedError = false;
+    let retriedError = false, ibmTried = 0;
     for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
@@ -378,6 +379,12 @@ async function runTab(tabId, jobId, opts, name) {
         const seen = await readOne(tabId, () => [...document.querySelectorAll('input,textarea,select')].map(e => `${e.tagName.toLowerCase()}:${e.type}:${e.getAttribute('data-automation-id') || e.id}:${e.getBoundingClientRect().width > 0 ? 'shown' : 'hidden'}`).slice(0, 25).join(' '), []);
         await log(`${name}: Workday form shows no boxes I can fill. Boxes on the page: ${seen || 'none'} [${(await chrome.tabs.get(tabId)).url}]`, 'warn');
         return 'needs-you';
+      }
+      // IBM: after "Apply now", a page asking how to apply (From Device / Copy & Paste / Without Resume)
+      if (!pressed && /careers\.ibm\.com\/.*ApplicationMethods/i.test((await chrome.tabs.get(tabId)).url || '')) {
+        // From Device once; if the page is still here, Without Resume (the form asks for the resume later)
+        const how = await readOne(tabId, ibmApplicationMethod, [ibmTried++ ? null : files.resume], 60000);
+        if (how) { pressed = how; await log(`${name}: chose "${how}".`); await sleep(5000); await waitForLoad(tabId, 20000); continue; }
       }
       if (!pressed) pressed = (await inPage(tabId, clickApply, [], false)).map(r => r.result).find(Boolean);
       for (let w = 0; !pressed && w < 6; w++) { // a page still drawing its buttons
@@ -491,7 +498,7 @@ async function runTab(tabId, jobId, opts, name) {
       await log(`${name}: the company's page says ${place}, a place you skip. Marked Skipped in JobPilot.`, 'warn');
       return 'skipped';
     }
-    let fixedOnce = false, phoneFixed = false, retrying = false;
+    let fixedOnce = false, phoneFixed = false, retrying = false, workdayWaited = false;
     let noteWritten = false;
     if (/wellfound\.com/.test((await chrome.tabs.get(tabId)).url || '')) noteWritten = await writeNote(tabId, jobId, name);
     // Workday applications run over up to 7 pages (sign-in, information, experience, questions, disclosures, identity, review)
@@ -556,8 +563,21 @@ async function runTab(tabId, jobId, opts, name) {
       }
       const before = await state(tabId, false);
       const pressed = (await inPage(tabId, pressSubmit, [], false)).map(x => x.result).find(Boolean);
+      // Workday's page still loading (no boxes yet, "Save and Continue" greyed out): wait for it, then fill this step again
+      if (!pressed && !workdayWaited && /myworkday(jobs|site)\.com/i.test((await chrome.tabs.get(tabId)).url || '')) {
+        workdayWaited = true;
+        for (let w = 0; w < 12; w++) {
+          await sleep(2500);
+          const ready = await readOne(tabId, () => [...document.querySelectorAll('button')].some(b => /^save and continue$|^submit$|^next$/i.test((b.innerText || '').trim()) && !b.disabled && b.getAttribute('aria-disabled') !== 'true'), []);
+          if (ready) break;
+        }
+        retrying = true;
+        step--;
+        continue;
+      }
       if (!pressed) {
         await log(`${name}: filled, but I couldn't find its Submit button. Press it yourself.`, 'warn');
+        if (r.qa && r.qa.length) await log(`${name}: its questions: ${r.qa.filter(q => !/\(PROFILE\)$/.test(q)).slice(0, 10).join(' | ')}`, 'warn');
         const d = (await inPage(tabId, submitDiagnostics)).map(x => x.result).filter(Boolean);
         for (const x of d) await log(`${name} (diagnosis) buttons: ${x.buttons.join(' | ')} || invalid: ${x.invalid.join(' | ')}`);
         await sleep(1500);
@@ -1117,9 +1137,9 @@ async function realClickApply(tabId) {
 /** Workday's "How Did You Hear About Us?" list only takes real clicks: open it and pick a source (into a category too). */
 async function workdaySource(tabId, name) {
   const target = { tabId };
-  let attached = false, chosen = [];
+  let attached = false, chosen = [], boxClicks = 0;
   try {
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 8; k++) {
       const t = await readOne(tabId, workdaySourceTarget, []);
       if (!t || t.done) { if (t && chosen.length) await log(`${name}: "How did you hear about us": ${chosen.join(' › ')}.`); return !!t; }
       if (!attached) { await chrome.debugger.attach(target, '1.3'); attached = true; }
@@ -1127,6 +1147,18 @@ async function workdaySource(tabId, name) {
         await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: t.x, y: t.y, button: 'left', clickCount: 1 });
       }
       if (t.what !== 'the box') chosen.push(t.what);
+      else if (++boxClicks >= 2) {
+        // clicking doesn't open this site's list (LSEG): search it, typing like a person, then Enter
+        for (const ch of (boxClicks === 2 ? 'LinkedIn' : 'Other')) {
+          const code = /[a-z]/i.test(ch) ? 'Key' + ch.toUpperCase() : '';
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0), text: ch, unmodifiedText: ch });
+          await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: ch.toUpperCase().charCodeAt(0) });
+          await sleep(40);
+        }
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+        await chrome.debugger.sendCommand(target, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await sleep(1500);
+      }
       await sleep(1300);
     }
   } catch (e) {
@@ -1513,4 +1545,23 @@ function tenDigitPhone() {
     n++;
   }
   return n;
+}
+
+/** A Workday drop-down that ignores script clicks (Phone Device Type): opened and picked with real mouse clicks. */
+async function workdayPickList(tabId, labelRe, wantRe) {
+  const target = { tabId };
+  let attached = false;
+  try {
+    for (let k = 0; k < 4; k++) {
+      const t = await readOne(tabId, workdayListTarget, [labelRe, wantRe]);
+      if (!t || t.done) return;
+      if (!attached) { await chrome.debugger.attach(target, '1.3'); attached = true; }
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', { type, x: t.x, y: t.y, button: 'left', clickCount: 1 });
+      }
+      await sleep(1200);
+    }
+  } catch (e) { /* the page moved on */ } finally {
+    if (attached) { try { await chrome.debugger.detach(target); } catch (e) { /* detached */ } }
+  }
 }
