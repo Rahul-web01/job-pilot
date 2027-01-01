@@ -35,4 +35,24 @@ class CompanyDirectoryRemoteTest {
         var out = CompanyDirectory.hwwProspects(md);
         assertThat(out).extracting(Job::getCompanyDomain).containsExactly("able.co", "acme.in");
     }
+
+    @Test
+    void readsAwesomeRemoteCompaniesSectionOnly() {
+        String md = "## Tools\n  1. [Slack](https://slack.com) - chat\n## Companies with \"remote DNA\"\n"
+                + "  1. [10up](https://10up.com/careers/) - 10up makes the web better.\n"
+                + "  1. [Foo](https://boards.greenhouse.io/foo) - ats link\n## Q&A\n  1. [X](https://x.com) - no\n";
+        var out = CompanyDirectory.awesomeRemoteProspects(md);
+        assertThat(out).extracting(Job::getCompanyDomain).containsExactly("10up.com");
+        assertThat(out.get(0).getDescription()).isEqualTo("10up makes the web better.");
+    }
+
+    @Test
+    void readsAWikidataRow() throws Exception {
+        var row = new tools.jackson.databind.ObjectMapper().readTree("{\"c\":{\"value\":\"http://www.wikidata.org/entity/Q1397044\"},"
+                + "\"name\":{\"value\":\"Faronics\"},\"site\":{\"value\":\"https://www.faronics.com\"},\"country\":{\"value\":\"Canada\"}}");
+        Job j = CompanyDirectory.wikidataProspect(row);
+        assertThat(j.getCompanyDomain()).isEqualTo("faronics.com");
+        assertThat(j.getExternalKey()).isEqualTo("directory:wd:Q1397044");
+        assertThat(j.getLocation()).isEqualTo("Canada");
+    }
 }

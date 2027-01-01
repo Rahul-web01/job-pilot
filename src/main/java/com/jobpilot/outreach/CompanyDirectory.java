@@ -72,6 +72,8 @@ public class CompanyDirectory {
         }
         added += importRemoteInTech(known);
         added += importHiringWithoutWhiteboards(known);
+        added += importAwesomeRemote(known);
+        added += importWikidata(known);
         log.info("Company directory: {} new companies to look for HR emails at", added);
         return added;
     }
@@ -180,6 +182,124 @@ public class CompanyDirectory {
             if (save(j)) added++;
         }
         return added;
+    }
+
+    static final String AWESOME_REMOTE = "https://raw.githubusercontent.com/lukasz-madon/awesome-remote-job/master/README.md";
+    private static final java.util.regex.Pattern AR_LINE = java.util.regex.Pattern.compile("(?m)^\\s*1\\. \\[([^]]+)]\\((https?://[^)\\s]+)\\)\\s*-?\\s*(.*)$");
+
+    /** The "awesome remote job" list: its "Companies with remote DNA" section, every one remote-first. */
+    int importAwesomeRemote(Set<String> known) {
+        String md = fetchText(AWESOME_REMOTE);
+        if (md == null) {
+            return 0;
+        }
+        int added = 0;
+        for (Job j : awesomeRemoteProspects(md)) {
+            if (known.contains(j.getCompanyDomain()) || known.contains(norm(j.getCompany()))) {
+                continue;
+            }
+            known.add(j.getCompanyDomain());
+            known.add(norm(j.getCompany()));
+            if (save(j)) added++;
+        }
+        return added;
+    }
+
+    static List<Job> awesomeRemoteProspects(String md) {
+        int from = md.indexOf("## Companies with");
+        if (from < 0) {
+            return List.of();
+        }
+        int to = md.indexOf("\n## ", from + 5);
+        String part = md.substring(from, to < 0 ? md.length() : to);
+        List<Job> out = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = AR_LINE.matcher(part);
+        while (m.find()) {
+            String name = m.group(1).strip(), about = m.group(3).strip();
+            String domain = domain(m.group(2));
+            if (domain == null || ATS_HOST.matcher(domain).matches()) {
+                continue;
+            }
+            Job j = new Job();
+            j.setExternalKey("directory:ar:" + domain);
+            j.setSource("directory");
+            j.setCompany(cut(name, 255));
+            j.setTitle(TITLE);
+            j.setLocation("Remote");
+            j.setUrl("https://" + domain + "/");
+            j.setDescription(about.isEmpty() ? name + " is a remote-first tech company." : about);
+            j.setCompanyDomain(domain);
+            j.setCompanyAbout(cut(about, 200));
+            j.setStatus(JobStatus.PROSPECT);
+            j.setFoundAt(Instant.now());
+            j.setScore(0);
+            out.add(j);
+        }
+        return out;
+    }
+
+    /** Wikidata (free, no key): active companies in software, IT services, internet, e-commerce, cloud, AI, fintech and games, with a website. */
+    static final String WIKIDATA_QUERY = "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(?cl) AS ?country) WHERE { "
+            + "VALUES ?ind { wd:Q880371 wd:Q11661 wd:Q1058914 wd:Q638608 wd:Q21129801 wd:Q941594 wd:Q484847 wd:Q483639 wd:Q11660 "
+            + "wd:Q1065100 wd:Q75 wd:Q7397 wd:Q1481988 wd:Q2920921 } ?c wdt:P452 ?ind ; wdt:P856 ?w ; rdfs:label ?l . "
+            + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } "
+            + "OPTIONAL { ?c wdt:P17 ?co . ?co rdfs:label ?cl . FILTER(LANG(?cl)=\"en\") } } GROUP BY ?c";
+
+    int importWikidata(Set<String> known) {
+        JsonNode rows;
+        try {
+            String url = "https://query.wikidata.org/sparql?query=" + java.net.URLEncoder.encode(WIKIDATA_QUERY, java.nio.charset.StandardCharsets.UTF_8);
+            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3))
+                    .header("Accept", "application/sparql-results+json").header("User-Agent", "JobPilot/1.0 (personal job search tool)")
+                    .GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (r.statusCode() != 200) {
+                log.warn("Company directory: Wikidata answered {}", r.statusCode());
+                return 0;
+            }
+            rows = json.readTree(r.body()).path("results").path("bindings");
+        } catch (java.io.IOException e) {
+            log.warn("Company directory: Wikidata unavailable: {}", e.getMessage());
+            return 0;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return 0;
+        }
+        int added = 0;
+        for (JsonNode row : rows) {
+            Job j = wikidataProspect(row);
+            if (j == null || known.contains(j.getCompanyDomain()) || known.contains(norm(j.getCompany()))) {
+                continue;
+            }
+            known.add(j.getCompanyDomain());
+            known.add(norm(j.getCompany()));
+            if (save(j)) added++;
+        }
+        return added;
+    }
+
+    static Job wikidataProspect(JsonNode row) {
+        String name = row.path("name").path("value").asString("").strip();
+        String site = row.path("site").path("value").asString("").strip();
+        String country = row.path("country").path("value").asString("").strip();
+        String id = row.path("c").path("value").asString("").replaceFirst(".*/", "");
+        String domain = domain(site);
+        if (name.isEmpty() || domain == null || id.isEmpty() || ATS_HOST.matcher(domain).matches()) {
+            return null;
+        }
+        Job j = new Job();
+        j.setExternalKey("directory:wd:" + id);
+        j.setSource("directory");
+        j.setCompany(cut(name, 255));
+        j.setTitle(TITLE);
+        j.setLocation(cut(country, 255));
+        j.setUrl("https://" + domain + "/");
+        j.setDescription(name + " is a technology company" + (country.isEmpty() ? "." : " based in " + country + "."));
+        j.setCompanyDomain(domain);
+        j.setCompanyAbout("");
+        j.setStatus(JobStatus.PROSPECT);
+        j.setFoundAt(Instant.now());
+        j.setScore(0);
+        return j;
     }
 
     static List<Job> hwwProspects(String md) {
