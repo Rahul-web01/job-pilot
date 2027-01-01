@@ -71,8 +71,92 @@ public class CompanyDirectory {
                 added++;
             }
         }
+        added += importRemoteInTech(known);
         log.info("Company directory: {} new companies to look for HR emails at", added);
         return added;
+    }
+
+    static final String RIT_TREE = "https://api.github.com/repos/remoteintech/remote-jobs/git/trees/main?recursive=1";
+    static final String RIT_RAW = "https://raw.githubusercontent.com/remoteintech/remote-jobs/main/";
+
+    /** The free community list of remote-friendly tech companies (remoteintech.company): one Markdown file per company. */
+    int importRemoteInTech(Set<String> known) {
+        JsonNode tree = fetch(RIT_TREE);
+        if (tree == null) {
+            return 0;
+        }
+        int added = 0;
+        for (JsonNode f : tree.path("tree")) {
+            String path = f.path("path").asString("");
+            if (!path.matches("src/companies/[^/]+\\.md")) {
+                continue;
+            }
+            // skip a company already known by its file name before fetching it
+            String slug = path.substring("src/companies/".length(), path.length() - 3);
+            if (known.contains(norm(slug)) || known.contains("rit:" + slug)) {
+                continue;
+            }
+            Job j = remoteInTechProspect(slug, fetchText(RIT_RAW + path));
+            if (j == null || known.contains(j.getCompanyDomain()) || known.contains(norm(j.getCompany()))) {
+                continue;
+            }
+            known.add(j.getCompanyDomain());
+            known.add(norm(j.getCompany()));
+            jobs.save(j);
+            added++;
+        }
+        return added;
+    }
+
+    /** A company file's front matter (title, website, region, remote_policy) and blurb as a hidden prospect. */
+    static Job remoteInTechProspect(String slug, String md) {
+        if (md == null || !md.startsWith("---")) {
+            return null;
+        }
+        int end = md.indexOf("\n---", 3);
+        if (end < 0) {
+            return null;
+        }
+        String head = md.substring(3, end);
+        String name = field(head, "title");
+        String domain = domain(field(head, "website"));
+        if (name.isEmpty() || domain == null) {
+            return null;
+        }
+        String blurb = md.substring(end + 4).replaceAll("(?s)^.*?## Company blurb\\s*", "").replaceAll("(?s)\\n## .*", "")
+                .replaceAll("\\[([^]]*)]\\([^)]*\\)", "$1").strip();
+        Job j = new Job();
+        j.setExternalKey("directory:rit:" + slug);
+        j.setSource("directory");
+        j.setCompany(name);
+        j.setTitle(TITLE);
+        j.setLocation(("Remote " + field(head, "region")).strip());
+        j.setUrl(field(head, "website"));
+        j.setDescription(blurb.length() > 3000 ? blurb.substring(0, 3000) : blurb);
+        j.setCompanyDomain(domain);
+        j.setCompanyAbout(blurb.length() > 200 ? blurb.substring(0, 200) : blurb);
+        j.setStatus(JobStatus.PROSPECT);
+        j.setFoundAt(Instant.now());
+        j.setScore(0);
+        return j;
+    }
+
+    private static String field(String head, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^" + key + ":\\s*\"?([^\"\\n]*)\"?\\s*$").matcher(head);
+        return m.find() ? m.group(1).strip() : "";
+    }
+
+    private String fetchText(String url) {
+        try {
+            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+            return r.statusCode() == 200 ? r.body() : null;
+        } catch (java.io.IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
     }
 
     /** Active software companies in India, or hiring companies that work fully remote. */
