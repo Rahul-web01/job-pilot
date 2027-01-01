@@ -1030,7 +1030,14 @@ function workdayPromptPick(field, want) {
  * resume (its file box gets the file), else "Without Resume". Returns what was done, or null when it isn't that page.
  */
 async function ibmApplicationMethod(resume) {
-  if (!/careers\.ibm\.com$/.test(location.hostname) || !/ApplicationMethods/i.test(location.pathname)) return null;
+  if (!/careers\.ibm\.com$/.test(location.hostname) || !/ApplicationMethods|JobApplication/i.test(location.pathname)) return null;
+  if (/JobApplication/i.test(location.pathname)) {
+    // a step with nothing to fill (your IBM profile is already there): its "Continue" goes on
+    await new Promise(r => setTimeout(r, 2000));
+    const c = [...document.querySelectorAll('button, a, [role=button]')].find(el => el.getBoundingClientRect().width > 0 && /^continue$/i.test((el.innerText || '').trim()) && !el.disabled);
+    if (c) { c.click(); return 'Continue'; }
+    return null;
+  }
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const shown = el => el.getBoundingClientRect().width > 0;
   const byText = re => [...document.querySelectorAll('a, button, [role=button], label')].find(el => shown(el) && re.test((el.innerText || '').trim()));

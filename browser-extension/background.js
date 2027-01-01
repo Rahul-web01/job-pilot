@@ -342,7 +342,7 @@ async function runTab(tabId, jobId, opts, name) {
     // a LinkedIn / Naukri job page: always its Apply button first (the site's own search box isn't the form)
     const boardJobPage = async () => /linkedin\.com\/jobs\/view|naukri\.com\/job-listings|wellfound\.com\/jobs\/|shine\.com\/jobs\/|apna\.co\/job\/|jobs\.workable\.com\/view\/|himalayas\.app\/companies\/[^/]+\/jobs\//.test((await chrome.tabs.get(tabId)).url || '');
     let retriedError = false, ibmTried = 0;
-    for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < 4; tries++) {
+    for (let tries = 0; ((await formSize(tabId)) < 2 || (tries === 0 && await boardJobPage())) && tries < (/careers\.ibm\.com/.test((await chrome.tabs.get(tabId)).url || '') ? 8 : 4); tries++) {
       const before = new Set((await chrome.tabs.query({})).map(t => t.id));
       // "Apply on company site" usually opens a pop-up, which Chrome blocks when no person clicked: catch the address
       // the page wanted to open (kept for this site across its next page), so the tab can go there itself
@@ -381,7 +381,7 @@ async function runTab(tabId, jobId, opts, name) {
         return 'needs-you';
       }
       // IBM: after "Apply now", a page asking how to apply (From Device / Copy & Paste / Without Resume)
-      if (!pressed && /careers\.ibm\.com\/.*ApplicationMethods/i.test((await chrome.tabs.get(tabId)).url || '')) {
+      if (!pressed && ibmTried < 8 && /careers\.ibm\.com\/.*(ApplicationMethods|JobApplication)/i.test((await chrome.tabs.get(tabId)).url || '')) {
         // From Device once; if the page is still here, Without Resume (the form asks for the resume later)
         const how = await readOne(tabId, ibmApplicationMethod, [ibmTried++ ? null : files.resume], 60000);
         if (how) { pressed = how; await log(`${name}: chose "${how}".`); await sleep(5000); await waitForLoad(tabId, 20000); continue; }
@@ -533,7 +533,8 @@ async function runTab(tabId, jobId, opts, name) {
       const now = await state(tabId, false);
       if (now.login) { await log(`${name}: this site needs your own account first (Workday and similar sites make every applicant sign up). Create it or sign in yourself in this tab, then press "Do this tab" again and I'll fill the rest. [${(await chrome.tabs.get(tabId)).url}]`, 'warn'); return 'login'; }
       // a Workday page your saved draft already filled (or that the Workday steps just typed) is done: go on to its next page
-      const prefilled = /myworkday(jobs|site)\.com/i.test((await chrome.tabs.get(tabId)).url || '');
+      // (IBM's application steps keep what you entered too)
+      const prefilled = /myworkday(jobs|site)\.com|careers\.ibm\.com\/.*JobApplication/i.test((await chrome.tabs.get(tabId)).url || '');
       if (!r.filled && !r.attached.length && !noteWritten && !retrying && !prefilled) {
         const here = (await chrome.tabs.get(tabId)).url || '';
         // the Apply button led to the company's sign-in page (IBMid, Google, Microsoft, Workday...): that's an account
