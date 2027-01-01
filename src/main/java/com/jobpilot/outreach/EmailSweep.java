@@ -23,7 +23,7 @@ public class EmailSweep {
     private static final Logger log = LoggerFactory.getLogger(EmailSweep.class);
     static final int PER_ROUND = 60;
     /** Companies scraped at the same time (each reads its pages in parallel too). */
-    public static final int AT_ONCE = 40;
+    public static final int AT_ONCE = 100;
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
