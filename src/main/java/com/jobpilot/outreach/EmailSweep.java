@@ -25,6 +25,7 @@ public class EmailSweep {
     /** Companies scraped at the same time (each reads its pages in parallel too). */
     public static final int AT_ONCE = 250;
     static final int PER_COMPANY_SECONDS = 60;
+    private static final java.util.concurrent.ExecutorService LOOKUPS = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
 
     private final JobRepository jobs;
     private final EmailFinderService finder;
@@ -125,7 +126,9 @@ public class EmailSweep {
                 for (Job j : batch) {
                     pool.submit(() -> {
                         // at most a minute per company: a site or mail server that hangs would hold up the whole round
-                        java.util.concurrent.Future<String> f = pool.submit(() -> finder.find(j.getId()));
+                        // on its own long-lived executor: this batch's pool is already shutting down (a submit there is
+                        // refused and the company silently dropped), and a lookup stuck past its minute mustn't hold the batch
+                        java.util.concurrent.Future<String> f = LOOKUPS.submit(() -> finder.find(j.getId()));
                         try {
                             log.info("Emails for {}: {}", j.getCompany(), f.get(PER_COMPANY_SECONDS, java.util.concurrent.TimeUnit.SECONDS));
                         } catch (java.util.concurrent.TimeoutException e) {
