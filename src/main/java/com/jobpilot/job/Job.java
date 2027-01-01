@@ -16,7 +16,9 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "job", indexes = {
         @Index(name = "ux_job_external", columnList = "externalKey", unique = true),
-        @Index(name = "ix_job_status", columnList = "status")
+        @Index(name = "ix_job_status", columnList = "status"),
+        // the email finder looks up every company by its website: thousands of directory companies made this a full scan
+        @Index(name = "ix_job_domain", columnList = "companyDomain")
 })
 public class Job {
 
