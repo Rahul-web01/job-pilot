@@ -67,8 +67,7 @@ public class CompanyDirectory {
                 }
                 known.add(domain);
                 known.add(norm(name));
-                jobs.save(prospect(c, name, domain));
-                added++;
+                if (save(prospect(c, name, domain))) added++;
             }
         }
         added += importRemoteInTech(known);
@@ -103,8 +102,7 @@ public class CompanyDirectory {
             }
             known.add(j.getCompanyDomain());
             known.add(norm(j.getCompany()));
-            jobs.save(j);
-            added++;
+            if (save(j)) added++;
         }
         return added;
     }
@@ -131,7 +129,7 @@ public class CompanyDirectory {
         j.setSource("directory");
         j.setCompany(name);
         j.setTitle(TITLE);
-        j.setLocation(("Remote " + field(head, "region")).strip());
+        j.setLocation(cut(("Remote " + field(head, "region")).strip(), 255));
         j.setUrl(field(head, "website"));
         j.setDescription(blurb.length() > 3000 ? blurb.substring(0, 3000) : blurb);
         j.setCompanyDomain(domain);
@@ -179,8 +177,7 @@ public class CompanyDirectory {
             }
             known.add(j.getCompanyDomain());
             known.add(norm(j.getCompany()));
-            jobs.save(j);
-            added++;
+            if (save(j)) added++;
         }
         return added;
     }
@@ -199,7 +196,7 @@ public class CompanyDirectory {
             j.setSource("directory");
             j.setCompany(name);
             j.setTitle(TITLE);
-            j.setLocation(place);
+            j.setLocation(cut(place, 255));
             j.setUrl("https://" + domain + "/");
             j.setDescription(name + " is a tech company hiring in " + place + ".");
             j.setCompanyDomain(domain);
@@ -234,7 +231,7 @@ public class CompanyDirectory {
         j.setSource("directory");
         j.setCompany(name);
         j.setTitle(TITLE);
-        j.setLocation(c.path("all_locations").asString(""));
+        j.setLocation(cut(c.path("all_locations").asString(""), 255));
         j.setUrl(c.path("website").asString(""));
         j.setDescription(c.path("long_description").asString(c.path("one_liner").asString("")));
         j.setCompanyDomain(domain);
@@ -269,6 +266,21 @@ public class CompanyDirectory {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** One company that doesn't fit (an odd field) is skipped, not the end of the import. */
+    private boolean save(Job j) {
+        try {
+            jobs.save(j);
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Company directory: skipped {} ({})", j.getCompany(), e.getMessage());
+            return false;
+        }
+    }
+
+    static String cut(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 
     private static String norm(String s) {
