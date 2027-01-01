@@ -118,15 +118,12 @@ public class EmailSweep {
             return;
         }
         try {
-            // 4 companies at a time: each one reads a few public pages
-            java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(AT_ONCE);
             // batch after batch with no pause between them, until every company has been looked at (or you pause)
-            for (List<Job> batch = waiting(Math.max(max, AT_ONCE)); !batch.isEmpty() && !OutreachService.paused();
-                    batch = waiting(Math.max(max, AT_ONCE)))
+            // each batch is at most AT_ONCE companies, all looked at together
+            for (List<Job> batch = waiting(AT_ONCE); !batch.isEmpty() && !OutreachService.paused(); batch = waiting(AT_ONCE))
             try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 for (Job j : batch) {
                     pool.submit(() -> {
-                        gate.acquireUninterruptibly();
                         // at most a minute per company: a site or mail server that hangs would hold up the whole round
                         java.util.concurrent.Future<String> f = pool.submit(() -> finder.find(j.getId()));
                         try {
@@ -136,8 +133,6 @@ public class EmailSweep {
                             log.info("Emails for {}: its website took over {} s, skipped for now", j.getCompany(), PER_COMPANY_SECONDS);
                         } catch (Exception e) {
                             log.warn("Email finder failed for {}: {}", j.getCompany(), e.getMessage());
-                        } finally {
-                            gate.release();
                         }
                         jobs.findById(j.getId()).ifPresent(fresh -> {
                             fresh.setContactsCheckedAt(Instant.now());
