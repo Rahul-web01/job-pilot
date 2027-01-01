@@ -315,6 +315,8 @@ public class OutreachService {
      */
     public static final java.util.List<JobStatus> EMAILABLE = java.util.List.of(JobStatus.APPLIED, JobStatus.TAILORED, JobStatus.SHORTLISTED, JobStatus.PROSPECT, JobStatus.NEEDS_YOU);
 
+    static final int MAX_WAITING_DRAFTS = 1000;
+
     /* Drafts an email to the best address found for every applied job that has no email yet. Returns how many. */
     /**
      * Every 10 minutes: drafts emails for jobs whose HR address was found (published or confirmed by its mail server),
@@ -325,8 +327,8 @@ public class OutreachService {
         try {
             long waiting = emails.findAllByOrderByIdDesc().stream()
                     .filter(x -> x.getStatus() == OutreachStatus.DRAFT || x.getStatus() == OutreachStatus.DRAFTING).count();
-            if (waiting < 120) { // enough ready for 100 emails a day, and no more
-                int n = draftAll((int) (120 - waiting));
+            if (waiting < MAX_WAITING_DRAFTS) { // a big batch ready to read; still nothing goes out until you press Send all
+                int n = draftAll((int) (MAX_WAITING_DRAFTS - waiting));
                 if (n > 0) log.info("Auto-draft: writing {} emails for you to read", n);
             }
         } catch (Exception e) {

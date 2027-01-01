@@ -72,6 +72,7 @@ public class CompanyDirectory {
             }
         }
         added += importRemoteInTech(known);
+        added += importHiringWithoutWhiteboards(known);
         log.info("Company directory: {} new companies to look for HR emails at", added);
         return added;
     }
@@ -159,14 +160,67 @@ public class CompanyDirectory {
         }
     }
 
-    /** Active software companies in India, or hiring companies that work fully remote. */
+    static final String HWW = "https://raw.githubusercontent.com/poteto/hiring-without-whiteboards/main/README.md";
+    private static final java.util.regex.Pattern HWW_LINE = java.util.regex.Pattern.compile("(?m)^- \\[([^]]+)]\\((https?://[^)\\s]+)\\)\\s*\\|\\s*([^|\\n]*)");
+    /** Job-board hosts: a careers link there doesn't name the company's own website. */
+    private static final java.util.regex.Pattern ATS_HOST = java.util.regex.Pattern.compile(
+            ".*(greenhouse|lever\\.co|ashbyhq|workable|rippling|smartrecruiters|recruitee|breezy|bamboohr|jobvite|myworkdayjobs|notion\\.site|angel\\.co|wellfound|github\\.(com|io)|linkedin).*");
+
+    /** The public "hiring without whiteboards" list: tech companies, kept when they hire remotely or in India. */
+    int importHiringWithoutWhiteboards(Set<String> known) {
+        String md = fetchText(HWW);
+        if (md == null) {
+            return 0;
+        }
+        int added = 0;
+        for (Job j : hwwProspects(md)) {
+            if (known.contains(j.getCompanyDomain()) || known.contains(norm(j.getCompany()))) {
+                continue;
+            }
+            known.add(j.getCompanyDomain());
+            known.add(norm(j.getCompany()));
+            jobs.save(j);
+            added++;
+        }
+        return added;
+    }
+
+    static List<Job> hwwProspects(String md) {
+        List<Job> out = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = HWW_LINE.matcher(md);
+        while (m.find()) {
+            String name = m.group(1).strip(), url = m.group(2).strip(), place = m.group(3).strip();
+            String domain = domain(url);
+            if (domain == null || ATS_HOST.matcher(domain).matches() || !place.toLowerCase(Locale.ROOT).matches(".*(remote|india).*")) {
+                continue;
+            }
+            Job j = new Job();
+            j.setExternalKey("directory:hww:" + domain);
+            j.setSource("directory");
+            j.setCompany(name);
+            j.setTitle(TITLE);
+            j.setLocation(place);
+            j.setUrl("https://" + domain + "/");
+            j.setDescription(name + " is a tech company hiring in " + place + ".");
+            j.setCompanyDomain(domain);
+            j.setCompanyAbout("");
+            j.setStatus(JobStatus.PROSPECT);
+            j.setFoundAt(Instant.now());
+            j.setScore(0);
+            out.add(j);
+        }
+        return out;
+    }
+
+    /** Active software companies in India, or companies that hire remotely. */
     static boolean wanted(JsonNode c, boolean hiringList) {
         if (!"Active".equals(c.path("status").asString(""))) {
             return false;
         }
         String regions = c.path("regions").toString();
         boolean india = regions.contains("\"India\"");
-        boolean remote = hiringList && regions.contains("Fully Remote");
+        // any company that hires remotely (its regions list "Remote" or "Fully Remote"), hiring right now or not
+        boolean remote = regions.contains("Remote");
         if (!india && !remote) {
             return false;
         }

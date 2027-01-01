@@ -25,4 +25,14 @@ class CompanyDirectoryRemoteTest {
         assertThat(CompanyDirectory.remoteInTechProspect("x", "---\ntitle: X\n---\nbody")).isNull();
         assertThat(CompanyDirectory.remoteInTechProspect("x", null)).isNull();
     }
+
+    @Test
+    void readsHiringWithoutWhiteboardsKeepingRemoteAndIndiaOnly() {
+        String md = "- [Able](https://able.co/careers) | Lima, PE / Remote | Coding interview\n"
+                + "- [Aalyria](https://ats.rippling.com/aalyria-careers/jobs) | Remote | Design exercise\n"
+                + "- [Acme](https://www.acme.in/jobs) | Bengaluru, India | Chat\n"
+                + "- [Local](https://local.com) | Berlin, Germany | Chat\n";
+        var out = CompanyDirectory.hwwProspects(md);
+        assertThat(out).extracting(Job::getCompanyDomain).containsExactly("able.co", "acme.in");
+    }
 }
