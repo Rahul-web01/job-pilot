@@ -91,7 +91,10 @@ public class EmailSweep {
 
     @Scheduled(initialDelay = 90_000, fixedDelay = 60_000)
     public void round() {
-        run(Math.max(PER_ROUND, wanted)); // a "Scrape Email" press that came while a round was busy is done here
+        // in its own thread: a run now keeps going until no company is left, which mustn't hold a scheduler thread
+        if (!busy.get()) {
+            Thread.ofVirtual().name("email-sweep-round").start(() -> run(Math.max(PER_ROUND, wanted)));
+        }
     }
 
     /** How many companies a "Scrape Email" press asked for (0 when none is waiting). */
@@ -117,8 +120,11 @@ public class EmailSweep {
         try {
             // 4 companies at a time: each one reads a few public pages
             java.util.concurrent.Semaphore gate = new java.util.concurrent.Semaphore(AT_ONCE);
+            // batch after batch with no pause between them, until every company has been looked at (or you pause)
+            for (List<Job> batch = waiting(Math.max(max, AT_ONCE)); !batch.isEmpty() && !OutreachService.paused();
+                    batch = waiting(Math.max(max, AT_ONCE)))
             try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-                for (Job j : waiting(max)) {
+                for (Job j : batch) {
                     pool.submit(() -> {
                         gate.acquireUninterruptibly();
                         // at most a minute per company: a site or mail server that hangs would hold up the whole round
