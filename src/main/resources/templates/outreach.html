@@ -70,7 +70,8 @@
       <button type="button" id="read-all" th:if="${!drafts.isEmpty()}"
         onclick="document.querySelectorAll('details.draft-card').forEach(d => d.open = true); document.getElementById('send-all').disabled = false; this.textContent = 'All drafts open: read them, then Send all'; document.querySelector('details.draft-card')?.scrollIntoView({behavior: 'smooth'});">Read all</button>
       <form method="post" action="/outreach/send-all"><button type="submit" id="send-all" th:disabled="${!drafts.isEmpty()}" title="Press Read all first"
-        th:onclick="|return confirm('Send all ' + ${drafts.size()} + ' drafted emails, each with its tailored resume and cover letter?')|">Send all the emails at once</button></form>
+        th:onclick="|return confirm('Send the next ' + ${sendBatch} + ' of ' + ${drafts.size()} + ' drafted emails (at most 100 per press and ' + ${limit} + ' a day, 20-40 s apart), each with its tailored resume and cover letter?')|"
+        th:text="'Send ' + ${sendBatch} + ' emails now'">Send all the emails at once</button></form>
       <form method="post" action="/outreach/redraft"><button type="submit" class="ghost" title="Rewrites every unsent draft for its own company: what the company does, what the role asks for, and your best-matching project">Rewrite drafts</button></form>
       <form method="post" action="/outreach/clean"><button type="submit" class="ghost" title="Asks each address's mail server if it exists (nothing is sent) and deletes drafts to ones that don't">Remove wrong emails</button></form>
     </div>

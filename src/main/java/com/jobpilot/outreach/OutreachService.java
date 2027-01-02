@@ -442,6 +442,15 @@ public class OutreachService {
         return r == MailboxCheck.Result.EXISTS || r == MailboxCheck.Result.CATCH_ALL;
     }
 
+    /** One press of Send all sends at most this many, even if today's limit allows more. */
+    static final int MAX_PER_SEND_ALL = 100;
+
+    /** How many emails the next press of Send all sends: the drafts, at most 100, within what's left of today's limit. */
+    public int nextSendAllSize() {
+        long drafts = emails.findAllByOrderByIdDesc().stream().filter(x -> x.getStatus() == OutreachStatus.DRAFT).count();
+        return (int) Math.max(0, Math.min(Math.min(drafts, MAX_PER_SEND_ALL), profiles.get().getDailySendLimitOrDefault() - sentToday()));
+    }
+
     public int sendAll() {
         return sendAll(x -> true);
     }
@@ -471,7 +480,7 @@ public class OutreachService {
                 for (OutreachEmail x : ready) {
                     if (safeToSend(x)) ids.add(x.getId()); else held++;
                 }
-                ids = ids.subList(0, (int) Math.min(ids.size(), Math.max(0, p.getDailySendLimitOrDefault() - sentToday())));
+                ids = ids.subList(0, (int) Math.min(Math.min(ids.size(), MAX_PER_SEND_ALL), Math.max(0, p.getDailySendLimitOrDefault() - sentToday())));
                 for (Long id : ids) {
                     try {
                         send(id);

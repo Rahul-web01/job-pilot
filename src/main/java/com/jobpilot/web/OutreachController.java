@@ -80,6 +80,7 @@ public class OutreachController {
                 e -> fmt.format(e.getSentAt().atZone(java.time.ZoneId.systemDefault())))));
         model.addAttribute("sentToday", outreach.sentToday());
         model.addAttribute("limit", p.getDailySendLimitOrDefault());
+        model.addAttribute("sendBatch", outreach.nextSendAllSize());
         model.addAttribute("canSend", p.canSendEmail());
         model.addAttribute("busy", all.stream().anyMatch(e -> e.getStatus() == OutreachStatus.DRAFTING));
         model.addAttribute("emailsLeft", sweep.left());
