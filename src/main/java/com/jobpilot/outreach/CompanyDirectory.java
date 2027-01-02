@@ -251,18 +251,25 @@ public class CompanyDirectory {
             + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } "
             + "OPTIONAL { ?c wdt:P17 ?co . ?co rdfs:label ?cl . FILTER(LANG(?cl)=\"en\") } } GROUP BY ?c";
 
-    /** Active Indian companies of any kind with a website (in India every employer is in scope). */
-    static final String WIKIDATA_INDIA = "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(\"India\") AS ?country) WHERE { "
-            // unions, not a subclass path: the path version runs past Wikidata's 60 s limit
-            + "?c wdt:P17 wd:Q668 ; wdt:P856 ?w . { ?c wdt:P452 [] } UNION { ?c wdt:P1128 [] } UNION { ?c wdt:P414 [] } "
-            + "UNION { ?c wdt:P31 wd:Q4830453 } UNION { ?c wdt:P31 wd:Q783794 } UNION { ?c wdt:P31 wd:Q891723 } "
-            + "UNION { ?c wdt:P31 wd:Q5621421 } UNION { ?c wdt:P31 wd:Q6881511 } UNION { ?c wdt:P31 wd:Q131524 } "
-            + "?c rdfs:label ?l FILTER(LANG(?l)=\"en\") } GROUP BY ?c";
+    /** Active Indian companies of any kind with a website (in India every employer is in scope), in small pieces:
+     *  one big query runs past Wikidata's 60 s limit. */
+    static final java.util.List<String> WIKIDATA_INDIA = java.util.stream.Stream.of(
+                    "?c wdt:P452 [] .",
+                    "{ ?c wdt:P1128 [] } UNION { ?c wdt:P414 [] }",
+                    "?c wdt:P31 ?k . VALUES ?k { wd:Q4830453 wd:Q131524 wd:Q6881511 }",
+                    "?c wdt:P31 ?k . VALUES ?k { wd:Q783794 wd:Q891723 wd:Q5621421 }")
+            .map(part -> "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(\"India\") AS ?country) WHERE { "
+                    + "?c wdt:P17 wd:Q668 ; wdt:P856 ?w . " + part + " ?c rdfs:label ?l FILTER(LANG(?l)=\"en\") } GROUP BY ?c")
+            .toList();
 
     int importWikidata(Set<String> known) {
         int added = 0;
-        for (String q : java.util.List.of(WIKIDATA_QUERY, WIKIDATA_TECH_TYPES, WIKIDATA_INDIA)) {
-            added += importWikidata(known, q);
+        java.util.List<String> queries = new java.util.ArrayList<>(java.util.List.of(WIKIDATA_QUERY, WIKIDATA_TECH_TYPES));
+        queries.addAll(WIKIDATA_INDIA);
+        for (String q : queries) {
+            int n = importWikidata(known, q);
+            if (n < 0) n = importWikidata(known, q); // Wikidata times out now and then: one retry
+            added += Math.max(0, n);
         }
         return added;
     }
@@ -276,7 +283,7 @@ public class CompanyDirectory {
                     .GET().build(), HttpResponse.BodyHandlers.ofString());
             if (r.statusCode() != 200) {
                 log.warn("Company directory: Wikidata answered {}", r.statusCode());
-                return 0;
+                return -1;
             }
             rows = json.readTree(r.body()).path("results").path("bindings");
         } catch (java.io.IOException e) {
