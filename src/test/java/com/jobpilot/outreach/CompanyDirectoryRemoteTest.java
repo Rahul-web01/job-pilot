@@ -55,4 +55,16 @@ class CompanyDirectoryRemoteTest {
         assertThat(j.getExternalKey()).isEqualTo("directory:wd:Q1397044");
         assertThat(j.getLocation()).isEqualTo("Canada");
     }
+
+    @Test
+    void aCompanyKnownOnlyByNameHasNoWebsiteYet() {
+        Job j = CompanyDirectory.nameProspect("him:browserstack", " BrowserStack ", "India");
+        assertThat(j.getCompany()).isEqualTo("BrowserStack");
+        assertThat(j.getExternalKey()).isEqualTo("directory:him:browserstack");
+        assertThat(j.getCompanyDomain()).isNull();
+        assertThat(j.getUrl()).isNull();
+        assertThat(j.getStatus()).isEqualTo(JobStatus.PROSPECT);
+        assertThat(CompanyDirectory.nameProspect("him:", "X Corp", "Remote")).isNull();
+        assertThat(CompanyDirectory.nameProspect("rmt:a", "A", "Remote")).isNull();
+    }
 }

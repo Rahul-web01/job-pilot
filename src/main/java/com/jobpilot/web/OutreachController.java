@@ -134,9 +134,11 @@ public class OutreachController {
 
     @PostMapping("/outreach/send-all")
     public String sendAll(RedirectAttributes flash) {
+        int batch = outreach.nextSendAllSize();
         int n = outreach.sendAll();
         Profile p = profiles.get();
-        String why = n > 0 ? "Checking all " + n + " drafts with their mail servers (wrong addresses are deleted), then sending the good ones 4 seconds apart. Refresh to watch."
+        String why = n > 0 ? "Checking the drafts with their mail servers (wrong addresses are deleted), then sending up to " + batch
+                + " good ones 20-40 seconds apart. Refresh to watch."
                 : n < 0 ? "Emails are already being sent. Refresh in a minute to see them move to Sent."
                 : !p.canSendEmail() ? "Add your Gmail address and App Password on the Profile tab first."
                 : outreach.sentToday() >= p.getDailySendLimitOrDefault() ? "Today's limit of " + p.getDailySendLimitOrDefault()

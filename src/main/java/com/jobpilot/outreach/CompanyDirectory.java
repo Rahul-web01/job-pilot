@@ -74,6 +74,8 @@ public class CompanyDirectory {
         added += importHiringWithoutWhiteboards(known);
         added += importAwesomeRemote(known);
         added += importWikidata(known);
+        added += importHimalayas(known);
+        added += importRemotive(known);
         log.info("Company directory: {} new companies to look for HR emails at", added);
         return added;
     }
@@ -304,6 +306,67 @@ public class CompanyDirectory {
             if (save(j)) added++;
         }
         return added;
+    }
+
+    /** Himalayas (free, no key): companies with remote jobs open to India, and with worldwide remote jobs. 20 jobs a page. */
+    static final java.util.List<String> HIMALAYAS = java.util.List.of(
+            "https://himalayas.app/jobs/api/search?country=IN&page=", "https://himalayas.app/jobs/api/search?worldwide=true&page=");
+
+    int importHimalayas(Set<String> known) {
+        int added = 0;
+        for (String base : HIMALAYAS) {
+            for (int page = 1; page <= 600; page++) {
+                JsonNode d = fetch(base + page);
+                JsonNode jobs = d == null ? null : d.path("jobs");
+                if (jobs == null || !jobs.isArray() || jobs.isEmpty()) break;
+                for (JsonNode job : jobs) {
+                    String place = job.path("locationRestrictions").toString().contains("India") ? "India" : "Remote";
+                    added += addByName(known, "him:" + job.path("companySlug").asString(""), job.path("companyName").asString(""), place);
+                }
+                try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return added; } // polite pace
+            }
+        }
+        return added;
+    }
+
+    /** Remotive (free, no key): companies with remote jobs open worldwide or to India/Asia. */
+    int importRemotive(Set<String> known) {
+        JsonNode d = fetch("https://remotive.com/api/remote-jobs");
+        if (d == null) return 0;
+        int added = 0;
+        for (JsonNode job : d.path("jobs")) {
+            String where = job.path("candidate_required_location").asString("");
+            if (!where.isBlank() && !where.matches("(?i).*(worldwide|anywhere|india|asia|apac|global).*")) continue;
+            String name = job.path("company_name").asString("");
+            added += addByName(known, "rmt:" + norm(name), name, where.matches("(?i).*india.*") ? "India" : "Remote");
+        }
+        return added;
+    }
+
+    /** A company known only by its name: JobPilot finds its website when it looks for the hiring inbox. */
+    int addByName(Set<String> known, String key, String name, String place) {
+        Job j = nameProspect(key, name, place);
+        if (j == null || known.contains(norm(name)) || known.contains(key)) return 0;
+        known.add(norm(name));
+        known.add(key);
+        return save(j) ? 1 : 0;
+    }
+
+    static Job nameProspect(String key, String name, String place) {
+        name = name == null ? "" : name.strip();
+        if (name.length() < 2 || key.endsWith(":")) return null;
+        Job j = new Job();
+        j.setExternalKey(cut("directory:" + key, 255));
+        j.setSource("directory");
+        j.setCompany(cut(name, 255));
+        j.setTitle(TITLE);
+        j.setLocation(place);
+        j.setDescription(name + " hires for remote roles" + ("India".equals(place) ? " open to India." : "."));
+        j.setCompanyAbout("");
+        j.setStatus(JobStatus.PROSPECT);
+        j.setFoundAt(Instant.now());
+        j.setScore(0);
+        return j;
     }
 
     static Job wikidataProspect(JsonNode row) {
