@@ -174,7 +174,7 @@ public class Profile {
     }
 
     public int getDailySendLimitOrDefault() {
-        return dailySendLimit == null || dailySendLimit < 1 ? 20 : Math.min(dailySendLimit, 300);
+        return dailySendLimit == null || dailySendLimit < 1 ? 20 : Math.min(dailySendLimit, 100);
     }
 
     public boolean hasResume() {

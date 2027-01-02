@@ -446,7 +446,7 @@ public class OutreachService {
         return sendAll(x -> true);
     }
 
-    /** "Send all follow-ups": only the follow-up drafts, the same way (checked, 4 s apart, within today's limit). */
+    /** "Send all follow-ups": only the follow-up drafts, the same way (checked, 20-40 s apart, within today's limit). */
     public int sendAllFollowUps() {
         return sendAll(OutreachEmail::isFollowUp);
     }
@@ -477,7 +477,7 @@ public class OutreachService {
                         send(id);
                         sent++;
                         sendAllNote = "Sending… " + sent + " sent so far.";
-                        Thread.sleep(4000); // a short gap: a burst of cold email gets Gmail accounts flagged
+                        Thread.sleep(java.util.concurrent.ThreadLocalRandom.current().nextLong(20_000, 40_001)); // 20-40 s apart: a burst of cold email gets Gmail accounts flagged
                     } catch (InterruptedException ie) {
                         return;
                     } catch (Exception ex) {

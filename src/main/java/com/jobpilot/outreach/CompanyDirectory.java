@@ -245,10 +245,29 @@ public class CompanyDirectory {
             + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } "
             + "OPTIONAL { ?c wdt:P17 ?co . ?co rdfs:label ?cl . FILTER(LANG(?cl)=\"en\") } } GROUP BY ?c";
 
+    /** Companies typed as technology, software, tech-startup or IT companies (not by industry), anywhere. */
+    static final String WIKIDATA_TECH_TYPES = "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(?cl) AS ?country) WHERE { "
+            + "VALUES ?k { wd:Q18388277 wd:Q1058914 wd:Q2920921 wd:Q20732405 } ?c wdt:P31 ?k ; wdt:P856 ?w ; rdfs:label ?l . "
+            + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } "
+            + "OPTIONAL { ?c wdt:P17 ?co . ?co rdfs:label ?cl . FILTER(LANG(?cl)=\"en\") } } GROUP BY ?c";
+
+    /** Active Indian companies of any kind with a website (in India every employer is in scope). */
+    static final String WIKIDATA_INDIA = "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(\"India\") AS ?country) WHERE { "
+            + "?c wdt:P17 wd:Q668 ; wdt:P31/wdt:P279* wd:Q4830453 ; wdt:P856 ?w ; rdfs:label ?l . "
+            + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } } GROUP BY ?c";
+
     int importWikidata(Set<String> known) {
+        int added = 0;
+        for (String q : java.util.List.of(WIKIDATA_QUERY, WIKIDATA_TECH_TYPES, WIKIDATA_INDIA)) {
+            added += importWikidata(known, q);
+        }
+        return added;
+    }
+
+    int importWikidata(Set<String> known, String query) {
         JsonNode rows;
         try {
-            String url = "https://query.wikidata.org/sparql?query=" + java.net.URLEncoder.encode(WIKIDATA_QUERY, java.nio.charset.StandardCharsets.UTF_8);
+            String url = "https://query.wikidata.org/sparql?query=" + java.net.URLEncoder.encode(query, java.nio.charset.StandardCharsets.UTF_8);
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3))
                     .header("Accept", "application/sparql-results+json").header("User-Agent", "JobPilot/1.0 (personal job search tool)")
                     .GET().build(), HttpResponse.BodyHandlers.ofString());
