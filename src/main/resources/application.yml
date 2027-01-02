@@ -16,6 +16,9 @@ spring:
     url: jdbc:h2:async:${jobpilot.data-dir}/jobpilot;AUTO_SERVER=TRUE
     username: sa
     password: ""
+    hikari:
+      # the contact sweep runs hundreds of website lookups at once; with the default 10 they waited for a connection and timed out
+      maximum-pool-size: 40
   jpa:
     hibernate:
       ddl-auto: update

@@ -253,8 +253,11 @@ public class CompanyDirectory {
 
     /** Active Indian companies of any kind with a website (in India every employer is in scope). */
     static final String WIKIDATA_INDIA = "SELECT ?c (SAMPLE(?l) AS ?name) (SAMPLE(?w) AS ?site) (SAMPLE(\"India\") AS ?country) WHERE { "
-            + "?c wdt:P17 wd:Q668 ; wdt:P31/wdt:P279* wd:Q4830453 ; wdt:P856 ?w ; rdfs:label ?l . "
-            + "FILTER(LANG(?l)=\"en\") FILTER NOT EXISTS { ?c wdt:P576 ?end } } GROUP BY ?c";
+            // unions, not a subclass path: the path version runs past Wikidata's 60 s limit
+            + "?c wdt:P17 wd:Q668 ; wdt:P856 ?w . { ?c wdt:P452 [] } UNION { ?c wdt:P1128 [] } UNION { ?c wdt:P414 [] } "
+            + "UNION { ?c wdt:P31 wd:Q4830453 } UNION { ?c wdt:P31 wd:Q783794 } UNION { ?c wdt:P31 wd:Q891723 } "
+            + "UNION { ?c wdt:P31 wd:Q5621421 } UNION { ?c wdt:P31 wd:Q6881511 } UNION { ?c wdt:P31 wd:Q131524 } "
+            + "?c rdfs:label ?l FILTER(LANG(?l)=\"en\") } GROUP BY ?c";
 
     int importWikidata(Set<String> known) {
         int added = 0;
